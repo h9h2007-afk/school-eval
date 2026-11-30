@@ -1,0 +1,3098 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مساعد وكيل المدرسة لتقييم الأداء الوظيفي للمعلمين | وزارة التعليم</title>
+
+  <!-- الخط العربي الرسمي -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Cairo', 'sans-serif'],
+          },
+          colors: {
+            moe: {
+              dark: '#0f4c45',
+              teal: '#0d9488',
+              light: '#f0fdfa',
+              gold: '#d97706',
+              slate: '#334155',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- مكتبة تصدير PDF الاختيارية -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" defer></script>
+
+  <style>
+    body {
+      font-family: 'Cairo', sans-serif;
+      background-color: #f4f7f7;
+      color: #1e293b;
+    }
+
+    /* شريط التمرير الأنيق */
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #e2e8f0;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #0d9488;
+      border-radius: 9999px;
+    }
+
+    /* تنسيق الطباعة المباشرة A4 */
+    @media print {
+      body * {
+        visibility: hidden;
+      }
+      #printPreviewContent,
+      #printPreviewContent * {
+        visibility: visible;
+      }
+      #printPreviewContent {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        margin: 0;
+        padding: 10mm;
+        background: #ffffff !important;
+        box-shadow: none !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+    }
+
+    .rubric-card {
+      transition: all 0.18s ease;
+    }
+    .rubric-card:hover {
+      transform: translateY(-1px);
+    }
+    .rubric-active {
+      border-color: #0d9488 !important;
+      background-color: #f0fdfa !important;
+      box-shadow: 0 0 0 2px rgba(13, 148, 136, 0.25);
+    }
+    .tab-btn-active {
+      background-color: #0f4c45;
+      color: #ffffff;
+      box-shadow: 0 4px 12px rgba(15, 76, 69, 0.2);
+    }
+    .loader-dot {
+      animation: pulseDot 1.2s infinite ease-in-out;
+    }
+    .loader-dot:nth-child(2) { animation-delay: 0.2s; }
+    .loader-dot:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes pulseDot {
+      0%, 80%, 100% { transform: scale(0.7); opacity: 0.5; }
+      40% { transform: scale(1.1); opacity: 1; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- الشريط العلوي الرسمي -->
+  <header class="bg-gradient-to-l from-[#0b3b36] via-[#0f4c45] to-[#115e59] text-white shadow-lg sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
+          <!-- شعار أيقوني تعليمي -->
+          <svg class="w-6 h-6 text-teal-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 14l9-5-9-5-9 5 9 5z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 14l6.16-3.422A12.083 12.083 0 0112 20.055a12.083 12.083 0 01-6.16-9.477L12 14z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-extrabold leading-tight">مساعد وكيل المدرسة لتقييم الأداء الوظيفي</h1>
+          <p class="text-[11px] sm:text-xs text-teal-100/90">وفق الدليل الإرشادي لإدارة الأداء الوظيفي لشاغلي الوظائف التعليمية – الإصدار الثاني</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <span id="headerAiBadge" class="text-[11px] bg-white/15 border border-white/20 px-2.5 py-1 rounded-full font-semibold">
+          الذكاء الاصطناعي: وضع المنصة
+        </span>
+        <button type="button" onclick="saveCurrentTeacher(true)" class="bg-teal-500 hover:bg-teal-400 text-white text-xs font-bold px-3.5 py-2 rounded-xl shadow transition flex items-center gap-1.5">
+          <span>💾</span>
+          <span>حفظ السجل</span>
+        </button>
+        <button type="button" onclick="openPrintPreview('full')" class="bg-amber-500 hover:bg-amber-400 text-white text-xs font-bold px-3.5 py-2 rounded-xl shadow transition flex items-center gap-1.5">
+          <span>🖨️</span>
+          <span>معاينة وطباعة A4</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- شريط التبويبات -->
+    <nav class="bg-white/95 backdrop-blur border-b border-slate-200 text-slate-700">
+      <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2 flex items-center gap-2 overflow-x-auto">
+        <button type="button" data-tab="eval" onclick="switchTab('eval')" class="tab-btn whitespace-nowrap text-xs sm:text-sm font-bold px-3.5 py-2 rounded-xl transition">
+          1. التقييم والشواهد
+        </button>
+        <button type="button" data-tab="midyear" onclick="switchTab('midyear')" class="tab-btn whitespace-nowrap text-xs sm:text-sm font-bold px-3.5 py-2 rounded-xl transition">
+          2. المراجعة نصف السنوية
+        </button>
+        <button type="button" data-tab="gap" onclick="switchTab('gap')" class="tab-btn whitespace-nowrap text-xs sm:text-sm font-bold px-3.5 py-2 rounded-xl transition">
+          3. خطة تحسين الفجوة
+        </button>
+        <button type="button" data-tab="idp" onclick="switchTab('idp')" class="tab-btn whitespace-nowrap text-xs sm:text-sm font-bold px-3.5 py-2 rounded-xl transition">
+          4. خطة التطوير (IDP)
+        </button>
+        <button type="button" data-tab="assistant" onclick="switchTab('assistant')" class="tab-btn whitespace-nowrap text-xs sm:text-sm font-bold px-3.5 py-2 rounded-xl transition">
+          5. المساعد الذكي
+        </button>
+        <button type="button" data-tab="settings" onclick="switchTab('settings')" class="tab-btn whitespace-nowrap text-xs sm:text-sm font-bold px-3.5 py-2 rounded-xl transition">
+          6. السجل والمرجع والإعدادات
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <!-- المحتوى الرئيسي -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5 space-y-5">
+
+    <!-- بطاقة بيانات المعلم والملخص الفوري (ثابتة أعلى التبويبات التشغيلية) -->
+    <section id="teacherSummaryBar" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+        <!-- حقول بيانات المعلم -->
+        <div class="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 mb-1">اسم المعلم</label>
+            <input id="tName" type="text" placeholder="مثال: أ. محمد العتيبي" oninput="updateTeacherField('name', this.value)" class="w-full text-xs sm:text-sm border border-slate-300 rounded-xl px-3 py-2 focus:outline-none focus:border-moe-teal" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 mb-1">التخصص</label>
+            <input id="tSpecialty" type="text" placeholder="مثال: رياضيات" oninput="updateTeacherField('specialty', this.value)" class="w-full text-xs sm:text-sm border border-slate-300 rounded-xl px-3 py-2 focus:outline-none focus:border-moe-teal" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 mb-1">فئة نموذج التقييم</label>
+            <select id="tModel" onchange="changeTeacherModel(this.value)" class="w-full text-xs sm:text-sm border border-slate-300 rounded-xl px-2.5 py-2 bg-white focus:outline-none focus:border-moe-teal font-semibold">
+              <option value="teacher">معلم (النموذج الأساسي)</option>
+              <option value="activity">معلم مسند له نشاط طلابي</option>
+              <option value="health">معلم مسند له توجيه صحي</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 mb-1">مرحلة دورة الأداء</label>
+            <select id="tStage" onchange="updateTeacherField('stage', this.value)" class="w-full text-xs sm:text-sm border border-slate-300 rounded-xl px-2.5 py-2 bg-white focus:outline-none focus:border-moe-teal font-semibold">
+              <option value="planning">1. التخطيط للأداء</option>
+              <option value="midyear">2. المراجعة نصف السنوية</option>
+              <option value="final">3. التقييم النهائي</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- مؤشر التقدير العام الفوري -->
+        <div class="lg:col-span-4 bg-gradient-to-l from-moe-dark to-teal-700 text-white rounded-2xl p-3.5 flex items-center justify-between gap-3">
+          <div>
+            <div class="text-[11px] text-teal-100">التقدير العام الموزون</div>
+            <div class="flex items-baseline gap-1.5 mt-0.5">
+              <span id="summaryTotalScore" class="text-2xl sm:text-3xl font-extrabold">0.00</span>
+              <span class="text-xs text-teal-200">/ 5.00</span>
+            </div>
+            <div id="summaryLevelBadge" class="inline-block mt-1 text-[11px] font-bold bg-white/20 px-2.5 py-0.5 rounded-full">
+              لم يكتمل التقييم
+            </div>
+          </div>
+          <div class="text-left">
+            <div class="text-[11px] text-teal-100">نسبة الإنجاز</div>
+            <div id="summaryCompletion" class="text-lg font-extrabold">0%</div>
+            <div id="summaryWeightCheck" class="text-[10px] text-teal-200 mt-0.5">مجموع الأوزان: 100%</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ملاحظة التقييم الذاتي والأنشطة الإضافية -->
+      <div class="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+        <div class="flex items-center gap-2">
+          <span class="text-amber-600 font-bold">⚖️ تنبيه نظامي:</span>
+          <span>التقييم الذاتي للمعلم يُستثمر في الحوار التطويري ولا يدخل بأي شكل في احتساب درجة التقييم النهائي.</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="createNewTeacherConfirm()" class="text-moe-dark hover:underline font-bold">+ معلم جديد</button>
+          <span class="text-slate-300">|</span>
+          <button type="button" onclick="switchTab('settings')" class="text-moe-teal hover:underline font-bold">عرض السجل المحفوظ (<span id="savedCountBadge">0</span>)</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- التبويب 1: التقييم التفاعلي والشواهد -->
+    <!-- ========================================================= -->
+    <section id="tab-eval" class="tab-panel space-y-4">
+      <!-- رسم بياني شريطي مصغّر لنقاط القوة والضعف -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-sm sm:text-base font-extrabold text-moe-dark">ملخص الأداء البصري لعناصر النموذج</h2>
+            <p class="text-[11px] text-slate-500">اختر الوصف السلوكي المطابق لواقع المعلم في كل عنصر أو ارفع شاهدًا لتحليله بالذكاء الاصطناعي.</p>
+          </div>
+          <div class="flex flex-wrap gap-1.5 text-[11px]">
+            <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">4–5 فجوة إيجابية</span>
+            <span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 font-bold">3 أداء محايد</span>
+            <span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold">1–2 فجوة سلبية</span>
+          </div>
+        </div>
+        <div id="visualChartContainer" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
+      </div>
+
+      <!-- قائمة عناصر التقييم التفاعلية -->
+      <div id="criteriaListContainer" class="space-y-4"></div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- التبويب 2: المراجعة نصف السنوية وتشخيص الفجوات -->
+    <!-- ========================================================= -->
+    <section id="tab-midyear" class="tab-panel hidden space-y-4">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base sm:text-lg font-extrabold text-moe-dark">بروتوكول المراجعة نصف السنوية والمستمرة</h2>
+            <p class="text-xs text-slate-500">تصنيف تلقائي لفجوات الأداء وفق الدليل الإرشادي (صفحات 10–13) مع بطاقة التحضير للقاء الودي.</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="aiGenerateDialogue()" id="btnGenDialogue" class="bg-moe-teal hover:bg-teal-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow transition flex items-center gap-1.5">
+              <span>✨</span>
+              <span>توليد بطاقة حوار المراجعة بالذكاء الاصطناعي</span>
+            </button>
+            <button type="button" onclick="openPrintPreview('dialogue')" class="bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold px-3.5 py-2.5 rounded-xl transition">
+              🖨️ طباعة بطاقة اللقاء
+            </button>
+          </div>
+        </div>
+
+        <!-- فحص مستجدات المهام -->
+        <div class="bg-amber-50 border border-amber-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div class="text-xs text-amber-950">
+            <strong>1. مراجعة المستهدفات والمستجدات:</strong> هل طرأت مستجدات على مهام المعلم منذ بداية العام (مثل إسناد نشاط طلابي أو توجيه صحي)؟
+          </div>
+          <label class="flex items-center gap-2 text-xs font-bold text-amber-900 cursor-pointer">
+            <input id="midyearTasksUpdated" type="checkbox" onchange="updateTeacherField('tasksUpdated', this.checked)" class="w-4 h-4 accent-amber-600 rounded" />
+            <span>تم التحقق من مطابقة النموذج للمهام الحالية</span>
+          </label>
+        </div>
+
+        <!-- تصنيف الفجوات الثلاثي -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <!-- فجوة إيجابية -->
+          <div class="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4">
+            <div class="flex items-center justify-between mb-2">
+              <h3 class="text-sm font-extrabold text-emerald-900">🌟 فجوة إيجابية (4–5)</h3>
+              <span id="posGapCount" class="text-xs font-extrabold bg-emerald-200 text-emerald-900 px-2 py-0.5 rounded-full">0</span>
+            </div>
+            <p class="text-[11px] text-emerald-800 mb-3">تجاوز التوقعات: يُعزَّز التميز ويُوثَّق الأثر المستدام والمبادرات النوعية.</p>
+            <ul id="posGapList" class="space-y-1.5 text-xs"></ul>
+          </div>
+
+          <!-- أداء محايد -->
+          <div class="rounded-2xl border border-sky-200 bg-sky-50/50 p-4">
+            <div class="flex items-center justify-between mb-2">
+              <h3 class="text-sm font-extrabold text-sky-900">✅ أداء محايد (3)</h3>
+              <span id="neuGapCount" class="text-xs font-extrabold bg-sky-200 text-sky-900 px-2 py-0.5 rounded-full">0</span>
+            </div>
+            <p class="text-[11px] text-sky-800 mb-3">حقق المستهدفات: يُوجَّه بممارسات عملية للانتقال إلى المستوى (4).</p>
+            <ul id="neuGapList" class="space-y-1.5 text-xs"></ul>
+          </div>
+
+          <!-- فجوة سلبية -->
+          <div class="rounded-2xl border border-rose-200 bg-rose-50/50 p-4">
+            <div class="flex items-center justify-between mb-2">
+              <h3 class="text-sm font-extrabold text-rose-900">⚠️ فجوة سلبية (1–2)</h3>
+              <span id="negGapCount" class="text-xs font-extrabold bg-rose-200 text-rose-900 px-2 py-0.5 rounded-full">0</span>
+            </div>
+            <p class="text-[11px] text-rose-800 mb-3">أقل من المستهدف: تتطلب تفعيل خطة تحسين فجوة الأداء والتعلم بالأقران.</p>
+            <ul id="negGapList" class="space-y-1.5 text-xs"></ul>
+          </div>
+        </div>
+
+        <!-- بطاقة سيناريو حوار المراجعة الودي -->
+        <div class="border border-slate-200 rounded-2xl p-4 space-y-3 bg-slate-50/60">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-extrabold text-moe-dark">بطاقة التحضير لاجتماع المراجعة والتغذية الراجعة</h3>
+            <span class="text-[11px] text-slate-500">السمات الأربع: محددة • شاملة وواضحة • ذات علاقة • مستمرة</span>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">افتتاحية اللقاء وتقدير نقاط القوة الموثقة</label>
+              <textarea id="dlgOpening" rows="3" oninput="updateDialogueField('opening', this.value)" placeholder="عبارة ترحيبية ودية تثني على أبرز نقاط القوة الملاحظة لدى المعلم..." class="w-full text-xs border border-slate-300 rounded-xl p-2.5 bg-white focus:outline-none focus:border-moe-teal"></textarea>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">التغذية الراجعة البناءة (محددة وذات علاقة)</label>
+              <textarea id="dlgFeedback" rows="3" oninput="updateDialogueField('feedback', this.value)" placeholder="نقاط التحسين المرتبطة بالشواهد الصفية وسبل الدعم المتاحة..." class="w-full text-xs border border-slate-300 rounded-xl p-2.5 bg-white focus:outline-none focus:border-moe-teal"></textarea>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">أسئلة الحوار التشاركي واستثمار التقييم الذاتي</label>
+              <textarea id="dlgQuestions" rows="3" oninput="updateDialogueField('questions', this.value)" placeholder="سؤالان مفتوحان لإشراك المعلم في تشخيص التحديات واقتراح الحلول..." class="w-full text-xs border border-slate-300 rounded-xl p-2.5 bg-white focus:outline-none focus:border-moe-teal"></textarea>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">آلية التعلم بالأقران وتوصيات المتابعة القادمة</label>
+              <textarea id="dlgPeerSupport" rows="3" oninput="updateDialogueField('peerSupport', this.value)" placeholder="الاستفادة من خبرات الزملاء (زيارات تبادلية، مجتمعات تعلم مهنية) وموعد المتابعة..." class="w-full text-xs border border-slate-300 rounded-xl p-2.5 bg-white focus:outline-none focus:border-moe-teal"></textarea>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- التبويب 3: خطة تحسين فجوة الأداء (النموذج الرسمي صفحة 11) -->
+    <!-- ========================================================= -->
+    <section id="tab-gap" class="tab-panel hidden space-y-4">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base sm:text-lg font-extrabold text-moe-dark">خطة تحسين فجوة الأداء (النموذج الرسمي – ص 11)</h2>
+            <p class="text-xs text-slate-500">تُعد لكل معيار رُصدت فيه فجوة أداء أو يحتاج المعلم فيه إلى دعم وتطوير.</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="aiGenerateGapPlan()" id="btnGenGap" class="bg-moe-teal hover:bg-teal-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow transition flex items-center gap-1.5">
+              <span>✨</span>
+              <span>توليد خطة التحسين بالذكاء الاصطناعي</span>
+            </button>
+            <button type="button" onclick="addGapActionRow()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3.5 py-2.5 rounded-xl transition">
+              + إضافة خطوة إجرائية
+            </button>
+            <button type="button" onclick="openPrintPreview('gap')" class="bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold px-3.5 py-2.5 rounded-xl transition">
+              🖨️ طباعة الخطة A4
+            </button>
+          </div>
+        </div>
+
+        <!-- اختيار المعيار المستهدف والفترة -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">المعيار المستهدف تطويره</label>
+            <select id="gapCriterionSelect" onchange="updateGapMeta('criterionId', this.value)" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 bg-white font-semibold"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">الفترة الزمنية للخطة</label>
+            <input id="gapTimeframe" type="text" placeholder="مثال: 6 أسابيع – الفصل الدراسي الثاني" oninput="updateGapMeta('timeframe', this.value)" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 bg-white" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">درجة التمكن الحالية</label>
+            <div id="gapCurrentScoreDisplay" class="text-sm font-extrabold text-rose-700 bg-white border border-slate-200 rounded-xl px-3 py-1.5">—</div>
+          </div>
+        </div>
+
+        <!-- تحليل مستوى الأداء الحالي -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">أسباب الحصول على هذه الدرجة</label>
+            <textarea id="gapReasons" rows="2" oninput="updateGapMeta('reasons', this.value)" placeholder="اذكر الأسباب المرصودة موضوعيًا..." class="w-full text-xs border border-slate-300 rounded-xl p-2.5 focus:outline-none focus:border-moe-teal"></textarea>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">نقاط القوة لدى المعلم في المعيار</label>
+            <textarea id="gapStrengths" rows="2" oninput="updateGapMeta('strengths', this.value)" placeholder="الجوانب الإيجابية التي يمكن البناء عليها..." class="w-full text-xs border border-slate-300 rounded-xl p-2.5 focus:outline-none focus:border-moe-teal"></textarea>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">الجوانب التي تحتاج إلى التحسين</label>
+            <textarea id="gapWeaknesses" rows="2" oninput="updateGapMeta('weaknesses', this.value)" placeholder="الممارسات المحددة المستهدف تطويرها..." class="w-full text-xs border border-slate-300 rounded-xl p-2.5 focus:outline-none focus:border-moe-teal"></textarea>
+          </div>
+        </div>
+
+        <!-- جدول خطة العمل الإجرائية -->
+        <div class="overflow-x-auto border border-slate-200 rounded-xl">
+          <table class="w-full text-xs text-right border-collapse min-w-[900px]">
+            <thead class="bg-moe-dark text-white">
+              <tr>
+                <th class="p-2.5 w-10 text-center">م</th>
+                <th class="p-2.5">الخطوات الإجرائية</th>
+                <th class="p-2.5 w-28">زمن التنفيذ</th>
+                <th class="p-2.5">متطلبات التنفيذ والاحتياجات</th>
+                <th class="p-2.5 w-32">فريق العمل المسؤول</th>
+                <th class="p-2.5 w-32">الشركاء المساندون</th>
+                <th class="p-2.5">مؤشر الأداء</th>
+                <th class="p-2.5">التقويم وشواهد الإنجاز</th>
+                <th class="p-2.5 w-24">الحالة</th>
+                <th class="p-2.5 w-12 text-center">حذف</th>
+              </tr>
+            </thead>
+            <tbody id="gapTableBody" class="divide-y divide-slate-200 bg-white"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- التبويب 4: خطة التطوير الفردية (IDP 70-20-10) -->
+    <!-- ========================================================= -->
+    <section id="tab-idp" class="tab-panel hidden space-y-4">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base sm:text-lg font-extrabold text-moe-dark">خطة التطوير الفردية (IDP) – منهجية 70-20-10</h2>
+            <p class="text-xs text-slate-500">وفق الدليل الإرشادي (ص 67–68): 70% تجارب وخبرات على رأس العمل • 20% التعلم من الآخرين • 10% تعلم مباشر/نظامي.</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="aiGenerateIDP()" id="btnGenIDP" class="bg-moe-teal hover:bg-teal-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow transition flex items-center gap-1.5">
+              <span>✨</span>
+              <span>توليد خطة IDP بالذكاء الاصطناعي</span>
+            </button>
+            <button type="button" onclick="addIdpRow()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3.5 py-2.5 rounded-xl transition">
+              + إضافة هدف تطويري
+            </button>
+            <button type="button" onclick="openPrintPreview('idp')" class="bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold px-3.5 py-2.5 rounded-xl transition">
+              🖨️ طباعة IDP A4
+            </button>
+          </div>
+        </div>
+
+        <!-- بطاقات أطر التطوير الثلاثة -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+          <div class="bg-teal-50 border border-teal-200 rounded-xl p-3">
+            <div class="font-extrabold text-teal-900 mb-1">70% التعلم بالتجارب والخبرات</div>
+            <p class="text-teal-800 leading-relaxed">التدريب على رأس العمل، تجربة استراتيجيات وأدوات جديدة، المشاركة في فرق العمل والمبادرات الصفية.</p>
+          </div>
+          <div class="bg-amber-50 border border-amber-200 rounded-xl p-3">
+            <div class="font-extrabold text-amber-900 mb-1">20% التعلم من خلال الآخرين</div>
+            <p class="text-amber-800 leading-relaxed">مجتمعات التعلم المهنية، الزيارات الصفية التبادلية، الإرشاد والتوجيه من المعلمين ذوي الخبرة.</p>
+          </div>
+          <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-3">
+            <div class="font-extrabold text-indigo-900 mb-1">10% التعلم المباشر / النظامي</div>
+            <p class="text-indigo-800 leading-relaxed">الدورات التدريبية والندوات والورش المعتمدة، القراءة التحليلية والاطلاع الذاتي الموجه.</p>
+          </div>
+        </div>
+
+        <!-- تواريخ خطة التطوير -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">تاريخ بداية الخطة</label>
+            <input id="idpStartDate" type="date" onchange="updateIdpMeta('startDate', this.value)" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 bg-white" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">تاريخ نهاية الخطة</label>
+            <input id="idpEndDate" type="date" onchange="updateIdpMeta('endDate', this.value)" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 bg-white" />
+          </div>
+        </div>
+
+        <!-- جدول خطة التطوير الفردية الرسمي -->
+        <div class="overflow-x-auto border border-slate-200 rounded-xl">
+          <table class="w-full text-xs text-right border-collapse min-w-[850px]">
+            <thead class="bg-moe-dark text-white">
+              <tr>
+                <th class="p-2.5 w-16 text-center">الأولوية</th>
+                <th class="p-2.5">الهدف التطويري</th>
+                <th class="p-2.5">الأنشطة وفق منهجية (70-20-10)</th>
+                <th class="p-2.5 w-32">الداعم الرئيسي</th>
+                <th class="p-2.5 w-32">تاريخ الانتهاء</th>
+                <th class="p-2.5">معايير النجاح</th>
+                <th class="p-2.5">الإجراءات التفصيلية</th>
+                <th class="p-2.5 w-12 text-center">حذف</th>
+              </tr>
+            </thead>
+            <tbody id="idpTableBody" class="divide-y divide-slate-200 bg-white"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- التبويب 5: المساعد الذكي الاستشاري -->
+    <!-- ========================================================= -->
+    <section id="tab-assistant" class="tab-panel hidden">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col h-[72vh] min-h-[520px]">
+        <!-- رأس المحادثة -->
+        <div class="bg-moe-dark text-white px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm sm:text-base font-extrabold">المساعد الذكي لوكيل المدرسة (موجّه بالدليل الإرشادي)</h2>
+            <p class="text-[11px] text-teal-100">اكتب ملاحظاتك من الزيارة الصفية أو ارفع صورة/ملف شاهد ليقترح الدرجة النظامية والتغذية الراجعة.</p>
+          </div>
+          <button type="button" onclick="clearChatHistory()" class="text-xs bg-white/15 hover:bg-white/25 px-3 py-1.5 rounded-xl font-bold transition">
+            مسح المحادثة
+          </button>
+        </div>
+
+        <!-- أوامر تشغيل سريعة -->
+        <div class="bg-slate-50 border-b border-slate-200 px-4 py-2 flex items-center gap-2 overflow-x-auto">
+          <span class="text-[11px] font-bold text-slate-500 whitespace-nowrap">أوامر سريعة:</span>
+          <button type="button" onclick="useQuickPrompt('حلّل درجات المعلم الحالية وشخّص أبرز الفجوات واقترح أولويات المراجعة نصف السنوية.')" class="whitespace-nowrap text-[11px] bg-white border border-slate-300 hover:border-moe-teal text-slate-700 px-3 py-1 rounded-full font-semibold transition">
+            🔍 تشخيص شامل لأداء المعلم
+          </button>
+          <button type="button" onclick="useQuickPrompt('ما الفارق الجوهري في الدليل الإرشادي بين المستوى (4) والمستوى (5) في عناصر التقييم، وكيف أوجه المعلم للوصول للمستوى المثالي؟')" class="whitespace-nowrap text-[11px] bg-white border border-slate-300 hover:border-moe-teal text-slate-700 px-3 py-1 rounded-full font-semibold transition">
+            🌟 الفرق بين المستوى 4 و 5
+          </button>
+          <button type="button" onclick="useQuickPrompt('صُغ لي عبارات تغذية راجعة تربوية ودية ومحددة وفق السمات الأربع في الدليل بناءً على درجات المعلم الحالية.')" class="whitespace-nowrap text-[11px] bg-white border border-slate-300 hover:border-moe-teal text-slate-700 px-3 py-1 rounded-full font-semibold transition">
+            💬 صياغة تغذية راجعة مهنية
+          </button>
+          <button type="button" onclick="useQuickPrompt('لدي معلم منقول حديثًا للمدرسة منذ شهرين، ومعلم آخر في إجازة طويلة تتجاوز 6 أشهر؛ ما الإجراء النظامي لتقييمهما حسب الدليل؟')" class="whitespace-nowrap text-[11px] bg-white border border-slate-300 hover:border-moe-teal text-slate-700 px-3 py-1 rounded-full font-semibold transition">
+            ⚖️ استشارة حالات التقييم الخاصة
+          </button>
+        </div>
+
+        <!-- مساحة الرسائل -->
+        <div id="chatMessages" class="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/40"></div>
+
+        <!-- معاينة مرفق المحادثة إن وجد -->
+        <div id="chatAttachmentBar" class="hidden px-4 py-2 bg-teal-50 border-t border-teal-200 flex items-center justify-between text-xs">
+          <div class="flex items-center gap-2 text-teal-900 font-bold">
+            <span>📎 شاهد مرفق للمحادثة:</span>
+            <span id="chatAttachmentName" class="underline"></span>
+          </div>
+          <button type="button" onclick="clearChatAttachment()" class="text-rose-600 font-bold hover:underline">إزالة</button>
+        </div>
+
+        <!-- شريط الإدخال -->
+        <div class="p-3 bg-white border-t border-slate-200 flex items-end gap-2">
+          <label class="cursor-pointer bg-slate-100 hover:bg-slate-200 text-slate-700 p-2.5 rounded-xl border border-slate-300 transition shrink-0" title="إرفاق صورة أو PDF شاهد">
+            <input id="chatFileInput" type="file" accept="image/*,.pdf,.txt" onchange="handleChatFileSelect(event)" class="hidden" />
+            <span class="text-sm">📎</span>
+          </label>
+          <textarea id="chatInput" rows="2" onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault();sendChatMessage();}" placeholder="اكتب ملاحظات الزيارة الصفية أو استشارتك التربوية هنا... (Enter للإرسال)" class="flex-1 text-xs sm:text-sm border border-slate-300 rounded-xl p-2.5 focus:outline-none focus:border-moe-teal resize-none"></textarea>
+          <button type="button" id="chatSendBtn" onclick="sendChatMessage()" class="bg-moe-dark hover:bg-teal-900 text-white text-xs sm:text-sm font-bold px-5 py-2.5 rounded-xl shadow transition shrink-0">
+            إرسال
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- التبويب 6: السجل والمرجع والإعدادات -->
+    <!-- ========================================================= -->
+    <section id="tab-settings" class="tab-panel hidden space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+
+        <!-- 1. إعدادات الاتصال بالذكاء الاصطناعي (للشخصي أو لـ 3 وكلاء عبر خادم وسيط) -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-extrabold text-moe-dark">🤖 إعدادات اتصال الذكاء الاصطناعي (Gemini)</h2>
+              <p class="text-xs text-slate-500">اختر وضع التشغيل المناسب: داخل المنصة، مفتاح شخصي، أو خادم وسيط مشترك للوكلاء الثلاثة.</p>
+            </div>
+          </div>
+
+          <!-- اختيار وضع الاتصال -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+            <label class="cursor-pointer border rounded-xl p-2.5 flex items-center gap-2 hover:bg-slate-50 transition">
+              <input type="radio" name="aiMode" value="platform" onchange="onAiModeChange('platform')" class="accent-moe-teal" />
+              <div>
+                <div class="font-bold text-slate-800">وضع المنصة</div>
+                <div class="text-[10px] text-slate-500">تلقائي في Preview</div>
+              </div>
+            </label>
+            <label class="cursor-pointer border rounded-xl p-2.5 flex items-center gap-2 hover:bg-slate-50 transition">
+              <input type="radio" name="aiMode" value="direct" onchange="onAiModeChange('direct')" class="accent-moe-teal" />
+              <div>
+                <div class="font-bold text-slate-800">مفتاح مباشر</div>
+                <div class="text-[10px] text-slate-500">لاستخدامك الشخصي</div>
+              </div>
+            </label>
+            <label class="cursor-pointer border rounded-xl p-2.5 flex items-center gap-2 hover:bg-slate-50 transition">
+              <input type="radio" name="aiMode" value="proxy" onchange="onAiModeChange('proxy')" class="accent-moe-teal" />
+              <div>
+                <div class="font-bold text-slate-800">خادم وسيط للمدرسة</div>
+                <div class="text-[10px] text-slate-500">آمن لـ 3 وكلاء</div>
+              </div>
+            </label>
+          </div>
+
+          <!-- خيارات الوضع المباشر -->
+          <div id="aiDirectBox" class="hidden space-y-2.5 bg-slate-50 border border-slate-200 rounded-xl p-3.5">
+            <div class="flex items-center justify-between">
+              <label class="text-xs font-bold text-slate-700">مفتاح Gemini API الخاص بك</label>
+              <a href="https://aistudio.google.com/api-keys" target="_blank" rel="noopener noreferrer" class="text-[11px] text-moe-teal font-bold underline">احصل على مفتاح مجاني ↗</a>
+            </div>
+            <div class="flex gap-2">
+              <input id="settingApiKey" type="password" dir="ltr" placeholder="AIzaSy..." class="flex-1 text-xs border border-slate-300 rounded-xl px-3 py-2 bg-white font-mono" />
+              <button type="button" onclick="toggleInputVisibility('settingApiKey')" class="bg-white border border-slate-300 px-3 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100">👁️</button>
+            </div>
+            <p class="text-[11px] text-slate-500">يُحفظ المفتاح في متصفحك فقط ولا يُضمّن أبدًا داخل ملفات النسخ الاحتياطي JSON.</p>
+          </div>
+
+          <!-- خيارات وضع الخادم الوسيط -->
+          <div id="aiProxyBox" class="hidden space-y-3 bg-emerald-50/70 border border-emerald-200 rounded-xl p-3.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs font-extrabold text-emerald-900">إعدادات الخادم الوسيط المشترك للوكلاء (Vercel / Cloudflare)</span>
+              <button type="button" onclick="openProxyGuideModal()" class="bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold px-3 py-1.5 rounded-lg transition">
+                📘 دليل وكود الرفع على Vercel (الأسهل)
+              </button>
+            </div>
+            <div class="space-y-2">
+              <div>
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">رابط الموقع/الخادم (اتركه فارغًا عند فتح الموقع من رابط Vercel مباشرة)</label>
+                <input id="settingProxyUrl" type="url" dir="ltr" placeholder="https://kaab-teacher-eval.vercel.app" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 bg-white font-mono" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">رمز دخول المدرسة (SCHOOL_CODE)</label>
+                <div class="flex gap-2">
+                  <input id="settingSchoolCode" type="password" dir="ltr" placeholder="مثال: Kaab2026" class="flex-1 text-xs border border-slate-300 rounded-xl px-3 py-2 bg-white font-mono" />
+                  <button type="button" onclick="toggleInputVisibility('settingSchoolCode')" class="bg-white border border-slate-300 px-3 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100">👁️</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- أزرار حفظ واختبار الاتصال -->
+          <div class="flex flex-wrap items-center gap-2 pt-1">
+            <button type="button" onclick="saveAiSettings()" class="bg-moe-dark hover:bg-teal-900 text-white text-xs font-bold px-4 py-2 rounded-xl transition">
+              💾 حفظ إعدادات الاتصال
+            </button>
+            <button type="button" id="btnTestAi" onclick="testAiConnection()" class="bg-moe-teal hover:bg-teal-700 text-white text-xs font-bold px-4 py-2 rounded-xl transition">
+              🔌 اختبار الاتصال الآن
+            </button>
+            <span id="aiTestStatus" class="text-xs font-bold"></span>
+          </div>
+        </div>
+
+        <!-- 2. إعدادات الترويسة المدرسية والتوقيعات (لتقارير A4) -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 space-y-3">
+          <h2 class="text-base font-extrabold text-moe-dark">🏫 الترويسة المدرسية والاعتمادات (طباعة A4)</h2>
+          <p class="text-xs text-slate-500">يُدخل كل وكيل اسمه مرة واحدة ليظهر في تقارير A4 الصادرة من جهازه.</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">إدارة التعليم</label>
+              <input id="setEduDir" type="text" placeholder="الإدارة العامة للتعليم بالمنطقة الشرقية" class="w-full border border-slate-300 rounded-xl px-3 py-2" />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">اسم المدرسة</label>
+              <input id="setSchoolName" type="text" placeholder="مدرسة ..." class="w-full border border-slate-300 rounded-xl px-3 py-2" />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">العام الدراسي</label>
+              <input id="setYear" type="text" placeholder="1447هـ / 1448هـ" class="w-full border border-slate-300 rounded-xl px-3 py-2" />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">اسم وكيل المدرسة (المُقيِّم)</label>
+              <input id="setVicePrincipal" type="text" placeholder="أ. ..." class="w-full border border-slate-300 rounded-xl px-3 py-2" />
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block font-bold text-slate-700 mb-1">اسم مدير المدرسة (المعتمد)</label>
+              <input id="setPrincipal" type="text" placeholder="أ. ..." class="w-full border border-slate-300 rounded-xl px-3 py-2" />
+            </div>
+          </div>
+          <button type="button" onclick="saveSchoolSettings()" class="bg-moe-dark hover:bg-teal-900 text-white text-xs font-bold px-4 py-2 rounded-xl transition">
+            💾 حفظ بيانات المدرسة
+          </button>
+        </div>
+      </div>
+
+      <!-- 3. سجل المعلمين المحفوظين والنسخ الاحتياطي -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base font-extrabold text-moe-dark">📂 سجل المعلمين المحفوظين محليًا</h2>
+            <p class="text-xs text-slate-500">تُحفظ التقييمات على هذا الجهاز، ويمكنك تصدير نسخة احتياطية JSON لمشاركتها بين الوكلاء (خالية من أي مفاتيح سرية).</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="exportBackupJSON()" class="bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold px-3.5 py-2 rounded-xl transition">
+              ⬇️ تصدير نسخة JSON
+            </button>
+            <label class="cursor-pointer bg-teal-50 hover:bg-teal-100 text-moe-dark border border-teal-300 text-xs font-bold px-3.5 py-2 rounded-xl transition">
+              ⬆️ استيراد JSON
+              <input type="file" accept=".json" onchange="importBackupJSON(event)" class="hidden" />
+            </label>
+          </div>
+        </div>
+        <div id="savedTeachersList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+      </div>
+
+      <!-- 4. المرجع النظامي السريع من الدليل الإرشادي -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 space-y-3">
+        <h2 class="text-base font-extrabold text-moe-dark">📘 المرجع النظامي السريع (من الدليل الإرشادي – الإصدار الثاني)</h2>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs leading-relaxed">
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5">
+            <h3 class="font-extrabold text-moe-dark mb-1.5">مقياس التصنيف والتقدير العام</h3>
+            <ul class="space-y-1 text-slate-700">
+              <li><strong>5 – مثالي:</strong> حقق 90–100% من المستهدفات</li>
+              <li><strong>4 – تخطى التوقعات:</strong> حقق 80–89%</li>
+              <li><strong>3 – وافق التوقعات:</strong> حقق 70–79%</li>
+              <li><strong>2 – بحاجة إلى تطوير:</strong> حقق 60–69%</li>
+              <li><strong>1 – غير مرضٍ:</strong> حقق أقل من 60%</li>
+            </ul>
+          </div>
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5">
+            <h3 class="font-extrabold text-moe-dark mb-1.5">سمات التغذية الراجعة المستمرة</h3>
+            <ul class="space-y-1 text-slate-700">
+              <li><strong>محددة:</strong> دقيقة ومباشرة تحدد نقاط القوة والضعف بوضوح.</li>
+              <li><strong>شاملة وواضحة:</strong> تغطي الجوانب المهمة بلغة مفهومة.</li>
+              <li><strong>ذات علاقة:</strong> مرتبطة مباشرة بالهدف أو المهمة للتحسين.</li>
+              <li><strong>مستمرة:</strong> تُقدّم بانتظام لضمان التطوير المستمر.</li>
+            </ul>
+          </div>
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5">
+            <h3 class="font-extrabold text-moe-dark mb-1.5">حالات تقييم الأداء الخاصة (ص 69)</h3>
+            <ul class="space-y-1 text-slate-700">
+              <li><strong>الموظف الجديد:</strong> تقرير إثبات صلاحية خلال التجربة (بلا ميثاق أداء).</li>
+              <li><strong>المنقول:</strong> يُقيّم في الجهة المنقول إليها متى أمضى 3 أشهر فأكثر.</li>
+              <li><strong>الإجازات الطويلة (&gt;6 أشهر):</strong> في ضوء عمله قبل الإجازة.</li>
+              <li><strong>التدريب/الدراسة/الإعارة (&gt;6 أشهر):</strong> وفق تقارير جهة التدريب/الدراسة/الإعارة.</li>
+              <li><strong>كف اليد:</strong> يخضع للتقييم إذا عمل 3 أشهر فأكثر خلال العام.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- تذييل -->
+  <footer class="bg-white border-t border-slate-200 py-3 px-4 text-center text-[11px] text-slate-500">
+    مساعد وكيل المدرسة لإدارة الأداء الوظيفي للمعلمين • مستند بالكامل إلى الدليل الإرشادي لوزارة التعليم (الإصدار الثاني)
+  </footer>
+
+  <!-- نافذة منبثقة عامة (تفسير العناصر / دليل الخادم / التأكيدات) -->
+  <div id="appModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3">
+    <div id="appModalBox" class="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-3.5 bg-moe-dark text-white flex items-center justify-between">
+        <h3 id="modalTitle" class="text-sm sm:text-base font-extrabold">عنوان</h3>
+        <button type="button" onclick="closeModal()" class="text-white/80 hover:text-white text-lg font-bold px-2">✕</button>
+      </div>
+      <div id="modalBody" class="p-4 sm:p-5 overflow-y-auto flex-1 text-slate-700"></div>
+      <div id="modalFooter" class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2"></div>
+    </div>
+  </div>
+
+  <!-- نافذة معاينة وطباعة تقارير A4 -->
+  <div id="printModal" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[94vh] flex flex-col overflow-hidden">
+      <div class="px-4 py-3 bg-moe-dark text-white flex flex-wrap items-center justify-between gap-2 no-print">
+        <div class="flex items-center gap-2">
+          <span class="text-base">🖨️</span>
+          <h3 class="text-sm font-extrabold">معاينة وتصدير التقرير الرسمي (A4)</h3>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="printReportType" onchange="renderPrintPreviewContent(this.value)" class="text-xs text-slate-800 bg-white rounded-lg px-2.5 py-1.5 font-bold">
+            <option value="full">التقرير الشامل المتكامل</option>
+            <option value="eval">تقرير التقييم والدرجات فقط</option>
+            <option value="dialogue">بطاقة حوار المراجعة نصف السنوية</option>
+            <option value="gap">خطة تحسين فجوة الأداء</option>
+            <option value="idp">خطة التطوير الفردية (IDP)</option>
+          </select>
+          <button type="button" onclick="downloadPrintableHtml()" class="bg-emerald-500 hover:bg-emerald-400 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition">
+            ⬇️ تحميل صفحة طباعة HTML
+          </button>
+          <button type="button" onclick="exportPdfDirect()" class="bg-amber-500 hover:bg-amber-400 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition">
+            📄 تحميل PDF
+          </button>
+          <button type="button" onclick="triggerDirectPrint()" class="bg-white/20 hover:bg-white/30 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition">
+            🖨️ طباعة
+          </button>
+          <button type="button" onclick="closePrintModal()" class="text-white/80 hover:text-white text-lg font-bold px-2">✕</button>
+        </div>
+      </div>
+      <div class="flex-1 overflow-y-auto bg-slate-200 p-3 sm:p-6">
+        <div id="printPreviewContent" class="bg-white mx-auto shadow-lg rounded-xl p-6 sm:p-8 max-w-[210mm] text-slate-800"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- إشعار Toast -->
+  <div id="toastContainer" class="fixed bottom-4 left-4 z-50 space-y-2 pointer-events-none"></div>
+
+  <script>
+    /* =========================================================================
+       1. قاعدة البيانات النظامية المعتمدة من الدليل الإرشادي (الإصدار الثاني)
+       ========================================================================= */
+
+    const CRITERIA_BANK = {
+      duties: {
+        id: 'duties',
+        group: 'مشتركة',
+        title: 'أداء الواجبات الوظيفية',
+        interpretation: 'يُطبق الأنظمة وقواعد السلوك الوظيفي وأخلاقيات بيئة التعلم، ويعزز الانتماء والولاء للوطن والقيم الوطنية، ويحافظ على خصوصية المعلومات المهنية وحماية البيانات، ويمتثل للقوانين واللوائح وسياسات العمل.',
+        rubric: {
+          1: 'يُظهر الحد الأدنى للواجبات الوظيفية ويتأخر أو يتغيب دون مبرر ويهمل ضوابط الأنظمة واللوائح.',
+          2: 'يُظهر التزامًا محدودًا، ويحتاج إلى توجيه مستمر، ويلتزم جزئيًا بالأنظمة والمواعيد مع وجود ثغرات في الأداء.',
+          3: 'يلتزم بمتطلبات الواجبات الوظيفية الأساسية، ويحافظ على المواعيد، ويؤدي المهام وفق ما هو متوقع.',
+          4: 'يلتزم التزامًا كاملًا بالأنظمة واللوائح، ويبادر بتحمل المسؤوليات ويدعم زملاءه ويعالج التحديات استباقيًا.',
+          5: 'يمثل قدوة في الالتزام والانضباط، ويبتكر ممارسات لتعزيز الولاء والانضباط تعتمد كنموذج يحتذى به ويقود مبادرات نوعية مستدامة.'
+        }
+      },
+      plc: {
+        id: 'plc',
+        group: 'مشتركة',
+        title: 'التفاعل مع المجتمع المهني',
+        interpretation: 'المشاركة الفعّالة في مجتمعات وشبكات التعلم المهنية؛ بما يشمل التعلم المستمر، التعاون وتبادل الخبرات، الإسهام في التطوير والأبحاث، الإرشاد والتوجيه للزملاء الجدد، والتفكير الذاتي لتحسين الممارسات.',
+        rubric: {
+          1: 'يُظهر مشاركة محدودة جدًا في الأنشطة المهنية، مع وعي أولي بأهمية المجتمع المهني.',
+          2: 'يُشارك أحيانًا دون فعالية كبيرة، ويُظهر تفاعلًا محدودًا مع الزملاء.',
+          3: 'يُشارك بانتظام، ويتعاون مع الزملاء عند الحاجة، ويُظهر مهارات مقبولة في تبادل المعرفة.',
+          4: 'يُشارك بفاعلية في مجتمعات التعلم المهنية وينقل خبراته ويبادر بتنظيم أنشطة مهنية وحلول عملية للتحديات المشتركة.',
+          5: 'يقود مبادرات نوعية (ورش، بحوث، شبكات تعلم) ويبتكر آليات لتبادل الخبرات تعتمد كنماذج مرجعية ويمثل المدرسة في الفعاليات.'
+        }
+      },
+      parents: {
+        id: 'parents',
+        group: 'مشتركة',
+        title: 'التفاعل مع أولياء الأمور',
+        interpretation: 'تفعيل قنوات اتصال فعالة وإيجابية مع أولياء الأمور لمناقشة التقدم العلمي والاجتماعي للطلبة والتحديات وخطط التطوير، وتشجيع مشاركة الأسرة في دعم التعلم وإيجاد حلول مشتركة.',
+        rubric: {
+          1: 'يتواصل بشكل محدود جدًا مع أولياء الأمور عند الضرورة، ويُقدّم معلومات أساسية فقط.',
+          2: 'يتواصل بشكل متقطع، ويُقدّم معلومات غير كافية أو غير منتظمة.',
+          3: 'يتواصل عند الحاجة بانتظام مقبول، ويُقدّم معلومات واضحة عن أداء المتعلمين.',
+          4: 'يحافظ على تواصل مستمر ودوري، ويشارك تحليلات نوعية وتوصيات عملية، ويسهم في لقاءات أو ورش توعية للأسرة.',
+          5: 'يقود مبادرات ابتكارية ومنصات تفاعلية للتواصل ويحقق شراكة إستراتيجية مستدامة بين المدرسة والأسرة ذات أثر ملموس في التحصيل.'
+        }
+      },
+      strategies: {
+        id: 'strategies',
+        group: 'أدوار ومسؤوليات',
+        title: 'التنويع في إستراتيجيات التدريس',
+        interpretation: 'قدرة المعلم على استخدام طرائق وأساليب تدريس متنوعة مناسبة للموقف التعليمي وحاجات وميول المتعلمين، وتنمية قدرات التفكير والإبداع ومهارات الحوار والمناقشة.',
+        rubric: {
+          1: 'يعتمد فقط على طرق التدريس التقليدية والمباشرة مثل الشرح النظري دون إشراك المتعلمين.',
+          2: 'يستخدم إستراتيجيات تدريس تقليدية، مع استخدام محدود لبعض الطرق الحديثة غير المتناسبة مع أهداف التدريس.',
+          3: 'يستخدم إستراتيجيات تدريس مناسبة ومتنوعة وفعالة بشكل منتظم، وقد يواجه صعوبة في التطبيق الفعال أحيانًا.',
+          4: 'يوظف إستراتيجيات متنوعة تراعي الفروق الفردية مع دمج التقنية والأنشطة الإثرائية، ويبادر بمشاركة زملائه أفضل الممارسات.',
+          5: 'يبتكر إستراتيجيات ونماذج تدريس جديدة مبنية على الأدلة والبحوث تعتمد كنموذج متميز ويقود مبادرات تدريبية لزملائه.'
+        }
+      },
+      outcomes: {
+        id: 'outcomes',
+        group: 'أدوار ومسؤوليات',
+        title: 'تحسين نتائج المتعلمين',
+        interpretation: 'معالجة نقاط الضعف وتطوير نقاط القوة في الأداء الأكاديمي عبر أهداف واضحة، وإفادة سريعة ومحددة، وتكييف الدعم وفق الاحتياجات الفردية، وتوظيف الخطط العلاجية والتقنية لتعزيز التقدم.',
+        rubric: {
+          1: 'نادرًا ما يوفر أي دعم للمتعلمين الذين يواجهون صعوبات في الأداء.',
+          2: 'يوفر بعض الدعم للمتعلمين، لكنه غير كافٍ لتحسين أدائهم بشكل ملموس.',
+          3: 'يُقدم دعمًا إضافيًا للمتعلمين ذوي الأداء الضعيف، ويضع أهدافًا تساهم في تحسين مستواهم.',
+          4: 'يشخّص مواطن الضعف ويطبق خططًا علاجية فردية وجماعية لمعالجة الفاقد التعليمي ويتابع التحصيل بانتظام مع تحسن ملحوظ.',
+          5: 'يقود مبادرات نوعية وبرامج علاجية مبتكرة معتمدة على البيانات تحدث نقلة نوعية مستدامة في نتائج التعلم على مستوى المدرسة.'
+        }
+      },
+      planning: {
+        id: 'planning',
+        group: 'أدوار ومسؤوليات',
+        title: 'إعداد وتنفيذ خطة التعلم',
+        interpretation: 'إعداد خطة تعلم منظمة تتواءم مع تشخيص واقع المتعلمين والسياسات المنظمة لتحقيق الأهداف التعليمية والأنشطة الصفية وغير الصفية ومراعاة الخصائص النفسية للمرحلة العمرية.',
+        rubric: {
+          1: 'نادرًا ما يقوم بإعداد خطة تعلم ويعتمد بشكل كامل على التدريس المباشر دون إعداد مسبق.',
+          2: 'يعد خطة تعلم بأهداف غير واضحة ويعتمد على المواد الجاهزة دون تخصيص أو تنويع.',
+          3: 'يعد خطة تعلم تتضمن أهدافًا تعليمية واضحة ومحددة تراعي الفروق الفردية وتغطي المحتوى التعليمي.',
+          4: 'يضع خطط تعلم متكاملة تدمج الأنشطة الإثرائية ومهارات التفكير العليا ويراجعها باستمرار بناءً على النتائج ويشاركها كمرجع.',
+          5: 'يبتكر خطط تعلم مرنة وذكية (تعليم مخصص ودمج تقني) تعتمد كنموذج رائد ويقود مبادرات جماعية لتطوير الخطط والأدلة.'
+        }
+      },
+      tech: {
+        id: 'tech',
+        group: 'أدوار ومسؤوليات',
+        title: 'توظيف تقنيات ووسائل التعلم المناسبة',
+        interpretation: 'تنويع واستثمار الوسائل والأدوات التقنية المناسبة للموقف التعليمي وأنماط المتعلمين ومراعاة الفروق الفردية لتيسير التعلم وتنمية مهارات التأمل وحل المشكلات.',
+        rubric: {
+          1: 'نادرًا ما يستخدم التقنيات والوسائل التعليمية المناسبة.',
+          2: 'يستخدم التقنيات والوسائل التعليمية بشكل محدود ولا تتناسب مع المحتوى التعليمي.',
+          3: 'يستخدم أغلب التقنيات والوسائل التعليمية المناسبة ويوظفها بانتظام بما يتناسب مع المحتوى.',
+          4: 'يوظف تقنيات ووسائل متنوعة بفاعلية عالية لدعم التفاعل وتلبية الاحتياجات، ويبادر بتدريب زملائه وابتكار أنشطة تفاعلية.',
+          5: 'يبتكر أدوات تعليمية رقمية جديدة ويقود مشروعات تقنية (صفوف افتراضية/مختبرات رقمية) تعتمد كنموذج متميز بأثر مستدام.'
+        }
+      },
+      environment: {
+        id: 'environment',
+        group: 'أدوار ومسؤوليات',
+        title: 'تهيئة بيئة تعليمية',
+        interpretation: 'توفير بيئة تعليمية آمنة نفسيًا تتسم بالاحترام المتبادل وتكافؤ الفرص وتمكّن المتعلمين من التعبير عن أفكارهم وإثارة دافعيتهم للتعلم والنمو الشخصي والأكاديمي.',
+        rubric: {
+          1: 'نادرًا ما يخلق بيئة تعليمية محفزة أو داعمة للتعلم النشط.',
+          2: 'يُهيئ بيئة تعليمية تعزز فهم الطالب بشكل جزئي للمعرفة.',
+          3: 'يُهيئ بيئة تعليمية تعزز فهم الطالب للمعرفة وتراعي الفروق الفردية بين المتعلمين.',
+          4: 'يُهيئ بيئة صفية آمنة وتفاعلية تراعي التنوع وتشجع العمل الجماعي وترسخ القيم والانضباط الذاتي والدافعية.',
+          5: 'يبتكر بيئات تعلم إبداعية وملهمة تعتمد كنموذج يحتذى به ويقود مبادرات تعزز الثقافة التعليمية الإيجابية بالمدرسة.'
+        }
+      },
+      classroom: {
+        id: 'classroom',
+        group: 'أدوار ومسؤوليات',
+        title: 'الإدارة الصفية',
+        interpretation: 'تحقيق بيئة صفية آمنة وجاذبة تراعي الأبعاد النفسية والاجتماعية والعقلية والجسمية، وتوجيه المتعلمين لتطبيق القوانين الصفية وتعزيز الانضباط وتنظيم التفاعل والموقف المدرسي.',
+        rubric: {
+          1: 'نادرًا ما يُدير الصف بفاعلية.',
+          2: 'يُدير الصف دون مراعاة القوانين والتعليمات الصفية.',
+          3: 'يُدير الصف بفاعلية ويُظهر قدرة على توجيه المتعلمين لتطبيق القوانين والتعليمات الصفية.',
+          4: 'يدير الصف بفاعلية عالية بإستراتيجيات مبتكرة ويشرك المتعلمين في وضع قواعد الصف لتعزيز الانضباط الذاتي ويتعاون مع الزملاء.',
+          5: 'يبتكر نماذج إدارة صفية متقدمة وتشاركية تعتمد كنموذج مرجعي وتطور قدرات الطلاب على إدارة تعلمهم بوعي ومسؤولية.'
+        }
+      },
+      analysis: {
+        id: 'analysis',
+        group: 'أدوار ومسؤوليات',
+        title: 'تحليل نتائج المتعلمين وتشخيص مستوياتهم',
+        interpretation: 'استخلاص الحقائق والاستنتاجات من مصادر تقييم متنوعة لتشخيص نقاط القوة والضعف وتفسير البيانات لاتخاذ قرارات تدريسية مستنيرة وإشراك المتعلمين في فهم نتائجهم.',
+        rubric: {
+          1: 'نادرًا ما يقوم بتحليل نتائج المتعلمين بشكل منهجي.',
+          2: 'يُجري تحليلًا محدودًا للنتائج دون الاعتماد على أدوات أو أساليب دقيقة.',
+          3: 'يُجري تحليلًا أساسيًا لنتائج المتعلمين باستخدام بعض الأدوات أو الأساليب المتاحة.',
+          4: 'يجمع ويحلل بيانات متنوعة بانتظام ويصدر تقارير تشخيصية عملية توضح الفجوات والمعالجات ويشاركها مع الزملاء.',
+          5: 'يبتكر أدوات تحليل وتشخيص رقمية متقدمة (لوحات متابعة ذكية) ويقود مبادرات لتحويل البيانات إلى رؤى إستراتيجية للمدرسة.'
+        }
+      },
+      assessment: {
+        id: 'assessment',
+        group: 'أدوار ومسؤوليات',
+        title: 'تنوع أساليب التقويم',
+        interpretation: 'توظيف أساليب وأدوات تقويم متنوعة وصادقة (قبلي، تكويني، ختامي؛ اختبارات شفهية وتحريرية ومهمات أدائية وملاحظة) متوافقة مع الأهداف ومراعية للفروق الفردية لتحسين الأداء.',
+        rubric: {
+          1: 'نادرًا ما يستخدم أساليب وأدوات تقييم مناسبة.',
+          2: 'يعتمد فقط على نوع واحد من أساليب التقييم وقد لا يكون شاملًا بشكل كافٍ.',
+          3: 'يستخدم أساليب وأدوات تقييم مناسبة تقوم على أسس علمية وتنسجم مع الأهداف ومخرجات التعلم.',
+          4: 'يستخدم أدوات تقويم متنوعة (كتابية، عملية، إلكترونية) وأدوات تتبع تقنية ويقترح تحسينات للتدريس بناءً على النتائج.',
+          5: 'يبتكر أدوات تقويم رقمية أو منهجية جديدة تعتمد كنموذج متميز ويقود مبادرات توظف نتائج التقويم إستراتيجيًا لرفع التحصيل.'
+        }
+      },
+      /* معايير النشاط الطلابي الخاصة (ص 26-28) */
+      act_plan: {
+        id: 'act_plan',
+        group: 'عمل إضافي – نشاط طلابي',
+        title: 'إعداد خطة مزمنة ومعتمدة لبرامج وفعاليات النشاط الطلابي',
+        interpretation: 'تصميم خطة للبرامج مكتملة العناصر ومبنية على تحليل واقع العمل الفعلي ومتوائمة مع فعاليات الأنشطة الطلابية المعتمدة من الوزارة.',
+        rubric: {
+          1: 'يُعد قائمة لبرامج وفعاليات النشاط الطلابي فقط.',
+          2: 'يُعد خطة لبرامج وفعاليات النشاط الطلابي غير معتمدة.',
+          3: 'يُعد خطة لبرامج وفعاليات النشاط الطلابي معتمدة ومزمنة وفق جدول زمني للتنفيذ.',
+          4: 'يُعد خطة معتمدة ومزمنة وفق الخطة الوزارية والإدارة التعليمية والاحتياج الفعلي للمدرسة.',
+          5: 'يُعد خطة إبداعية مزمنة وفق الخطة الوزارية والإدارة التعليمية والاحتياج الفعلي للمدرسة ويقيس الأثر.'
+        }
+      },
+      act_env: {
+        id: 'act_env',
+        group: 'عمل إضافي – نشاط طلابي',
+        title: 'تهيئة البيئة المدرسية للبرامج والأنشطة الطلابية',
+        interpretation: 'القدرة على تنظيم وتجهيز البيئة المدرسية بشكل آمن وفعّال لدعم وتنفيذ البرامج والأنشطة الطلابية.',
+        rubric: {
+          1: 'يُظهر الحد الأدنى في تهيئة البيئة المدرسية للبرامج والأنشطة الطلابية.',
+          2: 'يُبدي جهدًا في تهيئة البيئة المدرسية للبرامج والأنشطة الطلابية.',
+          3: 'يُهيئ فعليًا البيئة المدرسية بشكل مناسب للبرامج والأنشطة الطلابية.',
+          4: 'يُهيئ البيئة المدرسية للبرامج والأنشطة الطلابية ويحفز المتعلمين على المشاركة.',
+          5: 'يُهيئ البيئة المدرسية بطرق مبتكرة مستفيدًا من الممكنات والتقنيات الحديثة التي تعزز الدافعية للمشاركة.'
+        }
+      },
+      act_support: {
+        id: 'act_support',
+        group: 'عمل إضافي – نشاط طلابي',
+        title: 'يدعم المتعلمين وفق احتياجاتهم وميولهم للأنشطة',
+        interpretation: 'تلبية المتطلبات الفردية لكل متعلم عبر التقييم المستمر وتوجيه احتياجاتهم للأنشطة الملائمة وفق ميولهم.',
+        rubric: {
+          1: 'يُصنف تصنيفًا جزئيًا لبعض المتعلمين وفق احتياجاتهم وميولهم للأنشطة.',
+          2: 'يُصنف تصنيفًا كاملًا للمتعلمين وفق احتياجاتهم وميولهم للأنشطة.',
+          3: 'يُصنف المتعلمين وفق احتياجاتهم وميولهم ويدعم مشاركتهم في الأنشطة.',
+          4: 'يُصنف ويوجه المتعلمين ويقدم الأنشطة المناسبة لقدراتهم ومهاراتهم بجودة وكفاءة عالية.',
+          5: 'يُقدم تغذية راجعة للمتعلمين وتزويدهم بنقاط القوة ومجالات التحسين مع توجيه متقدم وفق الميول.'
+        }
+      },
+      act_motivate: {
+        id: 'act_motivate',
+        group: 'عمل إضافي – نشاط طلابي',
+        title: 'يُحفز المتعلمين على المشاركة في الأنشطة المدرسية',
+        interpretation: 'تشجيع المتعلمين على المشاركة في الأنشطة الطلابية لتنمية قدراتهم وتعزيز قيمهم وتطوير مهاراتهم وإثراء هواياتهم خارج المنهج.',
+        rubric: {
+          1: 'يُظهر الحد الأدنى في تحفيز المتعلمين على المشاركة في الأنشطة المدرسية.',
+          2: 'يُحفز المتعلمين على المشاركة في الأنشطة المدرسية باستمرار بشكل عام.',
+          3: 'يُحفز المتعلمين على المشاركة في الأنشطة التي تواكب احتياجاتهم دون خطة معدة مسبقًا.',
+          4: 'يُحفز المتعلمين على المشاركة في الأنشطة التي تواكب احتياجاتهم وفق خطة للتهيئة والإعداد.',
+          5: 'يُحفز المتعلمين ويدعم الفرص التطوعية والأفكار الإبداعية بهدف الاستدامة وتحقيق الإنجازات المحلية والإقليمية والدولية.'
+        }
+      },
+      /* معايير التوجيه الصحي الخاصة (ص 29-31) */
+      hlth_plan: {
+        id: 'hlth_plan',
+        group: 'عمل إضافي – توجيه صحي',
+        title: 'تنفيذ الخطة المشتركة للبرامج الصحية المدرسية',
+        interpretation: 'تنفيذ الأنشطة والفعاليات والمبادرات الصحية للارتقاء بالمعارف وغرس السلوكيات الصحية في المجتمع المدرسي وتوثيقها في الأنظمة المعتمدة.',
+        rubric: {
+          1: 'ينفذ جزءًا من الخطة للبرامج الصحية المدرسية.',
+          2: 'يُنفذ خطة البرامج الصحية المدرسية دون إدخال بيانات التنفيذ في الأنظمة الإلكترونية.',
+          3: 'ينفذ الخطة ويدخل بيانات التنفيذ في الأنظمة الإلكترونية.',
+          4: 'يُنفذ الخطة ويُدخل البيانات ويرفع تقارير إنجاز دقيقة بشكل دوري.',
+          5: 'يُنفذ الخطة ويدخل البيانات ويرفع التقارير ويقيس أثر التوعية الصحية على المتعلمين ويوثقها بما يعزز الاستدامة.'
+        }
+      },
+      hlth_cases: {
+        id: 'hlth_cases',
+        group: 'عمل إضافي – توجيه صحي',
+        title: 'حصر الحالات الصحية للمتعلمين',
+        interpretation: 'حصر وتصنيف ومتابعة الحالات الصحية للطلبة وتقديم الرعاية والتوجيه والخدمات الإسعافية اللازمة لضمان سلامتهم وتعلمهم.',
+        rubric: {
+          1: 'يحصر جزءًا من الحالات الصحية للمتعلمين.',
+          2: 'يحصر الحالات الصحية للمتعلمين دون تصنيف حالاتهم.',
+          3: 'يحصر ويصنف الحالات الصحية للمتعلمين.',
+          4: 'يحصر ويصنف ويتابع الحالات الصحية للمتعلمين باهتمام دوري.',
+          5: 'يحصر ويصنف ويتابع الحالات ويقدم الخدمات اللازمة ويوثق الأثر في تحسين صحة الطلاب بما يعزز بيئة مدرسية مستدامة.'
+        }
+      },
+      hlth_env: {
+        id: 'hlth_env',
+        group: 'عمل إضافي – توجيه صحي',
+        title: 'تهيئة البيئة الصحية المدرسية',
+        interpretation: 'تفقد ومتابعة جميع الفضاءات التربوية والمياه والهواء والعيادة المدرسية وتطبيق الإرشادات والتدابير الوقائية لتعزيز بيئة صحية آمنة.',
+        rubric: {
+          1: 'يتفقد البيئة الصحية المدرسية بشكل غير منتظم.',
+          2: 'يتفقد البيئة الصحية المدرسية بشكل منتظم فقط.',
+          3: 'يتفقد البيئة الصحية المدرسية بشكل منتظم وتوجد إرشادات صحية واضحة ويتم التأكد من الالتزام بها.',
+          4: 'يتفقد ويتابع البيئة الصحية دائمًا ويتأكد من الالتزام بالإرشادات وتقام برامج توعوية وأنشطة صحية متنوعة للوقاية.',
+          5: 'يتفقد ويتابع البيئة الصحية استباقيًا ويبتكر برامج صحية وتوعوية تعزز العادات الصحية للمتعلمين والموظفين بأثر مستدام.'
+        }
+      }
+    };
+
+    const MODELS = {
+      teacher: {
+        name: 'نموذج تقييم أداء المعلم (الأساسي)',
+        items: [
+          { id: 'duties', weight: 10 },
+          { id: 'plc', weight: 10 },
+          { id: 'parents', weight: 10 },
+          { id: 'strategies', weight: 10 },
+          { id: 'outcomes', weight: 10 },
+          { id: 'planning', weight: 10 },
+          { id: 'tech', weight: 10 },
+          { id: 'environment', weight: 5 },
+          { id: 'classroom', weight: 5 },
+          { id: 'analysis', weight: 10 },
+          { id: 'assessment', weight: 10 }
+        ]
+      },
+      activity: {
+        name: 'نموذج تقييم أداء معلم مسند له نشاط طلابي',
+        items: [
+          { id: 'duties', weight: 10 },
+          { id: 'plc', weight: 10 },
+          { id: 'parents', weight: 10 },
+          { id: 'strategies', weight: 5 },
+          { id: 'outcomes', weight: 5 },
+          { id: 'planning', weight: 5 },
+          { id: 'tech', weight: 5 },
+          { id: 'environment', weight: 5 },
+          { id: 'classroom', weight: 5 },
+          { id: 'analysis', weight: 5 },
+          { id: 'assessment', weight: 5 },
+          { id: 'act_plan', weight: 10 },
+          { id: 'act_env', weight: 5 },
+          { id: 'act_support', weight: 5 },
+          { id: 'act_motivate', weight: 10 }
+        ]
+      },
+      health: {
+        name: 'نموذج تقييم أداء معلم مسند له توجيه صحي',
+        items: [
+          { id: 'duties', weight: 10 },
+          { id: 'plc', weight: 10 },
+          { id: 'parents', weight: 10 },
+          { id: 'strategies', weight: 5 },
+          { id: 'outcomes', weight: 5 },
+          { id: 'planning', weight: 5 },
+          { id: 'tech', weight: 5 },
+          { id: 'environment', weight: 5 },
+          { id: 'classroom', weight: 5 },
+          { id: 'analysis', weight: 5 },
+          { id: 'assessment', weight: 5 },
+          { id: 'hlth_plan', weight: 15 },
+          { id: 'hlth_cases', weight: 5 },
+          { id: 'hlth_env', weight: 10 }
+        ]
+      }
+    };
+
+    const STAGE_LABELS = {
+      planning: 'مرحلة التخطيط للأداء',
+      midyear: 'مرحلة المراجعة نصف السنوية والمستمرة',
+      final: 'مرحلة التقييم النهائي'
+    };
+
+    /* =========================================================================
+       2. حالة التطبيق والتخزين المحلي
+       ========================================================================= */
+
+    const STORAGE_KEYS = {
+      TEACHERS: 'moe_eval_teachers_v2',
+      SCHOOL: 'moe_eval_school_v2',
+      AI: 'moe_eval_ai_settings_v2'
+    };
+
+    let state = {
+      activeTab: 'eval',
+      teachers: [],
+      currentTeacher: null,
+      school: {
+        eduDir: 'الإدارة العامة للتعليم',
+        schoolName: 'المدرسة',
+        year: '1447هـ / 1448هـ',
+        vicePrincipal: '',
+        principal: ''
+      },
+      aiSettings: {
+        mode: 'platform', // platform | direct | proxy
+        apiKey: '',
+        proxyUrl: '',
+        schoolCode: ''
+      },
+      chatHistory: [],
+      chatAttachment: null
+    };
+
+    function createEmptyTeacher() {
+      return {
+        id: 't_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        name: '',
+        specialty: '',
+        model: 'teacher',
+        stage: 'midyear',
+        tasksUpdated: false,
+        updatedAt: new Date().toISOString(),
+        scores: {},      // { criterionId: 1..5 }
+        notes: {},       // { criterionId: 'text' }
+        evidences: {},   // { criterionId: [{ name, mimeType, dataUrl, base64, textContent }] }
+        aiReviews: {},   // { criterionId: { suggestedScore, justification, strengths, nextLevelTip } }
+        dialogue: {
+          opening: '',
+          feedback: '',
+          questions: '',
+          peerSupport: ''
+        },
+        gapPlan: {
+          criterionId: 'strategies',
+          timeframe: '6 أسابيع خلال الفصل الدراسي',
+          reasons: '',
+          strengths: '',
+          weaknesses: '',
+          rows: [
+            {
+              step: '',
+              duration: '',
+              needs: '',
+              owner: 'المعلم',
+              partners: 'وكيل المدرسة / معلم خبير',
+              kpi: '',
+              evidence: '',
+              status: 'قيد التنفيذ'
+            }
+          ]
+        },
+        idp: {
+          startDate: new Date().toISOString().slice(0, 10),
+          endDate: '',
+          rows: [
+            {
+              priority: 1,
+              goal: '',
+              activities: '70%: ...\n20%: ...\n10%: ...',
+              supporter: 'وكيل المدرسة',
+              endDate: '',
+              successCriteria: '',
+              details: ''
+            }
+          ]
+        }
+      };
+    }
+
+    function loadStateFromStorage() {
+      try {
+        const savedSchool = localStorage.getItem(STORAGE_KEYS.SCHOOL);
+        if (savedSchool) state.school = { ...state.school, ...JSON.parse(savedSchool) };
+
+        const savedAi = localStorage.getItem(STORAGE_KEYS.AI);
+        if (savedAi) state.aiSettings = { ...state.aiSettings, ...JSON.parse(savedAi) };
+
+        const savedTeachers = localStorage.getItem(STORAGE_KEYS.TEACHERS);
+        if (savedTeachers) {
+          const parsed = JSON.parse(savedTeachers);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            state.teachers = parsed;
+            state.currentTeacher = JSON.parse(JSON.stringify(parsed[0]));
+          }
+        }
+      } catch (e) {
+        console.warn('تعذر قراءة التخزين المحلي:', e);
+      }
+
+      if (!state.currentTeacher) {
+        state.currentTeacher = createEmptyTeacher();
+      }
+    }
+
+    function persistTeachersStorage() {
+      try {
+        // نحفظ نسخة آمنة دون تضخيم المساحة بالمرفقات الضخمة جدًا إن تجاوزت الحد
+        localStorage.setItem(STORAGE_KEYS.TEACHERS, JSON.stringify(state.teachers));
+      } catch (e) {
+        // في حال امتلأت مساحة localStorage بسبب ملفات PDF/صور كبيرة، نحفظ البيانات مع الاحتفاظ بأسماء الشواهد فقط
+        try {
+          const compact = state.teachers.map(t => {
+            const copy = JSON.parse(JSON.stringify(t));
+            if (copy.evidences) {
+              Object.keys(copy.evidences).forEach(cid => {
+                copy.evidences[cid] = (copy.evidences[cid] || []).map(ev => ({
+                  name: ev.name,
+                  mimeType: ev.mimeType,
+                  textContent: ev.textContent ? ev.textContent.slice(0, 1200) : '',
+                  stripped: !!(ev.base64 && ev.base64.length > 150000)
+                }));
+              });
+            }
+            return copy;
+          });
+          localStorage.setItem(STORAGE_KEYS.TEACHERS, JSON.stringify(compact));
+          showToast('تم حفظ السجل (بعض المرفقات كبيرة الحجم تبقى متاحة خلال الجلسة الحالية فقط)', 'warning');
+        } catch (err2) {
+          showToast('تعذر الحفظ في المتصفح بسبب امتلاء المساحة المحلية', 'error');
+        }
+      }
+    }
+
+    /* =========================================================================
+       3. الحسابات الرسمية لآلية الاحتساب (ص 6 و 66)
+       ========================================================================= */
+
+    function getCurrentModelItems() {
+      const m = MODELS[state.currentTeacher.model] || MODELS.teacher;
+      return m.items;
+    }
+
+    function calculateTotals(teacher = state.currentTeacher) {
+      const model = MODELS[teacher.model] || MODELS.teacher;
+      let totalWeighted = 0;
+      let totalWeight = 0;
+      let ratedCount = 0;
+
+      model.items.forEach(item => {
+        totalWeight += item.weight;
+        const score = Number(teacher.scores[item.id] || 0);
+        if (score >= 1 && score <= 5) {
+          ratedCount++;
+          totalWeighted += score * (item.weight / 100);
+        }
+      });
+
+      const completion = Math.round((ratedCount / model.items.length) * 100);
+      const level = getPerformanceLevel(totalWeighted, ratedCount);
+
+      return {
+        totalWeighted: Number(totalWeighted.toFixed(2)),
+        totalWeight,
+        ratedCount,
+        totalItems: model.items.length,
+        completion,
+        level
+      };
+    }
+
+    function getPerformanceLevel(score, ratedCount) {
+      if (!ratedCount) return { label: 'لم يبدأ التقييم', range: '—', color: 'bg-slate-200 text-slate-700' };
+      if (score >= 4.5) return { label: 'مثالي (5)', range: '90% – 100%', color: 'bg-emerald-500 text-white' };
+      if (score >= 3.5) return { label: 'تخطى التوقعات (4)', range: '80% – 89%', color: 'bg-teal-500 text-white' };
+      if (score >= 2.5) return { label: 'وافق التوقعات (3)', range: '70% – 79%', color: 'bg-sky-500 text-white' };
+      if (score >= 1.5) return { label: 'بحاجة إلى تطوير (2)', range: '60% – 69%', color: 'bg-amber-500 text-white' };
+      return { label: 'غير مرضٍ (1)', range: 'أقل من 60%', color: 'bg-rose-600 text-white' };
+    }
+
+    /* =========================================================================
+       4. التحديثات وتقديم الواجهة (Rendering)
+       ========================================================================= */
+
+    function switchTab(tabId) {
+      state.activeTab = tabId;
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      const activePanel = document.getElementById('tab-' + tabId);
+      if (activePanel) activePanel.classList.remove('hidden');
+
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        if (btn.dataset.tab === tabId) {
+          btn.classList.add('tab-btn-active');
+          btn.classList.remove('hover:bg-slate-100', 'text-slate-700');
+        } else {
+          btn.classList.remove('tab-btn-active');
+          btn.classList.add('hover:bg-slate-100', 'text-slate-700');
+        }
+      });
+
+      if (tabId === 'midyear') renderMidyearTab();
+      if (tabId === 'gap') renderGapTab();
+      if (tabId === 'idp') renderIdpTab();
+      if (tabId === 'settings') renderSettingsTab();
+    }
+
+    function syncTeacherHeader() {
+      const t = state.currentTeacher;
+      document.getElementById('tName').value = t.name || '';
+      document.getElementById('tSpecialty').value = t.specialty || '';
+      document.getElementById('tModel').value = t.model || 'teacher';
+      document.getElementById('tStage').value = t.stage || 'midyear';
+
+      const stats = calculateTotals(t);
+      document.getElementById('summaryTotalScore').textContent = stats.totalWeighted.toFixed(2);
+      const badge = document.getElementById('summaryLevelBadge');
+      badge.textContent = stats.level.label + (stats.ratedCount ? ` • ${stats.level.range}` : '');
+      document.getElementById('summaryCompletion').textContent = `${stats.completion}% (${stats.ratedCount}/${stats.totalItems})`;
+      document.getElementById('summaryWeightCheck').textContent = `مجموع الأوزان: ${stats.totalWeight}%`;
+      document.getElementById('savedCountBadge').textContent = String(state.teachers.length);
+    }
+
+    function renderVisualChart() {
+      const container = document.getElementById('visualChartContainer');
+      const items = getCurrentModelItems();
+      const t = state.currentTeacher;
+
+      container.innerHTML = items.map(item => {
+        const c = CRITERIA_BANK[item.id];
+        const score = Number(t.scores[item.id] || 0);
+        const pct = (score / 5) * 100;
+        let barColor = 'bg-slate-300';
+        if (score >= 4) barColor = 'bg-emerald-500';
+        else if (score === 3) barColor = 'bg-sky-500';
+        else if (score > 0) barColor = 'bg-rose-500';
+
+        return `
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+            <div class="flex items-center justify-between gap-2 text-[11px] mb-1">
+              <span class="font-bold text-slate-700 truncate" title="${escapeHtml(c.title)}">${escapeHtml(c.title)}</span>
+              <span class="font-extrabold shrink-0 ${score >= 4 ? 'text-emerald-700' : score === 3 ? 'text-sky-700' : score > 0 ? 'text-rose-700' : 'text-slate-400'}">
+                ${score ? score + '/5' : '—'}
+              </span>
+            </div>
+            <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+              <div class="${barColor} h-full rounded-full transition-all duration-300" style="width:${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderCriteriaList() {
+      const container = document.getElementById('criteriaListContainer');
+      const items = getCurrentModelItems();
+      const t = state.currentTeacher;
+
+      container.innerHTML = items.map((item, idx) => {
+        const c = CRITERIA_BANK[item.id];
+        const score = Number(t.scores[item.id] || 0);
+        const weighted = score ? (score * item.weight / 100).toFixed(2) : '0.00';
+        const noteVal = t.notes[item.id] || '';
+        const evList = t.evidences[item.id] || [];
+        const aiRev = t.aiReviews[item.id] || null;
+
+        let groupBadgeColor = 'bg-slate-100 text-slate-700';
+        if (c.group === 'مشتركة') groupBadgeColor = 'bg-teal-100 text-teal-800';
+        else if (c.group.includes('عمل إضافي')) groupBadgeColor = 'bg-amber-100 text-amber-900';
+
+        const rubricHtml = [1, 2, 3, 4, 5].map(lv => {
+          const isSelected = score === lv;
+          return `
+            <button type="button" onclick="selectScore('${item.id}', ${lv})"
+              class="rubric-card text-right p-2.5 rounded-xl border text-[11px] leading-relaxed flex flex-col justify-between ${isSelected ? 'rubric-active' : 'border-slate-200 bg-white hover:border-teal-300'}">
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="font-extrabold ${isSelected ? 'text-moe-dark' : 'text-slate-600'}">المستوى ${lv}</span>
+                <span class="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ${isSelected ? 'bg-moe-teal text-white' : 'bg-slate-100 text-slate-600'}">${lv}</span>
+              </div>
+              <p class="text-slate-600">${escapeHtml(c.rubric[lv])}</p>
+            </button>
+          `;
+        }).join('');
+
+        const evHtml = evList.length ? `
+          <div class="flex flex-wrap gap-2 mt-2">
+            ${evList.map((ev, eIdx) => `
+              <div class="flex items-center gap-2 bg-teal-50 border border-teal-200 rounded-xl px-2.5 py-1.5 text-[11px]">
+                ${ev.mimeType && ev.mimeType.startsWith('image/') && ev.dataUrl ? `<img src="${ev.dataUrl}" alt="شاهد" class="w-7 h-7 rounded object-cover border border-teal-300" />` : `<span>📄</span>`}
+                <span class="font-bold text-teal-900 max-w-[160px] truncate" title="${escapeHtml(ev.name)}">${escapeHtml(ev.name)}</span>
+                <button type="button" onclick="removeEvidence('${item.id}', ${eIdx})" class="text-rose-600 hover:text-rose-800 font-extrabold px-1" title="حذف الشاهد">✕</button>
+              </div>
+            `).join('')}
+          </div>
+        ` : '';
+
+        const aiBoxHtml = aiRev ? `
+          <div class="mt-3 bg-gradient-to-l from-teal-50 to-emerald-50 border border-teal-200 rounded-xl p-3 text-xs space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="font-extrabold text-moe-dark">✨ تحليل المساعد الذكي للشواهد — الدرجة المقترحة: <span class="bg-moe-teal text-white px-2 py-0.5 rounded-full">${aiRev.suggestedScore} / 5</span></div>
+              <button type="button" onclick="selectScore('${item.id}', ${Number(aiRev.suggestedScore)})" class="bg-moe-dark hover:bg-teal-900 text-white text-[11px] font-bold px-3 py-1 rounded-lg transition">
+                ✓ اعتماد الدرجة (${aiRev.suggestedScore})
+              </button>
+            </div>
+            <p class="text-slate-700 leading-relaxed"><strong>التبرير النظامي:</strong> ${escapeHtml(aiRev.justification || '')}</p>
+            ${aiRev.strengths ? `<p class="text-emerald-800 leading-relaxed"><strong>نقاط القوة:</strong> ${escapeHtml(aiRev.strengths)}</p>` : ''}
+            ${aiRev.nextLevelTip ? `<p class="text-amber-900 leading-relaxed"><strong>للانتقال للمستوى الأعلى:</strong> ${escapeHtml(aiRev.nextLevelTip)}</p>` : ''}
+          </div>
+        ` : '';
+
+        return `
+          <article class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div class="space-y-1">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="w-6 h-6 rounded-lg bg-moe-dark text-white text-xs font-extrabold flex items-center justify-center">${idx + 1}</span>
+                  <h3 class="text-sm sm:text-base font-extrabold text-slate-800">${escapeHtml(c.title)}</h3>
+                  <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${groupBadgeColor}">${escapeHtml(c.group)}</span>
+                  <span class="text-[11px] font-extrabold bg-slate-100 text-moe-dark px-2.5 py-0.5 rounded-full border border-slate-200">الوزن: ${item.weight}%</span>
+                </div>
+              </div>
+              <div class="flex items-center gap-2">
+                <button type="button" onclick="showInterpretationModal('${item.id}')" class="text-[11px] font-bold text-moe-teal bg-teal-50 hover:bg-teal-100 border border-teal-200 px-2.5 py-1 rounded-lg transition">
+                  📖 تفسير العنصر
+                </button>
+                <div class="text-xs font-extrabold bg-slate-100 px-2.5 py-1 rounded-lg text-slate-700">
+                  الموزون: <span class="text-moe-dark">${weighted}</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- سلم التقدير الخماسي -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+              ${rubricHtml}
+            </div>
+
+            <!-- نظام الشواهد المزدوج (كتابي + رفع ملفات + تحليل AI) -->
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <label class="text-xs font-bold text-slate-700">الشواهد والملاحظات الصفية (كتابي أو مرفق صورة/PDF)</label>
+                <div class="flex flex-wrap items-center gap-2">
+                  <label class="cursor-pointer bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[11px] font-bold px-3 py-1.5 rounded-lg transition flex items-center gap-1">
+                    <span>📎 إرفاق شاهد (صورة / PDF)</span>
+                    <input type="file" accept="image/*,.pdf,.txt" multiple onchange="handleCriterionFileUpload('${item.id}', event)" class="hidden" />
+                  </label>
+                  <button type="button" id="aiBtn_${item.id}" onclick="aiAnalyzeCriterion('${item.id}')" class="bg-moe-teal hover:bg-teal-700 text-white text-[11px] font-bold px-3 py-1.5 rounded-lg shadow-xs transition flex items-center gap-1">
+                    <span>✨ تحليل الشواهد واقتراح الدرجة</span>
+                  </button>
+                </div>
+              </div>
+              <textarea rows="2" oninput="updateNote('${item.id}', this.value)" placeholder="دوّن ملاحظات الزيارة الصفية أو الشواهد المرصودة لهذا المعيار..." class="w-full text-xs border border-slate-300 rounded-xl p-2 bg-white focus:outline-none focus:border-moe-teal">${escapeHtml(noteVal)}</textarea>
+              ${evHtml}
+              ${aiBoxHtml}
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    function renderMidyearTab() {
+      const t = state.currentTeacher;
+      const items = getCurrentModelItems();
+      const pos = [], neu = [], neg = [];
+
+      items.forEach(item => {
+        const s = Number(t.scores[item.id] || 0);
+        const title = CRITERIA_BANK[item.id].title;
+        if (s >= 4) pos.push({ id: item.id, title, score: s });
+        else if (s === 3) neu.push({ id: item.id, title, score: s });
+        else if (s > 0) neg.push({ id: item.id, title, score: s });
+      });
+
+      document.getElementById('midyearTasksUpdated').checked = !!t.tasksUpdated;
+      document.getElementById('posGapCount').textContent = pos.length;
+      document.getElementById('neuGapCount').textContent = neu.length;
+      document.getElementById('negGapCount').textContent = neg.length;
+
+      document.getElementById('posGapList').innerHTML = pos.length
+        ? pos.map(x => `<li class="bg-white border border-emerald-200 rounded-lg px-2.5 py-1.5 flex justify-between"><span>${escapeHtml(x.title)}</span><strong class="text-emerald-700">${x.score}/5</strong></li>`).join('')
+        : '<li class="text-slate-400">لا توجد عناصر مقيمة في هذا المسار بعد.</li>';
+
+      document.getElementById('neuGapList').innerHTML = neu.length
+        ? neu.map(x => `<li class="bg-white border border-sky-200 rounded-lg px-2.5 py-1.5 flex justify-between"><span>${escapeHtml(x.title)}</span><strong class="text-sky-700">3/5</strong></li>`).join('')
+        : '<li class="text-slate-400">لا توجد عناصر مقيمة في هذا المسار بعد.</li>';
+
+      document.getElementById('negGapList').innerHTML = neg.length
+        ? neg.map(x => `
+            <li class="bg-white border border-rose-200 rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-2">
+              <span>${escapeHtml(x.title)}</span>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <strong class="text-rose-700">${x.score}/5</strong>
+                <button type="button" onclick="openGapForCriterion('${x.id}')" class="text-[10px] bg-rose-600 text-white px-2 py-0.5 rounded font-bold hover:bg-rose-700">خطة تحسين</button>
+              </div>
+            </li>
+          `).join('')
+        : '<li class="text-slate-400">لا توجد فجوات سلبية مرصودة حاليًا.</li>';
+
+      document.getElementById('dlgOpening').value = t.dialogue.opening || '';
+      document.getElementById('dlgFeedback').value = t.dialogue.feedback || '';
+      document.getElementById('dlgQuestions').value = t.dialogue.questions || '';
+      document.getElementById('dlgPeerSupport').value = t.dialogue.peerSupport || '';
+    }
+
+    function renderGapTab() {
+      const t = state.currentTeacher;
+      const items = getCurrentModelItems();
+      const sel = document.getElementById('gapCriterionSelect');
+
+      if (!items.some(i => i.id === t.gapPlan.criterionId)) {
+        const lowest = items.find(i => (t.scores[i.id] || 0) > 0 && t.scores[i.id] <= 2) || items[0];
+        t.gapPlan.criterionId = lowest.id;
+      }
+
+      sel.innerHTML = items.map(item => {
+        const c = CRITERIA_BANK[item.id];
+        const sc = t.scores[item.id] ? ` (الدرجة: ${t.scores[item.id]}/5)` : ' (غير مقيّم)';
+        return `<option value="${item.id}" ${item.id === t.gapPlan.criterionId ? 'selected' : ''}>${escapeHtml(c.title)}${sc}</option>`;
+      }).join('');
+
+      const curScore = t.scores[t.gapPlan.criterionId];
+      document.getElementById('gapCurrentScoreDisplay').textContent = curScore ? `${curScore} من 5` : 'لم تُحدد درجة بعد';
+      document.getElementById('gapTimeframe').value = t.gapPlan.timeframe || '';
+      document.getElementById('gapReasons').value = t.gapPlan.reasons || '';
+      document.getElementById('gapStrengths').value = t.gapPlan.strengths || '';
+      document.getElementById('gapWeaknesses').value = t.gapPlan.weaknesses || '';
+
+      const tbody = document.getElementById('gapTableBody');
+      tbody.innerHTML = (t.gapPlan.rows || []).map((row, idx) => `
+        <tr>
+          <td class="p-2 text-center font-bold text-slate-500">${idx + 1}</td>
+          <td class="p-1.5"><textarea rows="2" oninput="updateGapRow(${idx}, 'step', this.value)" class="w-full border border-slate-200 rounded-lg p-1.5 text-xs">${escapeHtml(row.step || '')}</textarea></td>
+          <td class="p-1.5"><input type="text" value="${escapeHtml(row.duration || '')}" oninput="updateGapRow(${idx}, 'duration', this.value)" class="w-full border border-slate-200 rounded-lg p-1.5 text-xs" /></td>
+          <td class="p-1.5"><textarea rows="2" oninput="updateGapRow(${idx}, 'needs', this.value)" class="w-full border border-slate-200 rounded-lg p-1.5 text-xs">${escapeHtml(row.needs || '')}</textarea></td>
+          <td class="p-1.5"><input type="text" value="${escapeHtml(row.owner || '')}" oninput="updateGapRow(${idx}, 'owner', this.value)" class="w-full border border-slate-200 rounded-lg p-1.5 text-xs" /></td>
+          <td class="p-1.5"><input type="text" value="${escapeHtml(row.partners || '')}" oninput="updateGapRow(${idx}, 'partners', this.value)" class="w-full border border-slate-200 rounded-lg p-1.5 text-xs" /></td>
+          <td class="p-1.5"><textarea rows="2" oninput="updateGapRow(${idx}, 'kpi', this.value)" class="w-full border border-slate-200 rounded-lg p-1.5 text-xs">${escapeHtml(row.kpi || '')}</textarea></td>
+          <td class="p-1.5"><textarea rows="2" oninput="updateGapRow(${idx}, 'evidence', this.value)" class="w-full border border-slate-200 rounded-lg p-1.5 text-xs">${escapeHtml(row.evidence || '')}</textarea></td>
+          <td class="p-1.5">
+            <select onchange="updateGapRow(${idx}, 'status', this.value)" class="w-full border border-slate-200 rounded-lg p-1.5 text-xs bg-white">
+              <option value="لم يبدأ" ${row.status === 'لم يبدأ' ? 'selected' : ''}>لم يبدأ</option>
+              <option value="قيد التنفيذ" ${row.status === 'قيد التنفيذ' ? 'selected' : ''}>قيد التنفيذ</option>
+              <option value="مكتمل" ${row.status === 'مكتمل' ? 'selected' : ''}>مكتمل</option>
+            </select>
+          </td>
+          <td class="p-1.5 text-center">
+            <button type="button" onclick="deleteGapRow(${idx})" class="text-rose-600 hover:text-rose-800 font-bold px-2">✕</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function renderIdpTab() {
+      const t = state.currentTeacher;
+      document.getElementById('idpStartDate').value = t.idp.startDate || '';
+      document.getElementById('idpEndDate').value = t.idp.endDate || '';
+
+      const tbody = document.getElementById('idpTableBody');
+      tbody.innerHTML = (t.idp.rows || []).map((row, idx) => `
+        <tr>
+          <td class="p-2 text-center font-extrabold text-moe-dark">${idx + 1}</td>
+          <td class="p-1.5"><textarea rows="3" oninput="updateIdpRow(${idx}, 'goal', this.value)" class="w-full border border-slate-200 rounded-lg p-1.5 text-xs">${escapeHtml(row.goal || '')}</textarea></td>
+          <td class="p-1.5"><textarea rows="3" oninput="updateIdpRow(${idx}, 'activities', this.value)" class="w-full border border-slate-200 rounded-lg p-1.5 text-xs">${escapeHtml(row.activities || '')}</textarea></td>
+          <td class="p-1.5"><input type="text" value="${escapeHtml(row.supporter || '')}" oninput="updateIdpRow(${idx}, 'supporter', this.value)" class="w-full border border-slate-200 rounded-lg p-1.5 text-xs" /></td>
+          <td class="p-1.5"><input type="text" value="${escapeHtml(row.endDate || '')}" placeholder="مثال: نهاية الفصل" oninput="updateIdpRow(${idx}, 'endDate', this.value)" class="w-full border border-slate-200 rounded-lg p-1.5 text-xs" /></td>
+          <td class="p-1.5"><textarea rows="3" oninput="updateIdpRow(${idx}, 'successCriteria', this.value)" class="w-full border border-slate-200 rounded-lg p-1.5 text-xs">${escapeHtml(row.successCriteria || '')}</textarea></td>
+          <td class="p-1.5"><textarea rows="3" oninput="updateIdpRow(${idx}, 'details', this.value)" class="w-full border border-slate-200 rounded-lg p-1.5 text-xs">${escapeHtml(row.details || '')}</textarea></td>
+          <td class="p-1.5 text-center">
+            <button type="button" onclick="deleteIdpRow(${idx})" class="text-rose-600 hover:text-rose-800 font-bold px-2">✕</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function renderSettingsTab() {
+      // إعدادات المدرسة
+      document.getElementById('setEduDir').value = state.school.eduDir || '';
+      document.getElementById('setSchoolName').value = state.school.schoolName || '';
+      document.getElementById('setYear').value = state.school.year || '';
+      document.getElementById('setVicePrincipal').value = state.school.vicePrincipal || '';
+      document.getElementById('setPrincipal').value = state.school.principal || '';
+
+      // إعدادات AI
+      const mode = state.aiSettings.mode || 'platform';
+      document.querySelectorAll('input[name="aiMode"]').forEach(r => {
+        r.checked = r.value === mode;
+      });
+      document.getElementById('settingApiKey').value = state.aiSettings.apiKey || '';
+      document.getElementById('settingProxyUrl').value = state.aiSettings.proxyUrl || '';
+      document.getElementById('settingSchoolCode').value = state.aiSettings.schoolCode || '';
+      onAiModeChange(mode, false);
+
+      // سجل المعلمين المحفوظين
+      const listEl = document.getElementById('savedTeachersList');
+      if (!state.teachers.length) {
+        listEl.innerHTML = `<div class="col-span-full text-xs text-slate-400 bg-slate-50 border border-dashed border-slate-300 rounded-xl p-6 text-center">لا يوجد معلمون محفوظون حتى الآن. اضغط «💾 حفظ السجل» من الأعلى لحفظ المعلم الحالي.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = state.teachers.map(t => {
+        const stats = calculateTotals(t);
+        const isCurrent = state.currentTeacher && state.currentTeacher.id === t.id;
+        return `
+          <div class="border rounded-xl p-3.5 flex flex-col justify-between gap-2 ${isCurrent ? 'border-moe-teal bg-teal-50/40' : 'border-slate-200 bg-white'}">
+            <div>
+              <div class="flex items-center justify-between gap-2">
+                <h4 class="font-extrabold text-sm text-slate-800 truncate">${escapeHtml(t.name || 'معلم بدون اسم')}</h4>
+                <span class="text-xs font-extrabold text-moe-dark bg-slate-100 px-2 py-0.5 rounded-full">${stats.totalWeighted.toFixed(2)}/5</span>
+              </div>
+              <div class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(t.specialty || 'تخصص غير محدد')} • ${escapeHtml((MODELS[t.model] || MODELS.teacher).name)}</div>
+              <div class="text-[10px] text-slate-400 mt-1">الإنجاز: ${stats.completion}% • ${escapeHtml(STAGE_LABELS[t.stage] || '')}</div>
+            </div>
+            <div class="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
+              <button type="button" onclick="loadTeacherById('${t.id}')" class="text-moe-teal font-bold hover:underline">فتح التقييم</button>
+              <button type="button" onclick="confirmDeleteTeacher('${t.id}')" class="text-rose-600 font-bold hover:underline">حذف</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function updateHeaderAiBadge() {
+      const badge = document.getElementById('headerAiBadge');
+      const m = state.aiSettings.mode;
+      if (m === 'proxy') badge.textContent = 'الذكاء الاصطناعي: خادم المدرسة الوسيط';
+      else if (m === 'direct') badge.textContent = state.aiSettings.apiKey ? 'الذكاء الاصطناعي: مفتاح مباشر' : 'الذكاء الاصطناعي: بانتظار المفتاح';
+      else badge.textContent = 'الذكاء الاصطناعي: وضع المنصة التلقائي';
+    }
+
+    /* =========================================================================
+       5. التفاعلات وإدارة البيانات والشواهد
+       ========================================================================= */
+
+    function updateTeacherField(field, value) {
+      state.currentTeacher[field] = value;
+      state.currentTeacher.updatedAt = new Date().toISOString();
+      syncTeacherHeader();
+    }
+
+    function changeTeacherModel(newModel) {
+      state.currentTeacher.model = newModel;
+      syncTeacherHeader();
+      renderVisualChart();
+      renderCriteriaList();
+      showToast('تم تحديث نموذج التقييم والأوزان النسبية تلقائيًا (100%)', 'success');
+    }
+
+    function selectScore(criterionId, level) {
+      state.currentTeacher.scores[criterionId] = level;
+      syncTeacherHeader();
+      renderVisualChart();
+      renderCriteriaList();
+    }
+
+    function updateNote(criterionId, value) {
+      state.currentTeacher.notes[criterionId] = value;
+    }
+
+    function updateDialogueField(field, value) {
+      state.currentTeacher.dialogue[field] = value;
+    }
+
+    function openGapForCriterion(criterionId) {
+      state.currentTeacher.gapPlan.criterionId = criterionId;
+      switchTab('gap');
+    }
+
+    function updateGapMeta(field, value) {
+      state.currentTeacher.gapPlan[field] = value;
+      if (field === 'criterionId') renderGapTab();
+    }
+
+    function updateGapRow(idx, field, value) {
+      if (state.currentTeacher.gapPlan.rows[idx]) {
+        state.currentTeacher.gapPlan.rows[idx][field] = value;
+      }
+    }
+
+    function addGapActionRow() {
+      state.currentTeacher.gapPlan.rows.push({
+        step: '',
+        duration: '',
+        needs: '',
+        owner: 'المعلم',
+        partners: 'وكيل المدرسة / زميل خبير',
+        kpi: '',
+        evidence: '',
+        status: 'قيد التنفيذ'
+      });
+      renderGapTab();
+    }
+
+    function deleteGapRow(idx) {
+      state.currentTeacher.gapPlan.rows.splice(idx, 1);
+      if (!state.currentTeacher.gapPlan.rows.length) addGapActionRow();
+      else renderGapTab();
+    }
+
+    function updateIdpMeta(field, value) {
+      state.currentTeacher.idp[field] = value;
+    }
+
+    function updateIdpRow(idx, field, value) {
+      if (state.currentTeacher.idp.rows[idx]) {
+        state.currentTeacher.idp.rows[idx][field] = value;
+      }
+    }
+
+    function addIdpRow() {
+      state.currentTeacher.idp.rows.push({
+        priority: state.currentTeacher.idp.rows.length + 1,
+        goal: '',
+        activities: '70%: ...\n20%: ...\n10%: ...',
+        supporter: 'وكيل المدرسة',
+        endDate: '',
+        successCriteria: '',
+        details: ''
+      });
+      renderIdpTab();
+    }
+
+    function deleteIdpRow(idx) {
+      state.currentTeacher.idp.rows.splice(idx, 1);
+      if (!state.currentTeacher.idp.rows.length) addIdpRow();
+      else renderIdpTab();
+    }
+
+    function showInterpretationModal(criterionId) {
+      const c = CRITERIA_BANK[criterionId];
+      const body = `
+        <div class="space-y-3 text-xs leading-relaxed">
+          <div class="bg-teal-50 border border-teal-200 rounded-xl p-3 text-teal-950">
+            <strong>التفسير الرسمي للعنصر في الدليل:</strong><br/>
+            ${escapeHtml(c.interpretation)}
+          </div>
+          <div class="space-y-1.5">
+            <div class="font-extrabold text-moe-dark">سلم التقدير الخماسي (1–5):</div>
+            ${[5, 4, 3, 2, 1].map(lv => `
+              <div class="border border-slate-200 rounded-xl p-2.5 bg-slate-50">
+                <strong class="text-moe-dark">المستوى (${lv}):</strong> ${escapeHtml(c.rubric[lv])}
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+      openModal(c.title, body, `<button type="button" onclick="closeModal()" class="bg-moe-dark text-white text-xs font-bold px-4 py-2 rounded-xl">إغلاق</button>`, true);
+    }
+
+    /* رفع ملفات الشواهد (صور / PDF / نصوص) */
+    function readFileAsEvidence(file) {
+      return new Promise((resolve, reject) => {
+        const maxBytes = 6 * 1024 * 1024; // 6 MB
+        if (file.size > maxBytes) {
+          reject(new Error('حجم الملف يتجاوز 6 ميجابايت، يرجى تقليل حجمه قبل الرفع.'));
+          return;
+        }
+        const reader = new FileReader();
+        if (file.type === 'text/plain' || file.name.toLowerCase().endsWith('.txt')) {
+          reader.onload = () => resolve({
+            name: file.name,
+            mimeType: 'text/plain',
+            textContent: String(reader.result || '').slice(0, 12000)
+          });
+          reader.onerror = () => reject(new Error('تعذر قراءة الملف النصي'));
+          reader.readAsText(file);
+        } else {
+          reader.onload = () => {
+            const dataUrl = String(reader.result || '');
+            const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : '';
+            resolve({
+              name: file.name,
+              mimeType: file.type || 'application/octet-stream',
+              dataUrl: file.type.startsWith('image/') ? dataUrl : '',
+              base64
+            });
+          };
+          reader.onerror = () => reject(new Error('تعذر قراءة الملف'));
+          reader.readAsDataURL(file);
+        }
+      });
+    }
+
+    async function handleCriterionFileUpload(criterionId, event) {
+      const files = Array.from(event.target.files || []);
+      event.target.value = '';
+      if (!files.length) return;
+
+      if (!state.currentTeacher.evidences[criterionId]) {
+        state.currentTeacher.evidences[criterionId] = [];
+      }
+
+      for (const f of files) {
+        try {
+          const ev = await readFileAsEvidence(f);
+          state.currentTeacher.evidences[criterionId].push(ev);
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      }
+      renderCriteriaList();
+      showToast('تم إرفاق الشاهد بنجاح؛ اضغط «✨ تحليل الشواهد» لتحليله بالذكاء الاصطناعي', 'success');
+    }
+
+    function removeEvidence(criterionId, index) {
+      if (state.currentTeacher.evidences[criterionId]) {
+        state.currentTeacher.evidences[criterionId].splice(index, 1);
+        renderCriteriaList();
+      }
+    }
+
+    /* حفظ وإدارة سجل المعلمين */
+    function saveCurrentTeacher(showNotification = false) {
+      const t = state.currentTeacher;
+      t.updatedAt = new Date().toISOString();
+      const idx = state.teachers.findIndex(x => x.id === t.id);
+      const snapshot = JSON.parse(JSON.stringify(t));
+      if (idx >= 0) state.teachers[idx] = snapshot;
+      else state.teachers.unshift(snapshot);
+      persistTeachersStorage();
+      syncTeacherHeader();
+      if (state.activeTab === 'settings') renderSettingsTab();
+      if (showNotification) showToast('تم حفظ ملف المعلم في السجل المحلي بنجاح', 'success');
+    }
+
+    function loadTeacherById(id) {
+      const found = state.teachers.find(x => x.id === id);
+      if (!found) return;
+      state.currentTeacher = JSON.parse(JSON.stringify(found));
+      syncTeacherHeader();
+      renderVisualChart();
+      renderCriteriaList();
+      switchTab('eval');
+      showToast(`تم فتح ملف المعلم: ${found.name || 'بدون اسم'}`, 'success');
+    }
+
+    function createNewTeacherConfirm() {
+      const body = `<p class="text-xs leading-relaxed">هل تريد حفظ ملف المعلم الحالي أولاً ثم فتح ملف جديد فارغ لمعلم آخر؟</p>`;
+      const footer = `
+        <button type="button" onclick="closeModal()" class="bg-slate-200 text-slate-700 text-xs font-bold px-3.5 py-2 rounded-xl">إلغاء</button>
+        <button type="button" onclick="startFreshTeacher(true)" class="bg-moe-dark text-white text-xs font-bold px-3.5 py-2 rounded-xl">حفظ الحالي وفتح جديد</button>
+      `;
+      openModal('فتح ملف معلم جديد', body, footer, false);
+    }
+
+    function startFreshTeacher(savePrev) {
+      if (savePrev && (state.currentTeacher.name || Object.keys(state.currentTeacher.scores).length > 0)) {
+        saveCurrentTeacher(false);
+      }
+      state.currentTeacher = createEmptyTeacher();
+      closeModal();
+      syncTeacherHeader();
+      renderVisualChart();
+      renderCriteriaList();
+      switchTab('eval');
+      showToast('تم إنشاء ملف تقييم جديد', 'success');
+    }
+
+    function confirmDeleteTeacher(id) {
+      const target = state.teachers.find(x => x.id === id);
+      const body = `<p class="text-xs">هل أنت متأكد من حذف سجل المعلم <strong>${escapeHtml(target?.name || 'بدون اسم')}</strong> نهائيًا من هذا الجهاز؟</p>`;
+      const footer = `
+        <button type="button" onclick="closeModal()" class="bg-slate-200 text-slate-700 text-xs font-bold px-3.5 py-2 rounded-xl">إلغاء</button>
+        <button type="button" onclick="deleteTeacherById('${id}')" class="bg-rose-600 text-white text-xs font-bold px-3.5 py-2 rounded-xl">تأكيد الحذف</button>
+      `;
+      openModal('تأكيد الحذف', body, footer, false);
+    }
+
+    function deleteTeacherById(id) {
+      state.teachers = state.teachers.filter(x => x.id !== id);
+      persistTeachersStorage();
+      closeModal();
+      syncTeacherHeader();
+      renderSettingsTab();
+      showToast('تم حذف السجل', 'info');
+    }
+
+    function saveSchoolSettings() {
+      state.school = {
+        eduDir: document.getElementById('setEduDir').value.trim(),
+        schoolName: document.getElementById('setSchoolName').value.trim(),
+        year: document.getElementById('setYear').value.trim(),
+        vicePrincipal: document.getElementById('setVicePrincipal').value.trim(),
+        principal: document.getElementById('setPrincipal').value.trim()
+      };
+      try {
+        localStorage.setItem(STORAGE_KEYS.SCHOOL, JSON.stringify(state.school));
+        showToast('تم حفظ الترويسة المدرسية والتوقيعات بنجاح', 'success');
+      } catch (e) {
+        showToast('تعذر الحفظ المحلي', 'error');
+      }
+    }
+
+    function onAiModeChange(mode, saveImmediately = false) {
+      document.getElementById('aiDirectBox').classList.toggle('hidden', mode !== 'direct');
+      document.getElementById('aiProxyBox').classList.toggle('hidden', mode !== 'proxy');
+      if (saveImmediately) saveAiSettings();
+    }
+
+    function saveAiSettings() {
+      const checked = document.querySelector('input[name="aiMode"]:checked');
+      state.aiSettings = {
+        mode: checked ? checked.value : 'platform',
+        apiKey: (document.getElementById('settingApiKey').value || '').trim(),
+        proxyUrl: (document.getElementById('settingProxyUrl').value || '').trim().replace(/\/+$/, ''),
+        schoolCode: (document.getElementById('settingSchoolCode').value || '').trim()
+      };
+      try {
+        localStorage.setItem(STORAGE_KEYS.AI, JSON.stringify(state.aiSettings));
+        updateHeaderAiBadge();
+        showToast('تم حفظ إعدادات الذكاء الاصطناعي محليًا', 'success');
+      } catch (e) {
+        showToast('تعذر حفظ إعدادات الاتصال', 'error');
+      }
+    }
+
+    function toggleInputVisibility(inputId) {
+      const el = document.getElementById(inputId);
+      if (el) el.type = el.type === 'password' ? 'text' : 'password';
+    }
+
+    function exportBackupJSON() {
+      saveCurrentTeacher(false);
+      // تصدير آمن: لا يشمل أبدًا مفتاح API أو رمز الدخول للمدرسة
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        school: state.school,
+        teachers: state.teachers
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `teacher-eval-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast('تم تصدير النسخة الاحتياطية الآمنة (بدون أي مفاتيح سرية)', 'success');
+    }
+
+    function importBackupJSON(event) {
+      const file = event.target.files?.[0];
+      event.target.value = '';
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(String(reader.result || '{}'));
+          if (data.school && typeof data.school === 'object') {
+            state.school = { ...state.school, ...data.school };
+            localStorage.setItem(STORAGE_KEYS.SCHOOL, JSON.stringify(state.school));
+          }
+          if (Array.isArray(data.teachers)) {
+            const existingMap = new Map(state.teachers.map(t => [t.id, t]));
+            data.teachers.forEach(t => {
+              if (t && t.id) existingMap.set(t.id, t);
+            });
+            state.teachers = Array.from(existingMap.values());
+            persistTeachersStorage();
+            if (state.teachers.length) {
+              state.currentTeacher = JSON.parse(JSON.stringify(state.teachers[0]));
+            }
+          }
+          syncTeacherHeader();
+          renderVisualChart();
+          renderCriteriaList();
+          renderSettingsTab();
+          showToast('تم استيراد النسخة الاحتياطية ودمج السجلات بنجاح', 'success');
+        } catch (err) {
+          showToast('ملف النسخة الاحتياطية غير صالح (تأكد من أنه بصيغة JSON)', 'error');
+        }
+      };
+      reader.onerror = () => showToast('تعذر قراءة ملف النسخة الاحتياطية', 'error');
+      reader.readAsText(file);
+    }
+
+    /* =========================================================================
+       6. الاتصال بنموذج الذكاء الاصطناعي (Gemini API – متعدد الأوضاع)
+       ========================================================================= */
+
+    const SYSTEM_INSTRUCTION = `أنت «المساعد الذكي لوكيل المدرسة لتقييم الأداء الوظيفي للمعلمين»، خبير تربوي وإداري متخصص في تطبيق «الدليل الإرشادي لإدارة الأداء الوظيفي لشاغلي الوظائف التعليمية – الإصدار الثاني» الصادر عن وزارة التعليم السعودية.
+التزم بالقواعد التالية بدقة:
+1. اعتمد حصريًا على العناصر والأوزان النسبية وسلالم التقدير (1-5) المعتمدة في الدليل (معلم أساسي 11 عنصرًا، أو مسند له نشاط طلابي، أو توجيه صحي).
+2. التزم بالموضوعية والحياد والاستناد للشواهد، وذكّر بأن التقييم الذاتي للمعلم لا يدخل في احتساب الدرجة النهائية.
+3. في المراجعة نصف السنوية، صنّف الأداء إلى فجوة إيجابية (4-5)، أداء محايد (3)، وفجوة سلبية (1-2)، وفعّل التعلم بالأقران وخطط تحسين الفجوة.
+4. التزم بسمات التغذية الراجعة الأربع (محددة، شاملة وواضحة، ذات علاقة، مستمرة) وبمنهجية 70-20-10 في خطط التطوير الفردية (IDP).
+5. استخدم لغة عربية تربوية وإدارية رصينة ومباشرة.`;
+
+    function resolveProxyEndpoint(rawUrl) {
+      let base = (rawUrl || '').trim().replace(/\/+$/, '');
+      if (!base && /^https?:\/\//i.test(window.location.origin)) {
+        base = window.location.origin;
+      }
+      if (!base) return '';
+      if (/\/api\/gemini$/i.test(base)) return base;
+      // توجيه تلقائي لمسار الخادم الوسيط على Vercel أو Netlify أو Cloudflare Pages أو نفس النطاق
+      if (
+        base.includes('.vercel.app') ||
+        base.includes('.netlify.app') ||
+        base.includes('.pages.dev') ||
+        base === window.location.origin
+      ) {
+        return base + '/api/gemini';
+      }
+      return base;
+    }
+
+    async function callGeminiAPI({ contents, systemInstruction = SYSTEM_INSTRUCTION, responseSchema = null }) {
+      const model = 'gemini-3-flash-preview';
+      const payload = {
+        contents,
+        systemInstruction: { parts: [{ text: systemInstruction }] }
+      };
+
+      if (responseSchema) {
+        payload.generationConfig = {
+          responseMimeType: 'application/json',
+          responseSchema
+        };
+      }
+
+      const mode = state.aiSettings.mode || 'platform';
+      let url = '';
+      let headers = { 'Content-Type': 'application/json' };
+      let bodyObj = payload;
+
+      if (mode === 'proxy') {
+        url = resolveProxyEndpoint(state.aiSettings.proxyUrl);
+        if (!url) {
+          throw new Error('يرجى إدخال رابط الخادم الوسيط في تبويب «6. السجل والمرجع والإعدادات».');
+        }
+        headers['X-School-Code'] = state.aiSettings.schoolCode || '';
+        bodyObj = { model, payload };
+      } else if (mode === 'direct') {
+        if (!state.aiSettings.apiKey) {
+          throw new Error('يرجى إدخال مفتاح Gemini API في تبويب «6. السجل والمرجع والإعدادات»، أو التحويل لوضع المنصة.');
+        }
+        url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(state.aiSettings.apiKey)}`;
+      } else {
+        // وضع المنصة (يتم حقن المفتاح تلقائيًا في بيئة Preview)
+        const apiKey = '';
+        url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+      }
+
+      // Exponential backoff (1s, 2s, 4s)
+      const delays = [1000, 2000, 4000];
+      let lastError = null;
+
+      for (let attempt = 0; attempt <= delays.length; attempt++) {
+        try {
+          const response = await fetch(url, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(bodyObj)
+          });
+
+          const rawText = await response.text();
+          // كشف حالة عدم تفعيل الخادم الوسيط (إرجاع صفحة HTML بدل استجابة JSON)
+          if (/^\s*<!DOCTYPE|^\s*<html/i.test(rawText)) {
+            throw new Error('NON_RETRY:هذا الرابط أعاد صفحة ويب وليس الخادم الوسيط (/api/gemini). تأكد من وجود ملف api/gemini.js داخل المستودع على Vercel.');
+          }
+
+          let data = {};
+          try { data = JSON.parse(rawText); } catch (_) {}
+
+          if (!response.ok) {
+            const msg = data?.error?.message || data?.error || `خطأ من الخادم (${response.status})`;
+            if (response.status === 429 || response.status >= 500) {
+              throw new Error(msg);
+            }
+            throw new Error('NON_RETRY:' + msg);
+          }
+
+          const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!text) {
+            throw new Error('NON_RETRY:لم يرجع النموذج استجابة نصية صالحة.');
+          }
+          return text;
+        } catch (err) {
+          const msg = String(err.message || err);
+          if (msg.startsWith('NON_RETRY:')) {
+            throw new Error(msg.replace('NON_RETRY:', ''));
+          }
+          lastError = err;
+          if (attempt < delays.length) {
+            await new Promise(r => setTimeout(r, delays[attempt]));
+          }
+        }
+      }
+
+      throw new Error(lastError?.message || 'تعذر الاتصال بخدمة الذكاء الاصطناعي، تحقق من الشبكة أو الإعدادات.');
+    }
+
+    async function testAiConnection() {
+      saveAiSettings();
+      const statusEl = document.getElementById('aiTestStatus');
+      const btn = document.getElementById('btnTestAi');
+      btn.disabled = true;
+      statusEl.className = 'text-xs font-bold text-amber-600';
+      statusEl.textContent = 'جاري فحص الاتصال...';
+
+      try {
+        // فحص تشخيصي مسبق عند استخدام الخادم الوسيط (يعمل مع Vercel و Cloudflare)
+        if (state.aiSettings.mode === 'proxy') {
+          const endpoint = resolveProxyEndpoint(state.aiSettings.proxyUrl);
+          if (endpoint) {
+            try {
+              const hRes = await fetch(endpoint, { method: 'GET' });
+              const hText = await hRes.text();
+              if (!/^\s*<!DOCTYPE|^\s*<html/i.test(hText)) {
+                const hData = JSON.parse(hText);
+                if (hData && hData.ok) {
+                  if (!hData.hasKey) throw new Error('الخادم الوسيط يعمل، لكن متغير GEMINI_API_KEY غير مضاف في إعدادات المنصة (Environment Variables).');
+                  if (!hData.hasCode) throw new Error('الخادم الوسيط يعمل، لكن متغير SCHOOL_CODE غير مضاف في إعدادات المنصة (Environment Variables).');
+                }
+              }
+            } catch (healthErr) {
+              if (healthErr.message && healthErr.message.includes('متغير')) throw healthErr;
+            }
+          }
+        }
+
+        const reply = await callGeminiAPI({
+          contents: [{ role: 'user', parts: [{ text: 'أجب بعبارة قصيرة واحدة فقط: الاتصال ناجح ومستعد لمساعدة وكيل المدرسة.' }] }]
+        });
+        statusEl.className = 'text-xs font-bold text-emerald-700';
+        statusEl.textContent = '✅ ' + reply.slice(0, 80);
+        showToast('الاتصال بالذكاء الاصطناعي يعمل بنجاح!', 'success');
+      } catch (err) {
+        statusEl.className = 'text-xs font-bold text-rose-600';
+        statusEl.textContent = '❌ ' + err.message;
+        showToast(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function buildTeacherContextSummary() {
+      const t = state.currentTeacher;
+      const items = getCurrentModelItems();
+      const stats = calculateTotals(t);
+      const lines = items.map(it => {
+        const c = CRITERIA_BANK[it.id];
+        const sc = t.scores[it.id] ? `${t.scores[it.id]}/5` : 'غير مقيّم';
+        const nt = t.notes[it.id] ? ` | ملاحظة: ${t.notes[it.id]}` : '';
+        return `- ${c.title} (الوزن ${it.weight}%): ${sc}${nt}`;
+      }).join('\n');
+
+      return `بيانات المعلم:
+الاسم: ${t.name || 'غير محدد'}
+التخصص: ${t.specialty || 'غير محدد'}
+النموذج: ${(MODELS[t.model] || MODELS.teacher).name}
+المرحلة: ${STAGE_LABELS[t.stage] || t.stage}
+التقدير العام الحالي: ${stats.totalWeighted} / 5 (${stats.level.label})
+تفاصيل العناصر:
+${lines}`;
+    }
+
+    /* 6.1 تحليل شواهد عنصر محدد (كتابي + صور/PDF) */
+    async function aiAnalyzeCriterion(criterionId) {
+      const c = CRITERIA_BANK[criterionId];
+      const note = (state.currentTeacher.notes[criterionId] || '').trim();
+      const evList = state.currentTeacher.evidences[criterionId] || [];
+
+      if (!note && !evList.length) {
+        showToast('اكتب ملاحظة صفية أو أرفق صورة/ملف شاهد أولاً ليتمكن المساعد من تحليله', 'warning');
+        return;
+      }
+
+      const btn = document.getElementById('aiBtn_' + criterionId);
+      const origText = btn ? btn.innerHTML : '';
+      if (btn) { btn.disabled = true; btn.innerHTML = '⏳ جاري التحليل...'; }
+
+      try {
+        const parts = [{
+          text: `حلّل الشواهد والملاحظات التالية لعنصر التقييم: "${c.title}"
+تفسير العنصر: ${c.interpretation}
+سلم التقدير الرسمي (1-5):
+1: ${c.rubric[1]}
+2: ${c.rubric[2]}
+3: ${c.rubric[3]}
+4: ${c.rubric[4]}
+5: ${c.rubric[5]}
+
+ملاحظات وكيل المدرسة المكتوبة:
+${note || 'لا توجد ملاحظة مكتوبة، اعتمد على الشواهد المرفقة.'}
+
+المطلوب: اقترح الدرجة المستحقة من 1 إلى 5 بموضوعية تامة وفق مؤشرات السلم، مع التبرير النظامي ونقاط القوة وما يلزم للانتقال للمستوى الأعلى.`
+        }];
+
+        evList.forEach(ev => {
+          if (ev.textContent) {
+            parts.push({ text: `محتوى شاهد نصي مرفق (${ev.name}):\n${ev.textContent}` });
+          } else if (ev.base64 && ev.mimeType) {
+            parts.push({ inlineData: { mimeType: ev.mimeType, data: ev.base64 } });
+          }
+        });
+
+        const schema = {
+          type: 'OBJECT',
+          properties: {
+            suggestedScore: { type: 'INTEGER' },
+            justification: { type: 'STRING' },
+            strengths: { type: 'STRING' },
+            nextLevelTip: { type: 'STRING' }
+          },
+          required: ['suggestedScore', 'justification', 'strengths', 'nextLevelTip']
+        };
+
+        const raw = await callGeminiAPI({
+          contents: [{ role: 'user', parts }],
+          responseSchema: schema
+        });
+
+        const parsed = JSON.parse(raw);
+        parsed.suggestedScore = Math.max(1, Math.min(5, Number(parsed.suggestedScore) || 3));
+        state.currentTeacher.aiReviews[criterionId] = parsed;
+        renderCriteriaList();
+        showToast(`اكتمل تحليل الشواهد — الدرجة المقترحة: ${parsed.suggestedScore}/5`, 'success');
+      } catch (err) {
+        showToast('تعذر تحليل الشواهد: ' + err.message, 'error');
+      } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = origText; }
+      }
+    }
+
+    /* 6.2 توليد بطاقة حوار المراجعة نصف السنوية */
+    async function aiGenerateDialogue() {
+      const btn = document.getElementById('btnGenDialogue');
+      const orig = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = '⏳ جاري صياغة بطاقة الحوار...';
+
+      try {
+        const prompt = `بناءً على بيانات المعلم التالية، أعدّ بطاقة التحضير لاجتماع المراجعة نصف السنوية بروح ودية ومنفتحة ووفق سمات التغذية الراجعة الأربع (محددة، شاملة وواضحة، ذات علاقة، مستمرة):
+${buildTeacherContextSummary()}`;
+
+        const schema = {
+          type: 'OBJECT',
+          properties: {
+            opening: { type: 'STRING' },
+            feedback: { type: 'STRING' },
+            questions: { type: 'STRING' },
+            peerSupport: { type: 'STRING' }
+          },
+          required: ['opening', 'feedback', 'questions', 'peerSupport']
+        };
+
+        const raw = await callGeminiAPI({
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          responseSchema: schema
+        });
+
+        const data = JSON.parse(raw);
+        state.currentTeacher.dialogue = {
+          opening: data.opening || '',
+          feedback: data.feedback || '',
+          questions: data.questions || '',
+          peerSupport: data.peerSupport || ''
+        };
+        renderMidyearTab();
+        showToast('تم توليد بطاقة حوار المراجعة بنجاح', 'success');
+      } catch (err) {
+        showToast('تعذر التوليد: ' + err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = orig;
+      }
+    }
+
+    /* 6.3 توليد خطة تحسين فجوة الأداء */
+    async function aiGenerateGapPlan() {
+      const btn = document.getElementById('btnGenGap');
+      const orig = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = '⏳ جاري بناء خطة التحسين...';
+
+      try {
+        const cid = state.currentTeacher.gapPlan.criterionId;
+        const c = CRITERIA_BANK[cid];
+        const sc = state.currentTeacher.scores[cid] || 2;
+        const nt = state.currentTeacher.notes[cid] || '';
+
+        const prompt = `أعدّ «خطة تحسين فجوة الأداء» الرسمية (وفق ص 11 من الدليل الإرشادي) للمعيار: "${c.title}"
+درجة المعلم الحالية: ${sc} من 5
+التخصص: ${state.currentTeacher.specialty || 'عام'}
+ملاحظات الوكيل: ${nt || 'غير محددة'}
+الفترة الزمنية: ${state.currentTeacher.gapPlan.timeframe || '6 أسابيع'}
+احرص على تضمين 3 إلى 4 خطوات إجرائية عملية تتضمن تفعيل التعلم بالأقران (زيارات تبادلية، معلم خبير، مجتمعات تعلم مهنية).`;
+
+        const schema = {
+          type: 'OBJECT',
+          properties: {
+            reasons: { type: 'STRING' },
+            strengths: { type: 'STRING' },
+            weaknesses: { type: 'STRING' },
+            rows: {
+              type: 'ARRAY',
+              items: {
+                type: 'OBJECT',
+                properties: {
+                  step: { type: 'STRING' },
+                  duration: { type: 'STRING' },
+                  needs: { type: 'STRING' },
+                  owner: { type: 'STRING' },
+                  partners: { type: 'STRING' },
+                  kpi: { type: 'STRING' },
+                  evidence: { type: 'STRING' },
+                  status: { type: 'STRING' }
+                },
+                required: ['step', 'duration', 'needs', 'owner', 'partners', 'kpi', 'evidence', 'status']
+              }
+            }
+          },
+          required: ['reasons', 'strengths', 'weaknesses', 'rows']
+        };
+
+        const raw = await callGeminiAPI({
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          responseSchema: schema
+        });
+
+        const parsed = JSON.parse(raw);
+        state.currentTeacher.gapPlan.reasons = parsed.reasons || '';
+        state.currentTeacher.gapPlan.strengths = parsed.strengths || '';
+        state.currentTeacher.gapPlan.weaknesses = parsed.weaknesses || '';
+        if (Array.isArray(parsed.rows) && parsed.rows.length) {
+          state.currentTeacher.gapPlan.rows = parsed.rows;
+        }
+        renderGapTab();
+        showToast('تم توليد خطة تحسين فجوة الأداء بنجاح', 'success');
+      } catch (err) {
+        showToast('تعذر توليد الخطة: ' + err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = orig;
+      }
+    }
+
+    /* 6.4 توليد خطة التطوير الفردية (IDP 70-20-10) */
+    async function aiGenerateIDP() {
+      const btn = document.getElementById('btnGenIDP');
+      const orig = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = '⏳ جاري بناء خطة IDP...';
+
+      try {
+        const prompt = `بناءً على ملف المعلم الآتي، أعدّ «خطة التطوير الفردية (IDP)» تضم 3 أهداف تطويرية مرتبة حسب الأولوية، مع توزيع الأنشطة بوضوح وفق منهجية 70-20-10 المعتمدة في الدليل (70% تجارب وخبرات على رأس العمل، 20% تعلم من خلال الآخرين، 10% تعلم مباشر ونظامي):
+${buildTeacherContextSummary()}`;
+
+        const schema = {
+          type: 'OBJECT',
+          properties: {
+            rows: {
+              type: 'ARRAY',
+              items: {
+                type: 'OBJECT',
+                properties: {
+                  priority: { type: 'INTEGER' },
+                  goal: { type: 'STRING' },
+                  activities: { type: 'STRING' },
+                  supporter: { type: 'STRING' },
+                  endDate: { type: 'STRING' },
+                  successCriteria: { type: 'STRING' },
+                  details: { type: 'STRING' }
+                },
+                required: ['priority', 'goal', 'activities', 'supporter', 'endDate', 'successCriteria', 'details']
+              }
+            }
+          },
+          required: ['rows']
+        };
+
+        const raw = await callGeminiAPI({
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          responseSchema: schema
+        });
+
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.rows) && parsed.rows.length) {
+          state.currentTeacher.idp.rows = parsed.rows;
+        }
+        renderIdpTab();
+        showToast('تم توليد خطة التطوير الفردية (70-20-10) بنجاح', 'success');
+      } catch (err) {
+        showToast('تعذر توليد خطة IDP: ' + err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = orig;
+      }
+    }
+
+    /* 6.5 المحادثة الاستشارية الذكية */
+    function initChatWelcome() {
+      if (!state.chatHistory.length) {
+        state.chatHistory.push({
+          role: 'model',
+          text: 'أهلًا بك أخي وكيل المدرسة. أنا مساعدك الذكي الموجَّه بـ«الدليل الإرشادي لإدارة الأداء الوظيفي لشاغلي الوظائف التعليمية – الإصدار الثاني». يمكنك وصفي بما شاهدته في الزيارة الصفية أو إرفاق صورة/ملف شاهد (📎)، وسأساعدك في التقييم الموضوعي، وتشخيص فجوات المراجعة نصف السنوية، وصياغة التغذية الراجعة وخطط التطوير.'
+        });
+      }
+      renderChatMessages();
+    }
+
+    function renderChatMessages() {
+      const box = document.getElementById('chatMessages');
+      box.innerHTML = state.chatHistory.map(m => {
+        const isUser = m.role === 'user';
+        return `
+          <div class="flex ${isUser ? 'justify-start' : 'justify-end'}">
+            <div class="max-w-[85%] rounded-2xl px-4 py-3 text-xs sm:text-sm leading-relaxed whitespace-pre-wrap shadow-xs ${
+              isUser
+                ? 'bg-moe-dark text-white rounded-tr-sm'
+                : 'bg-white border border-slate-200 text-slate-800 rounded-tl-sm'
+            }">${escapeHtml(m.text)}</div>
+          </div>
+        `;
+      }).join('');
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function useQuickPrompt(text) {
+      document.getElementById('chatInput').value = text;
+      sendChatMessage();
+    }
+
+    async function handleChatFileSelect(event) {
+      const file = event.target.files?.[0];
+      event.target.value = '';
+      if (!file) return;
+      try {
+        state.chatAttachment = await readFileAsEvidence(file);
+        document.getElementById('chatAttachmentName').textContent = state.chatAttachment.name;
+        document.getElementById('chatAttachmentBar').classList.remove('hidden');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    function clearChatAttachment() {
+      state.chatAttachment = null;
+      document.getElementById('chatAttachmentBar').classList.add('hidden');
+    }
+
+    function clearChatHistory() {
+      state.chatHistory = [];
+      clearChatAttachment();
+      initChatWelcome();
+    }
+
+    async function sendChatMessage() {
+      const input = document.getElementById('chatInput');
+      const text = input.value.trim();
+      const att = state.chatAttachment;
+      if (!text && !att) return;
+
+      const userDisplay = text + (att ? `\n[📎 مرفق: ${att.name}]` : '');
+      state.chatHistory.push({ role: 'user', text: userDisplay });
+      input.value = '';
+      clearChatAttachment();
+      renderChatMessages();
+
+      const btn = document.getElementById('chatSendBtn');
+      btn.disabled = true;
+      btn.textContent = '...';
+
+      // مؤشر تحميل داخل المحادثة
+      const box = document.getElementById('chatMessages');
+      const loaderId = 'chatLoader_' + Date.now();
+      box.insertAdjacentHTML('beforeend', `
+        <div id="${loaderId}" class="flex justify-end">
+          <div class="bg-white border border-slate-200 rounded-2xl px-4 py-3 flex items-center gap-1.5">
+            <span class="w-2 h-2 bg-moe-teal rounded-full loader-dot"></span>
+            <span class="w-2 h-2 bg-moe-teal rounded-full loader-dot"></span>
+            <span class="w-2 h-2 bg-moe-teal rounded-full loader-dot"></span>
+          </div>
+        </div>
+      `);
+      box.scrollTop = box.scrollHeight;
+
+      try {
+        const parts = [{
+          text: `سياق المعلم المفتوح حاليًا في النظام:\n${buildTeacherContextSummary()}\n\nرسالة وكيل المدرسة:\n${text || 'حلّل الشاهد المرفق وفق الدليل الإرشادي.'}`
+        }];
+
+        if (att) {
+          if (att.textContent) parts.push({ text: `محتوى الملف المرفق (${att.name}):\n${att.textContent}` });
+          else if (att.base64 && att.mimeType) parts.push({ inlineData: { mimeType: att.mimeType, data: att.base64 } });
+        }
+
+        const recentTurns = state.chatHistory.slice(-6, -1).map(m => ({
+          role: m.role === 'user' ? 'user' : 'model',
+          parts: [{ text: m.text }]
+        }));
+
+        const reply = await callGeminiAPI({
+          contents: [...recentTurns, { role: 'user', parts }]
+        });
+
+        state.chatHistory.push({ role: 'model', text: reply });
+      } catch (err) {
+        state.chatHistory.push({ role: 'model', text: '⚠️ تعذر الحصول على رد: ' + err.message });
+      } finally {
+        const ld = document.getElementById(loaderId);
+        if (ld) ld.remove();
+        btn.disabled = false;
+        btn.textContent = 'إرسال';
+        renderChatMessages();
+      }
+    }
+
+    /* =========================================================================
+       7. دليل وكود الخادم الوسيط (Vercel الموصى به + Cloudflare كبديل)
+       ========================================================================= */
+
+    function getVercelApiCode() {
+      return [
+        'module.exports = async function handler(req, res) {',
+        '  res.setHeader("Access-Control-Allow-Origin", "*");',
+        '  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");',
+        '  res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-School-Code");',
+        '',
+        '  if (req.method === "OPTIONS") {',
+        '    return res.status(200).end();',
+        '  }',
+        '',
+        '  if (req.method === "GET") {',
+        '    return res.status(200).json({',
+        '      ok: true,',
+        '      platform: "vercel",',
+        '      hasKey: Boolean(process.env.GEMINI_API_KEY),',
+        '      hasCode: Boolean(process.env.SCHOOL_CODE)',
+        '    });',
+        '  }',
+        '',
+        '  if (req.method !== "POST") {',
+        '    return res.status(405).json({ error: "Method Not Allowed" });',
+        '  }',
+        '',
+        '  const code = String(req.headers["x-school-code"] || "").trim();',
+        '  const expectedCode = String(process.env.SCHOOL_CODE || "").trim();',
+        '  if (!expectedCode || code !== expectedCode) {',
+        '    return res.status(401).json({ error: "رمز الدخول للمدرسة غير صحيح" });',
+        '  }',
+        '',
+        '  const apiKey = String(process.env.GEMINI_API_KEY || "").trim();',
+        '  if (!apiKey) {',
+        '    return res.status(500).json({ error: "مفتاح GEMINI_API_KEY غير مضبوط في إعدادات Vercel" });',
+        '  }',
+        '',
+        '  try {',
+        '    const body = typeof req.body === "string" ? JSON.parse(req.body) : (req.body || {});',
+        '    const model = body.model || "gemini-3-flash-preview";',
+        '    const apiUrl = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + encodeURIComponent(apiKey);',
+        '    const response = await fetch(apiUrl, {',
+        '      method: "POST",',
+        '      headers: { "Content-Type": "application/json" },',
+        '      body: JSON.stringify(body.payload)',
+        '    });',
+        '    const text = await response.text();',
+        '    res.status(response.status).setHeader("Content-Type", "application/json").send(text);',
+        '  } catch (err) {',
+        '    res.status(500).json({ error: err.message || "خطأ داخلي في الخادم الوسيط" });',
+        '  }',
+        '};'
+      ].join('\n');
+    }
+
+    function getCloudflareWorkerCode() {
+      return [
+        'export default {',
+        '  async fetch(request, env) {',
+        '    const url = new URL(request.url);',
+        '    const cors = {',
+        '      "Access-Control-Allow-Origin": "*",',
+        '      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",',
+        '      "Access-Control-Allow-Headers": "Content-Type, X-School-Code"',
+        '    };',
+        '    if (request.method === "OPTIONS") {',
+        '      return new Response(null, { headers: cors });',
+        '    }',
+        '    if (request.method === "GET" && (url.pathname === "/api/health" || url.pathname === "/api/gemini")) {',
+        '      return new Response(JSON.stringify({',
+        '        ok: true,',
+        '        hasKey: Boolean(env.GEMINI_API_KEY),',
+        '        hasCode: Boolean(env.SCHOOL_CODE)',
+        '      }), { status: 200, headers: { ...cors, "Content-Type": "application/json" } });',
+        '    }',
+        '    if (request.method === "POST" && (url.pathname === "/api/gemini" || url.pathname === "/")) {',
+        '      const code = (request.headers.get("X-School-Code") || "").trim();',
+        '      if (!env.SCHOOL_CODE || code !== String(env.SCHOOL_CODE).trim()) {',
+        '        return new Response(JSON.stringify({ error: "رمز الدخول للمدرسة غير صحيح" }), { status: 401, headers: { ...cors, "Content-Type": "application/json" } });',
+        '      }',
+        '      if (!env.GEMINI_API_KEY) {',
+        '        return new Response(JSON.stringify({ error: "مفتاح GEMINI_API_KEY غير مضبوط في إعدادات Cloudflare" }), { status: 500, headers: { ...cors, "Content-Type": "application/json" } });',
+        '      }',
+        '      try {',
+        '        const body = await request.json();',
+        '        const model = body.model || "gemini-3-flash-preview";',
+        '        const apiUrl = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + encodeURIComponent(env.GEMINI_API_KEY);',
+        '        const res = await fetch(apiUrl, {',
+        '          method: "POST",',
+        '          headers: { "Content-Type": "application/json" },',
+        '          body: JSON.stringify(body.payload)',
+        '        });',
+        '        const data = await res.text();',
+        '        return new Response(data, { status: res.status, headers: { ...cors, "Content-Type": "application/json" } });',
+        '      } catch (err) {',
+        '        return new Response(JSON.stringify({ error: err.message }), { status: 500, headers: { ...cors, "Content-Type": "application/json" } });',
+        '      }',
+        '    }',
+        '    if (env.ASSETS) {',
+        '      return env.ASSETS.fetch(request);',
+        '    }',
+        '    return new Response("School Proxy Active", { status: 200, headers: cors });',
+        '  }',
+        '};'
+      ].join('\n');
+    }
+
+    function openProxyGuideModal() {
+      const vercelCode = getVercelApiCode();
+      const bodyHtml = `
+        <div class="space-y-3 text-xs leading-relaxed">
+          <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-emerald-950">
+            <strong>المنصة البديلة الأسهل والأضمن: Vercel (مجانية بالكامل)</strong><br/>
+            تستضيف الموقع والخادم الوسيط معًا للوكلاء الثلاثة دون أخطاء النشر، ولا تحتاج أي أوامر Build أو إعدادات معقدة.
+          </div>
+          <ol class="list-decimal list-inside space-y-1.5 bg-slate-50 p-3.5 rounded-xl border border-slate-200 text-slate-700">
+            <li>افتح حسابك في <strong>GitHub</strong> وأنشئ مستودعًا جديدًا (مثلاً: <code>school-eval</code>) وارفع فيه ملفين فقط:
+              <ul class="list-disc list-inside mr-4 mt-1 font-mono text-[11px] text-moe-dark">
+                <li><strong>index.html</strong> (ملف هذا الموقع)</li>
+                <li><strong>api/gemini.js</strong> (مجلد باسم <code>api</code> وبداخله ملف <code>gemini.js</code> من زر التحميل أدناه)</li>
+              </ul>
+            </li>
+            <li>سجّل الدخول بحساب GitHub في موقع <strong>vercel.com</strong> واضغط <strong>Add New ← Project</strong> ثم <strong>Import</strong> للمستودع.</li>
+            <li>قبل الضغط على Deploy افتح قسم <strong>Environment Variables</strong> وأضف متغيرين فقط:
+              <ul class="list-disc list-inside mr-4 mt-1 font-mono text-[11px] text-moe-dark">
+                <li><strong>GEMINI_API_KEY</strong> = مفتاحك من Google AI Studio</li>
+                <li><strong>SCHOOL_CODE</strong> = رمز دخول مشترك للوكلاء الثلاثة (مثال: Kaab2026)</li>
+              </ul>
+            </li>
+            <li>اضغط <strong>Deploy</strong> وخلال 20 ثانية ستحصل على رابط جاهز (مثل <code>https://school-eval.vercel.app</code>) يعمل فورًا معك ومع زميليك الوكيلين!</li>
+          </ol>
+          <div>
+            <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-800 text-slate-200 px-3 py-1.5 rounded-t-xl text-[11px] font-mono">
+              <span>api/gemini.js (لمنصة Vercel)</span>
+              <div class="flex gap-1.5">
+                <button type="button" onclick="downloadVercelFile()" class="bg-moe-teal hover:bg-teal-700 text-white font-sans font-bold px-2.5 py-1 rounded-lg transition">
+                  ⬇️ تحميل gemini.js
+                </button>
+                <button type="button" onclick="copyVercelCode()" class="bg-amber-500 hover:bg-amber-600 text-white font-sans font-bold px-2.5 py-1 rounded-lg transition">
+                  📋 نسخ الكود
+                </button>
+              </div>
+            </div>
+            <pre dir="ltr" class="bg-slate-900 text-teal-200 p-3 rounded-b-xl overflow-x-auto text-[11px] font-mono leading-relaxed max-h-56">${escapeHtml(vercelCode)}</pre>
+          </div>
+          <details class="border border-slate-200 rounded-xl p-2.5 bg-slate-50">
+            <summary class="cursor-pointer font-bold text-slate-600">خيار بديل: تحميل كود Cloudflare (_worker.js)</summary>
+            <div class="mt-2 flex gap-2">
+              <button type="button" onclick="downloadWorkerFile('_worker.js')" class="bg-slate-700 text-white text-[11px] font-bold px-3 py-1.5 rounded-lg">⬇️ تحميل _worker.js</button>
+              <button type="button" onclick="copyWorkerCode()" class="bg-slate-200 text-slate-800 text-[11px] font-bold px-3 py-1.5 rounded-lg">📋 نسخ كود Cloudflare</button>
+            </div>
+          </details>
+        </div>
+      `;
+      const footerHtml = `<button type="button" onclick="closeModal()" class="bg-moe-dark text-white text-xs font-bold px-4 py-2 rounded-xl">إغلاق</button>`;
+      openModal('دليل وكود النشر على Vercel للوكلاء الثلاثة', bodyHtml, footerHtml, true);
+    }
+
+    function downloadTextFile(filename, content) {
+      const blob = new Blob([content], { type: 'text/javascript;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast(`تم تحميل ملف ${filename} بنجاح`, 'success');
+    }
+
+    function copyTextToClipboard(text, successMsg) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.top = '-9999px';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        ta.setSelectionRange(0, ta.value.length);
+        const copied = document.execCommand('copy');
+        document.body.removeChild(ta);
+        if (copied) showToast(successMsg, 'success');
+        else showToast('تعذر النسخ التلقائي، استخدم زر التحميل المباشر', 'warning');
+      } catch (e) {
+        showToast('تعذر النسخ التلقائي، استخدم زر التحميل المباشر', 'warning');
+      }
+    }
+
+    function downloadVercelFile() {
+      downloadTextFile('gemini.js', getVercelApiCode());
+    }
+
+    function copyVercelCode() {
+      copyTextToClipboard(getVercelApiCode(), 'تم نسخ كود Vercel (api/gemini.js) بنجاح');
+    }
+
+    function downloadWorkerFile(filename = '_worker.js') {
+      downloadTextFile(filename, getCloudflareWorkerCode());
+    }
+
+    function copyWorkerCode() {
+      copyTextToClipboard(getCloudflareWorkerCode(), 'تم نسخ كود Cloudflare بنجاح');
+    }
+
+    /* =========================================================================
+       8. نظام معاينة وتصدير وطباعة تقارير A4 المضمون
+       ========================================================================= */
+
+    function openPrintPreview(type = 'full') {
+      document.getElementById('printReportType').value = type;
+      renderPrintPreviewContent(type);
+      document.getElementById('printModal').classList.remove('hidden');
+    }
+
+    function closePrintModal() {
+      document.getElementById('printModal').classList.add('hidden');
+    }
+
+    function buildReportHeaderHtml(reportTitle) {
+      const t = state.currentTeacher;
+      const s = state.school;
+      return `
+        <div style="border-bottom: 2px solid #0f4c45; padding-bottom: 10px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; gap: 12px;">
+          <div style="font-size: 11px; line-height: 1.7;">
+            <div style="font-weight: 800; color: #0f4c45;">المملكة العربية السعودية – وزارة التعليم</div>
+            <div>${escapeHtml(s.eduDir || 'إدارة التعليم')}</div>
+            <div><strong>المدرسة:</strong> ${escapeHtml(s.schoolName || '—')}</div>
+          </div>
+          <div style="text-align: center;">
+            <div style="font-size: 15px; font-weight: 800; color: #0f4c45;">${escapeHtml(reportTitle)}</div>
+            <div style="font-size: 11px; color: #475569;">${escapeHtml((MODELS[t.model] || MODELS.teacher).name)}</div>
+          </div>
+          <div style="font-size: 11px; line-height: 1.7; text-align: left;">
+            <div><strong>العام الدراسي:</strong> ${escapeHtml(s.year || '—')}</div>
+            <div><strong>المرحلة:</strong> ${escapeHtml(STAGE_LABELS[t.stage] || '—')}</div>
+            <div><strong>التاريخ:</strong> ${new Date().toLocaleDateString('ar-SA')}</div>
+          </div>
+        </div>
+        <table style="width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 11px;">
+          <tr>
+            <td style="border: 1px solid #cbd5e1; padding: 6px; background: #f8fafc;"><strong>اسم المعلم:</strong> ${escapeHtml(t.name || '—')}</td>
+            <td style="border: 1px solid #cbd5e1; padding: 6px; background: #f8fafc;"><strong>التخصص:</strong> ${escapeHtml(t.specialty || '—')}</td>
+            <td style="border: 1px solid #cbd5e1; padding: 6px; background: #f8fafc;"><strong>وكيل المدرسة:</strong> ${escapeHtml(s.vicePrincipal || '—')}</td>
+          </tr>
+        </table>
+      `;
+    }
+
+    function buildEvalSectionHtml() {
+      const t = state.currentTeacher;
+      const items = getCurrentModelItems();
+      const stats = calculateTotals(t);
+
+      const rows = items.map((item, i) => {
+        const c = CRITERIA_BANK[item.id];
+        const sc = Number(t.scores[item.id] || 0);
+        const wScore = sc ? (sc * item.weight / 100).toFixed(2) : '—';
+        const note = t.notes[item.id] || '';
+        const evNames = (t.evidences[item.id] || []).map(e => e.name).join('، ');
+        const combined = [note, evNames ? `(شواهد مرفقة: ${evNames})` : ''].filter(Boolean).join(' ');
+        return `
+          <tr>
+            <td style="border: 1px solid #cbd5e1; padding: 5px; text-align: center;">${i + 1}</td>
+            <td style="border: 1px solid #cbd5e1; padding: 5px; font-weight: 700;">${escapeHtml(c.title)}</td>
+            <td style="border: 1px solid #cbd5e1; padding: 5px; text-align: center;">${item.weight}%</td>
+            <td style="border: 1px solid #cbd5e1; padding: 5px; text-align: center; font-weight: 800;">${sc || '—'}</td>
+            <td style="border: 1px solid #cbd5e1; padding: 5px; text-align: center; font-weight: 800; color: #0f4c45;">${wScore}</td>
+            <td style="border: 1px solid #cbd5e1; padding: 5px;">${escapeHtml(combined || '—')}</td>
+          </tr>
+        `;
+      }).join('');
+
+      return `
+        <h4 style="font-size: 13px; font-weight: 800; color: #0f4c45; margin: 10px 0 6px;">أولًا: جدول عناصر تقييم الأداء الوظيفي</h4>
+        <table style="width: 100%; border-collapse: collapse; font-size: 11px; margin-bottom: 12px;">
+          <thead>
+            <tr style="background: #0f4c45; color: #ffffff;">
+              <th style="border: 1px solid #0f4c45; padding: 6px; width: 28px;">م</th>
+              <th style="border: 1px solid #0f4c45; padding: 6px;">عنصر التقييم</th>
+              <th style="border: 1px solid #0f4c45; padding: 6px; width: 55px;">الوزن</th>
+              <th style="border: 1px solid #0f4c45; padding: 6px; width: 55px;">الدرجة</th>
+              <th style="border: 1px solid #0f4c45; padding: 6px; width: 65px;">الموزون</th>
+              <th style="border: 1px solid #0f4c45; padding: 6px;">الملاحظات والشواهد</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+          <tfoot>
+            <tr style="background: #f0fdfa; font-weight: 800;">
+              <td colspan="2" style="border: 1px solid #0f4c45; padding: 7px;">التقدير العام للأداء الوظيفي</td>
+              <td style="border: 1px solid #0f4c45; padding: 7px; text-align: center;">${stats.totalWeight}%</td>
+              <td colspan="2" style="border: 1px solid #0f4c45; padding: 7px; text-align: center; color: #0f4c45; font-size: 13px;">${stats.totalWeighted.toFixed(2)} / 5.00</td>
+              <td style="border: 1px solid #0f4c45; padding: 7px;">${escapeHtml(stats.level.label)} (${stats.level.range})</td>
+            </tr>
+          </tfoot>
+        </table>
+      `;
+    }
+
+    function buildDialogueSectionHtml() {
+      const d = state.currentTeacher.dialogue;
+      return `
+        <h4 style="font-size: 13px; font-weight: 800; color: #0f4c45; margin: 14px 0 6px;">بطاقة جلسة المراجعة نصف السنوية والتغذية الراجعة</h4>
+        <table style="width: 100%; border-collapse: collapse; font-size: 11px; margin-bottom: 12px;">
+          <tr><td style="border: 1px solid #cbd5e1; padding: 7px; width: 28%; background: #f8fafc; font-weight: 700;">افتتاحية اللقاء ونقاط القوة</td><td style="border: 1px solid #cbd5e1; padding: 7px; white-space: pre-wrap;">${escapeHtml(d.opening || '—')}</td></tr>
+          <tr><td style="border: 1px solid #cbd5e1; padding: 7px; background: #f8fafc; font-weight: 700;">التغذية الراجعة البناءة</td><td style="border: 1px solid #cbd5e1; padding: 7px; white-space: pre-wrap;">${escapeHtml(d.feedback || '—')}</td></tr>
+          <tr><td style="border: 1px solid #cbd5e1; padding: 7px; background: #f8fafc; font-weight: 700;">أسئلة الحوار والتقييم الذاتي</td><td style="border: 1px solid #cbd5e1; padding: 7px; white-space: pre-wrap;">${escapeHtml(d.questions || '—')}</td></tr>
+          <tr><td style="border: 1px solid #cbd5e1; padding: 7px; background: #f8fafc; font-weight: 700;">التعلم بالأقران والمتابعة</td><td style="border: 1px solid #cbd5e1; padding: 7px; white-space: pre-wrap;">${escapeHtml(d.peerSupport || '—')}</td></tr>
+        </table>
+      `;
+    }
+
+    function buildGapSectionHtml() {
+      const gp = state.currentTeacher.gapPlan;
+      const c = CRITERIA_BANK[gp.criterionId] || CRITERIA_BANK.strategies;
+      const sc = state.currentTeacher.scores[gp.criterionId] || '—';
+      const rows = (gp.rows || []).map((r, i) => `
+        <tr>
+          <td style="border: 1px solid #cbd5e1; padding: 5px; text-align: center;">${i + 1}</td>
+          <td style="border: 1px solid #cbd5e1; padding: 5px;">${escapeHtml(r.step || '—')}</td>
+          <td style="border: 1px solid #cbd5e1; padding: 5px;">${escapeHtml(r.duration || '—')}</td>
+          <td style="border: 1px solid #cbd5e1; padding: 5px;">${escapeHtml(r.needs || '—')}</td>
+          <td style="border: 1px solid #cbd5e1; padding: 5px;">${escapeHtml(r.owner || '—')}</td>
+          <td style="border: 1px solid #cbd5e1; padding: 5px;">${escapeHtml(r.partners || '—')}</td>
+          <td style="border: 1px solid #cbd5e1; padding: 5px;">${escapeHtml(r.kpi || '—')}</td>
+          <td style="border: 1px solid #cbd5e1; padding: 5px;">${escapeHtml(r.evidence || '—')}</td>
+          <td style="border: 1px solid #cbd5e1; padding: 5px;">${escapeHtml(r.status || '—')}</td>
+        </tr>
+      `).join('');
+
+      return `
+        <h4 style="font-size: 13px; font-weight: 800; color: #0f4c45; margin: 14px 0 6px;">خطة تحسين فجوة الأداء (ص 11)</h4>
+        <table style="width: 100%; border-collapse: collapse; font-size: 11px; margin-bottom: 8px;">
+          <tr>
+            <td style="border: 1px solid #cbd5e1; padding: 6px;"><strong>المعيار المستهدف:</strong> ${escapeHtml(c.title)}</td>
+            <td style="border: 1px solid #cbd5e1; padding: 6px;"><strong>درجة التمكن الحالية:</strong> ${sc} / 5</td>
+            <td style="border: 1px solid #cbd5e1; padding: 6px;"><strong>الفترة الزمنية:</strong> ${escapeHtml(gp.timeframe || '—')}</td>
+          </tr>
+          <tr>
+            <td style="border: 1px solid #cbd5e1; padding: 6px;"><strong>الأسباب:</strong> ${escapeHtml(gp.reasons || '—')}</td>
+            <td style="border: 1px solid #cbd5e1; padding: 6px;"><strong>نقاط القوة:</strong> ${escapeHtml(gp.strengths || '—')}</td>
+            <td style="border: 1px solid #cbd5e1; padding: 6px;"><strong>جوانب التحسين:</strong> ${escapeHtml(gp.weaknesses || '—')}</td>
+          </tr>
+        </table>
+        <table style="width: 100%; border-collapse: collapse; font-size: 10px; margin-bottom: 12px;">
+          <thead>
+            <tr style="background: #0f4c45; color: #fff;">
+              <th style="border: 1px solid #0f4c45; padding: 5px;">م</th>
+              <th style="border: 1px solid #0f4c45; padding: 5px;">الخطوات الإجرائية</th>
+              <th style="border: 1px solid #0f4c45; padding: 5px;">الزمن</th>
+              <th style="border: 1px solid #0f4c45; padding: 5px;">الاحتياجات</th>
+              <th style="border: 1px solid #0f4c45; padding: 5px;">المسؤول</th>
+              <th style="border: 1px solid #0f4c45; padding: 5px;">الشركاء</th>
+              <th style="border: 1px solid #0f4c45; padding: 5px;">مؤشر الأداء</th>
+              <th style="border: 1px solid #0f4c45; padding: 5px;">شواهد الإنجاز</th>
+              <th style="border: 1px solid #0f4c45; padding: 5px;">الحالة</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      `;
+    }
+
+    function buildIdpSectionHtml() {
+      const idp = state.currentTeacher.idp;
+      const rows = (idp.rows || []).map((r, i) => `
+        <tr>
+          <td style="border: 1px solid #cbd5e1; padding: 5px; text-align: center; font-weight: 700;">${i + 1}</td>
+          <td style="border: 1px solid #cbd5e1; padding: 5px;">${escapeHtml(r.goal || '—')}</td>
+          <td style="border: 1px solid #cbd5e1; padding: 5px; white-space: pre-wrap;">${escapeHtml(r.activities || '—')}</td>
+          <td style="border: 1px solid #cbd5e1; padding: 5px;">${escapeHtml(r.supporter || '—')}</td>
+          <td style="border: 1px solid #cbd5e1; padding: 5px;">${escapeHtml(r.endDate || '—')}</td>
+          <td style="border: 1px solid #cbd5e1; padding: 5px;">${escapeHtml(r.successCriteria || '—')}</td>
+          <td style="border: 1px solid #cbd5e1; padding: 5px;">${escapeHtml(r.details || '—')}</td>
+        </tr>
+      `).join('');
+
+      return `
+        <h4 style="font-size: 13px; font-weight: 800; color: #0f4c45; margin: 14px 0 6px;">خطة التطوير الفردية (IDP) – منهجية 70-20-10</h4>
+        <div style="font-size: 11px; margin-bottom: 6px; color: #334155;">
+          <strong>تاريخ البداية:</strong> ${escapeHtml(idp.startDate || '—')} &nbsp;&nbsp;|&nbsp;&nbsp; <strong>تاريخ النهاية:</strong> ${escapeHtml(idp.endDate || '—')}
+        </div>
+        <table style="width: 100%; border-collapse: collapse; font-size: 10px; margin-bottom: 12px;">
+          <thead>
+            <tr style="background: #0f4c45; color: #fff;">
+              <th style="border: 1px solid #0f4c45; padding: 5px;">الأولوية</th>
+              <th style="border: 1px solid #0f4c45; padding: 5px;">الهدف التطويري</th>
+              <th style="border: 1px solid #0f4c45; padding: 5px;">الأنشطة (70-20-10)</th>
+              <th style="border: 1px solid #0f4c45; padding: 5px;">الداعم</th>
+              <th style="border: 1px solid #0f4c45; padding: 5px;">تاريخ الانتهاء</th>
+              <th style="border: 1px solid #0f4c45; padding: 5px;">معايير النجاح</th>
+              <th style="border: 1px solid #0f4c45; padding: 5px;">الإجراءات التفصيلية</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      `;
+    }
+
+    function buildSignaturesFooterHtml() {
+      const s = state.school;
+      const t = state.currentTeacher;
+      return `
+        <div style="margin-top: 22px; padding-top: 12px; border-top: 1px dashed #94a3b8; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; text-align: center; font-size: 11px;">
+          <div>
+            <div style="font-weight: 800; color: #0f4c45;">المعلم (شاغل الوظيفة التعليمية)</div>
+            <div style="margin: 6px 0;">${escapeHtml(t.name || '................................')}</div>
+            <div style="color: #64748b;">التوقيع: ........................</div>
+          </div>
+          <div>
+            <div style="font-weight: 800; color: #0f4c45;">وكيل المدرسة (المُقيِّم)</div>
+            <div style="margin: 6px 0;">${escapeHtml(s.vicePrincipal || '................................')}</div>
+            <div style="color: #64748b;">التوقيع: ........................</div>
+          </div>
+          <div>
+            <div style="font-weight: 800; color: #0f4c45;">مدير المدرسة (المعتمد)</div>
+            <div style="margin: 6px 0;">${escapeHtml(s.principal || '................................')}</div>
+            <div style="color: #64748b;">التوقيع: ........................</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPrintPreviewContent(type) {
+      const titles = {
+        full: 'التقرير الشامل لإدارة الأداء الوظيفي للمعلم',
+        eval: 'نموذج تقييم الأداء الوظيفي للمعلم',
+        dialogue: 'بطاقة جلسة المراجعة نصف السنوية والتغذية الراجعة',
+        gap: 'خطة تحسين فجوة الأداء الوظيفي',
+        idp: 'خطة التطوير الفردية (IDP – 70/20/10)'
+      };
+
+      let html = buildReportHeaderHtml(titles[type] || titles.full);
+      if (type === 'full' || type === 'eval') html += buildEvalSectionHtml();
+      if (type === 'full' || type === 'dialogue') html += buildDialogueSectionHtml();
+      if (type === 'full' || type === 'gap') html += buildGapSectionHtml();
+      if (type === 'full' || type === 'idp') html += buildIdpSectionHtml();
+      html += buildSignaturesFooterHtml();
+
+      document.getElementById('printPreviewContent').innerHTML = html;
+    }
+
+    function downloadPrintableHtml() {
+      const content = document.getElementById('printPreviewContent').innerHTML;
+      const teacherName = (state.currentTeacher.name || 'teacher-report').replace(/\s+/g, '_');
+      const fullHtml = `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <title>تقرير الأداء الوظيفي - ${escapeHtml(state.currentTeacher.name || '')}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Cairo', sans-serif; background: #f1f5f9; margin: 0; padding: 20px; color: #1e293b; }
+    .sheet { background: #fff; max-width: 210mm; margin: auto; padding: 14mm; border-radius: 10px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); }
+    .bar { max-width: 210mm; margin: 0 auto 12px; display: flex; justify-content: space-between; align-items: center; }
+    .btn { background: #0f4c45; color: #fff; border: none; padding: 10px 18px; border-radius: 8px; font-family: inherit; font-weight: 700; cursor: pointer; }
+    @media print { body { background: #fff; padding: 0; } .sheet { box-shadow: none; padding: 8mm; } .bar { display: none; } }
+  </style>
+</head>
+<body>
+  <div class="bar">
+    <strong>صفحة جاهزة للطباعة الرسمية (مقاس A4)</strong>
+    <button class="btn" onclick="window.print()">🖨️ طباعة الآن / حفظ كـ PDF</button>
+  </div>
+  <div class="sheet">${content}</div>
+</body>
+</html>`;
+
+      const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `تقرير_الأداء_${teacherName}.html`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast('تم تنزيل صفحة الطباعة A4 — افتحها واضغط طباعة في المتصفح', 'success');
+    }
+
+    function exportPdfDirect() {
+      const el = document.getElementById('printPreviewContent');
+      const teacherName = (state.currentTeacher.name || 'report').replace(/\s+/g, '_');
+      if (typeof window.html2pdf === 'function') {
+        showToast('جاري تجهيز ملف PDF...', 'info');
+        window.html2pdf().set({
+          margin: 8,
+          filename: `تقرير_الأداء_${teacherName}.pdf`,
+          image: { type: 'jpeg', quality: 0.96 },
+          html2canvas: { scale: 2, useCORS: true },
+          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+        }).from(el).save().then(() => {
+          showToast('تم تحميل ملف PDF بنجاح', 'success');
+        }).catch(() => {
+          showToast('تعذر توليد PDF مباشرة، جاري تنزيل صفحة الطباعة HTML كبديل مضمون', 'warning');
+          downloadPrintableHtml();
+        });
+      } else {
+        showToast('جاري تنزيل صفحة الطباعة HTML الجاهزة (يمكن حفظها PDF من المتصفح)', 'info');
+        downloadPrintableHtml();
+      }
+    }
+
+    function triggerDirectPrint() {
+      try {
+        window.print();
+      } catch (e) {
+        downloadPrintableHtml();
+      }
+    }
+
+    /* =========================================================================
+       9. الأدوات المساعدة (Modal / Toast / Escape)
+       ========================================================================= */
+
+    function openModal(title, bodyHtml, footerHtml = '', wide = false) {
+      document.getElementById('modalTitle').textContent = title;
+      document.getElementById('modalBody').innerHTML = bodyHtml;
+      document.getElementById('modalFooter').innerHTML = footerHtml;
+      const box = document.getElementById('appModalBox');
+      if (box) {
+        box.classList.toggle('max-w-4xl', !!wide);
+        box.classList.toggle('max-w-lg', !wide);
+      }
+      document.getElementById('appModal').classList.remove('hidden');
+    }
+
+    function closeModal() {
+      document.getElementById('appModal').classList.add('hidden');
+    }
+
+    function showToast(message, type = 'info') {
+      const colors = {
+        success: 'bg-emerald-700 text-white',
+        error: 'bg-rose-700 text-white',
+        warning: 'bg-amber-600 text-white',
+        info: 'bg-slate-800 text-white'
+      };
+      const container = document.getElementById('toastContainer');
+      const div = document.createElement('div');
+      div.className = `${colors[type] || colors.info} text-xs font-bold px-4 py-2.5 rounded-xl shadow-lg pointer-events-auto transition-all`;
+      div.textContent = message;
+      container.appendChild(div);
+      setTimeout(() => {
+        div.style.opacity = '0';
+        setTimeout(() => div.remove(), 300);
+      }, 3600);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    /* =========================================================================
+       10. تشغيل التطبيق عند جاهزية الصفحة
+       ========================================================================= */
+
+    function initApp() {
+      loadStateFromStorage();
+      updateHeaderAiBadge();
+      syncTeacherHeader();
+      renderVisualChart();
+      renderCriteriaList();
+      initChatWelcome();
+      switchTab('eval');
+    }
+
+    window.addEventListener('DOMContentLoaded', initApp);
+  </script>
+</body>
+</html>
