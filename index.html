@@ -565,6 +565,39 @@
       'school_eval_state'
     ];
 
+    function createDefaultIdpGoals() {
+      return [
+        { title: '', p70: '', p20: '', p10: '', indicator: '' },
+        { title: '', p70: '', p20: '', p10: '', indicator: '' }
+      ];
+    }
+
+    function ensureTeacherIntegrity(record = {}) {
+      const base = createBlankTeacher();
+      const merged = {
+        ...base,
+        ...record,
+        scores: typeof record.scores === 'object' && record.scores !== null ? { ...record.scores } : {},
+        notes: typeof record.notes === 'object' && record.notes !== null ? { ...record.notes } : {},
+        aiAnalysis: typeof record.aiAnalysis === 'object' && record.aiAnalysis !== null ? { ...record.aiAnalysis } : {},
+        attachments: typeof record.attachments === 'object' && record.attachments !== null ? { ...record.attachments } : {},
+        midyear: { ...base.midyear, ...(record.midyear || {}) },
+        gapPlan: {
+          ...base.gapPlan,
+          ...(record.gapPlan || {}),
+          rows: Array.isArray(record.gapPlan?.rows) && record.gapPlan.rows.length
+            ? record.gapPlan.rows.map(r => ({ action: '', owner: 'المعلم', timeframe: '4 أسابيع', kpi: '', evidence: '', ...(r || {}) }))
+            : base.gapPlan.rows
+        },
+        idp: {
+          goals: Array.isArray(record.idp?.goals) && record.idp.goals.length
+            ? record.idp.goals.map(g => ({ title: '', p70: '', p20: '', p10: '', indicator: '', ...(g || {}) }))
+            : createDefaultIdpGoals()
+        }
+      };
+      return merged;
+    }
+
     function createBlankTeacher() {
       return {
         id: 't_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
@@ -592,16 +625,13 @@
           ]
         },
         idp: {
-          goals: [
-            { title: '', p70: '', p20: '', p10: '', indicator: '' },
-            { title: '', p70: '', p20: '', p10: '', indicator: '' }
-          ]
+          goals: createDefaultIdpGoals()
         }
       };
     }
 
     function createDemoTeacherRecord() {
-      return {
+      return ensureTeacherIntegrity({
         id: 'demo_teacher_kaab_2026',
         name: 'أ. هشام بن عبدالله الزهراني (سجل تجريبي)',
         subject: 'الرياضيات',
@@ -626,8 +656,6 @@
           t4: 'تطبيق استراتيجيات التعلم النشط وأوراق عمل متمايزة مع متابعة الفروق الفردية.',
           t5: 'تنفيذ خطة علاجية للطلاب المتعثرين ومتابعة التحسن المرحلي.'
         },
-        aiAnalysis: {},
-        attachments: {},
         midyear: {
           strengthsMsg: 'التزام واضح بالتنويع في استراتيجيات التدريس ومراعاة الفروق الفردية في حصص الرياضيات.',
           gapsMsg: 'استكمال توثيق قياس الأثر القبلي والبعدي للخطط العلاجية بشكل كمي منتظم.',
@@ -660,7 +688,7 @@
             }
           ]
         }
-      };
+      });
     }
 
     const state = {
@@ -701,7 +729,6 @@
           parsed = JSON.parse(raw);
         }
 
-        // البحث عن أي بيانات سابقة في مفاتيح التخزين القديمة ودمجها لتفادي فقدان السجلات
         const recoveredTeachers = [];
         const seenIds = new Set();
         const addTeacherSafe = item => {
@@ -709,7 +736,7 @@
           const key = item.id || `${item.name || ''}__${item.subject || ''}`;
           if (seenIds.has(key)) return;
           seenIds.add(key);
-          recoveredTeachers.push({ ...createBlankTeacher(), ...item, attachments: {} });
+          recoveredTeachers.push({ ...ensureTeacherIntegrity(item), attachments: {} });
         };
 
         if (parsed) {
@@ -718,8 +745,7 @@
           if (Array.isArray(parsed.savedTeachers)) parsed.savedTeachers.forEach(addTeacherSafe);
           if (parsed.currentTeacher && (parsed.currentTeacher.name || Object.keys(parsed.currentTeacher.scores || {}).length)) {
             state.currentTeacher = {
-              ...createBlankTeacher(),
-              ...parsed.currentTeacher,
+              ...ensureTeacherIntegrity(parsed.currentTeacher),
               attachments: {}
             };
           }
@@ -747,16 +773,18 @@
 
         state.savedTeachers = recoveredTeachers;
 
-        // إذا لم يكن هناك أي سجل محفوظ إطلاقًا، نوفر سجلًا تجريبيًا جاهزًا لسهولة الاختبار والطباعة
         if (!state.savedTeachers.length) {
           const demo = createDemoTeacherRecord();
           state.savedTeachers = [demo];
           if (!state.currentTeacher.name && !Object.keys(state.currentTeacher.scores || {}).length) {
-            state.currentTeacher = { ...createBlankTeacher(), ...demo };
+            state.currentTeacher = ensureTeacherIntegrity(demo);
           }
+        } else {
+          state.currentTeacher = ensureTeacherIntegrity(state.currentTeacher);
         }
       } catch (e) {
         console.warn('تعذر قراءة البيانات المحفوظة:', e);
+        state.currentTeacher = ensureTeacherIntegrity(state.currentTeacher);
       }
     }
 
@@ -900,7 +928,6 @@
             </linearGradient>
           </defs>
           <g fill="url(#moeDotsGrad)">
-            <!-- الصف العلوي (12 دائرة على شكل صفحات الكتاب المفتوح) -->
             <circle cx="48" cy="28" r="12.2" />
             <circle cx="80" cy="32" r="11.2" />
             <circle cx="111" cy="39" r="10.4" />
@@ -914,7 +941,6 @@
             <circle cx="340" cy="32" r="11.2" />
             <circle cx="372" cy="28" r="12.2" />
 
-            <!-- الصف الأوسط (11 دائرة) -->
             <circle cx="48" cy="65" r="11.0" />
             <circle cx="80" cy="69" r="10.0" />
             <circle cx="111" cy="75" r="9.2" />
@@ -927,7 +953,6 @@
             <circle cx="340" cy="69" r="10.0" />
             <circle cx="372" cy="65" r="11.0" />
 
-            <!-- الصف السفلي (11 دائرة) -->
             <circle cx="48" cy="100" r="9.8" />
             <circle cx="81" cy="103" r="8.8" />
             <circle cx="113" cy="110" r="7.8" />
@@ -960,7 +985,6 @@
         ? { responseMimeType: 'application/json', responseSchema }
         : undefined;
 
-      // إرسال الحمولة مرة واحدة فقط لتخفيض الحجم وتفادي خطأ 413
       const bodyObj = {
         contents,
         systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
@@ -1029,7 +1053,6 @@
         }
       }
 
-      // وضع المفتاح المباشر (للاستخدام الفردي)
       const key = (state.aiConfig.apiKey || '').trim();
       if (!key) {
         throw new Error('يرجى إدخال مفتاح Gemini API في تبويب الإعدادات.');
@@ -1119,9 +1142,8 @@
       });
     }
 
-    /* تحويل وضغط ملفات PDF الضخمة (حتى 35 ميجابايت ولوحات الطباعة العريضة) إلى صور واضحة + استخراج النص */
     async function processPdfFile(file) {
-      const maxDirectPdf = 700 * 1024; // 700 KB
+      const maxDirectPdf = 700 * 1024;
       if (file.size <= maxDirectPdf) {
         const base64 = await readFileAsBase64(file);
         return [{
@@ -1431,7 +1453,6 @@ ${extractedTexts ? `\n${extractedTexts}` : ''}
 
             return `
               <article class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-3.5">
-                <!-- رأس البطاقة -->
                 <div class="flex flex-wrap items-start justify-between gap-2">
                   <div class="space-y-1">
                     <div class="flex flex-wrap items-center gap-2">
@@ -1471,12 +1492,10 @@ ${extractedTexts ? `\n${extractedTexts}` : ''}
                   }).join('')}
                 </div>
 
-                <!-- ملاحظات الزيارة الصفية والشواهد -->
                 <textarea rows="2" placeholder="دوّن ملاحظات الزيارة الصفية أو الشواهد المتوفرة لهذا العنصر..."
                   oninput="updateCriterionNote('${c.id}', this.value)"
                   class="w-full bg-slate-50 focus:bg-white border border-slate-300 rounded-xl p-3 text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-moe">${escapeHtml(noteVal)}</textarea>
 
-                <!-- شريط إرفاق الشواهد والتحليل الذكي -->
                 <div class="flex flex-wrap items-center justify-between gap-2.5 pt-1">
                   <div class="flex flex-wrap items-center gap-2">
                     <label class="bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-xs font-bold px-3.5 py-2 rounded-xl cursor-pointer inline-flex items-center gap-1.5">
@@ -1500,7 +1519,6 @@ ${extractedTexts ? `\n${extractedTexts}` : ''}
                   </button>
                 </div>
 
-                <!-- بطاقة نتيجة التحليل الذكي -->
                 ${analysis ? `
                   <div class="mt-2 bg-gradient-to-br from-teal-50/70 to-slate-50 border border-teal-200 rounded-2xl p-4 space-y-2.5 text-xs">
                     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-teal-200/70 pb-2.5">
@@ -1577,7 +1595,12 @@ ${extractedTexts ? `\n${extractedTexts}` : ''}
         else if (s === 3) meets.push({ ...c, score: s });
         else if (s >= 1 && s <= 2) gaps.push({ ...c, score: s });
       });
-      return { strengths, meets, gaps };
+      // العناصر التي تحتاج متابعة وتطوير تشمل كل ما هو (3 أو أقل) أي: فجوات (1-2) + مطابق للتوقعات القابل للتطوير نحو (4-5) (3)
+      const followUpAndDev = criteria
+        .map(c => ({ ...c, score: Number(state.currentTeacher.scores[c.id] || 0) }))
+        .filter(c => c.score >= 1 && c.score <= 3);
+
+      return { strengths, meets, gaps, followUpAndDev };
     }
 
     function updateMidyearField(field, val) {
@@ -1592,11 +1615,12 @@ ${extractedTexts ? `\n${extractedTexts}` : ''}
         btn.innerHTML = '<span>⏳</span><span>جاري توليد بطاقة الحوار...</span>';
       }
       try {
-        const { strengths, meets, gaps } = getMidyearGroups();
+        const { strengths, meets, gaps, followUpAndDev } = getMidyearGroups();
         const prompt = `صغ بطاقة حوار «المراجعة نصف السنوية (التقييم التكويني)» بأسلوب تربوي داعم ومهني للمعلم «${state.currentTeacher.name || 'المعلم'}» (التخصص: ${state.currentTeacher.subject || 'غير محدد'}):
 - نقاط القوة والتميز (4-5): ${strengths.map(x => `${x.title} (${x.score})`).join('، ') || 'لا توجد بعد'}
 - المعايير المطابقة للتوقعات (3): ${meets.map(x => x.title).join('، ') || 'لا توجد بعد'}
 - فجوات الأداء (1-2): ${gaps.map(x => `${x.title} (${x.score})`).join('، ') || 'لا توجد فجوات مرصودة'}
+- جميع العناصر التي تحتاج متابعة وتطوير (1 إلى 3): ${followUpAndDev.map(x => `${x.title} (${x.score})`).join('، ') || 'لا توجد'}
 
 أعد النتيجة بصيغة JSON فقط.`;
 
@@ -1604,7 +1628,7 @@ ${extractedTexts ? `\n${extractedTexts}` : ''}
           type: 'OBJECT',
           properties: {
             strengthsMsg: { type: 'STRING', description: 'رسالة شكر وتعزيز لنقاط القوة والالتزام' },
-            gapsMsg: { type: 'STRING', description: 'مناقشة موضوعية ولطيفة لمجالات التحسين المطلوبة' },
+            gapsMsg: { type: 'STRING', description: 'مناقشة موضوعية ولطيفة لمجالات التحسين والمتابعة والتطوير لجميع العناصر (1 إلى 3)' },
             supportAgreed: { type: 'STRING', description: 'الدعم المدرسي والإشرافي المتفق عليه خلال النصف الثاني' },
             teacherVoice: { type: 'STRING', description: 'محاور استماع مقترحة لرأي المعلم واحتياجاته المهنية' }
           },
@@ -1628,7 +1652,7 @@ ${extractedTexts ? `\n${extractedTexts}` : ''}
 
     function renderMidyearTab() {
       const container = document.getElementById('tab-midyear');
-      const { strengths, meets, gaps } = getMidyearGroups();
+      const { strengths, meets, gaps, followUpAndDev } = getMidyearGroups();
       const my = state.currentTeacher.midyear;
 
       container.innerHTML = `
@@ -1667,6 +1691,32 @@ ${extractedTexts ? `\n${extractedTexts}` : ''}
               ${gaps.length ? `<ul class="space-y-1 text-xs text-rose-950 font-bold">${gaps.map(x => `<li>• ${escapeHtml(x.title)} (${x.score}/5)</li>`).join('')}</ul>`
                 : `<p class="text-xs text-rose-700/80">لا توجد فجوات أداء مرصودة (1–2).</p>`}
             </div>
+          </div>
+
+          <!-- قائمة كاملة بكل العناصر التي تحتاج متابعة وتطوير (الدرجات 1 إلى 3) -->
+          <div class="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="text-xs sm:text-sm font-black text-amber-950">
+                📌 العناصر التي تحتاج متابعة وتطوير (${followUpAndDev.length} عنصر — الدرجات 1 إلى 3)
+              </div>
+              <span class="text-[11px] font-bold text-amber-800 bg-white border border-amber-200 px-2.5 py-0.5 rounded-full">
+                تشمل فجوات الأداء (1–2) والمعايير المطابقة للتوقعات (3) القابلة للارتقاء إلى (4–5)
+              </span>
+            </div>
+            ${followUpAndDev.length ? `
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                ${followUpAndDev.map(item => `
+                  <div class="bg-white border border-amber-200/90 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                    <span class="font-bold text-slate-800">${escapeHtml(item.title)}</span>
+                    <span class="shrink-0 font-extrabold px-2 py-0.5 rounded-lg ${item.score <= 2 ? 'bg-rose-100 text-rose-800' : 'bg-sky-100 text-sky-800'}">
+                      ${item.score} / 5
+                    </span>
+                  </div>
+                `).join('')}
+              </div>
+            ` : `
+              <p class="text-xs text-amber-800">لم يتم رصد عناصر بدرجة (3 أو أقل) حتى الآن، أو لم تُعتمد درجات بعد.</p>
+            `}
           </div>
 
           <!-- بطاقة حوار التغذية الراجعة -->
@@ -1773,6 +1823,7 @@ ${extractedTexts ? `\n${extractedTexts}` : ''}
     function renderGapTab() {
       const container = document.getElementById('tab-gap');
       const model = getCurrentModel();
+      state.currentTeacher = ensureTeacherIntegrity(state.currentTeacher);
       const gp = state.currentTeacher.gapPlan;
       if (!gp.criterionId) gp.criterionId = model.criteria[0].id;
 
@@ -1845,6 +1896,10 @@ ${extractedTexts ? `\n${extractedTexts}` : ''}
      * 12. تبويب 4: خطة التطوير الفردية (IDP) وفق نموذج 70-20-10
      * ========================================================= */
     function updateIdpGoal(idx, field, val) {
+      state.currentTeacher = ensureTeacherIntegrity(state.currentTeacher);
+      if (!state.currentTeacher.idp.goals[idx]) {
+        state.currentTeacher.idp.goals[idx] = { title: '', p70: '', p20: '', p10: '', indicator: '' };
+      }
       state.currentTeacher.idp.goals[idx][field] = val;
       persistState();
     }
@@ -1905,7 +1960,11 @@ ${summary}
 
     function renderIdpTab() {
       const container = document.getElementById('tab-idp');
+      if (!container) return;
+      state.currentTeacher = ensureTeacherIntegrity(state.currentTeacher);
       const goals = state.currentTeacher.idp.goals;
+      const { followUpAndDev } = getMidyearGroups();
+
       container.innerHTML = `
         <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -1917,6 +1976,24 @@ ${summary}
               class="bg-moe-dark hover:bg-teal-900 text-white text-xs font-extrabold px-4 py-2 rounded-xl cursor-pointer inline-flex items-center gap-1.5">
               <span>✨</span><span>توليد خطة IDP بالذكاء الاصطناعي</span>
             </button>
+          </div>
+
+          <!-- العناصر التي تحتاج متابعة وتطوير (الدرجات 1 إلى 3) -->
+          <div class="bg-amber-50/70 border border-amber-200 rounded-2xl p-3.5 space-y-2">
+            <div class="text-xs font-black text-amber-950">
+              📌 العناصر المرشحة للمتابعة والتطوير (${followUpAndDev.length} عنصر — الدرجات 1 إلى 3)
+            </div>
+            ${followUpAndDev.length ? `
+              <div class="flex flex-wrap gap-1.5">
+                ${followUpAndDev.map(item => `
+                  <span class="bg-white border border-amber-200 text-slate-800 text-[11px] font-bold px-2.5 py-1 rounded-lg">
+                    ${escapeHtml(item.title)} (${item.score}/5)
+                  </span>
+                `).join('')}
+              </div>
+            ` : `
+              <p class="text-xs text-amber-800">لا توجد عناصر بدرجة (3 أو أقل) مسجلة حاليًا.</p>
+            `}
           </div>
 
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -2093,7 +2170,6 @@ ${summary}
       if (!file) return;
       const reader = new FileReader();
       reader.onload = e => {
-        // حفظ ملفات SVG مباشرة بدقتها المتجهة الكاملة دون تحويلها لصورة نقطية
         if (file.type === 'image/svg+xml' || file.name.toLowerCase().endsWith('.svg')) {
           state.schoolInfo.customLogo = e.target.result;
           persistState();
@@ -2221,7 +2297,7 @@ ${summary}
     }
 
     function saveCurrentTeacher() {
-      const t = state.currentTeacher;
+      const t = ensureTeacherIntegrity(state.currentTeacher);
       t.updatedAt = new Date().toLocaleDateString('ar-SA');
       const copy = JSON.parse(JSON.stringify({ ...t, attachments: {} }));
       const idx = state.savedTeachers.findIndex(x => x.id === copy.id);
@@ -2235,7 +2311,7 @@ ${summary}
     function loadSavedTeacher(id) {
       const found = state.savedTeachers.find(x => x.id === id);
       if (!found) return;
-      state.currentTeacher = { ...createBlankTeacher(), ...JSON.parse(JSON.stringify(found)) };
+      state.currentTeacher = ensureTeacherIntegrity(JSON.parse(JSON.stringify(found)));
       syncTopBarAndInputs();
       refreshLiveSummary();
       switchTab('eval');
@@ -2285,8 +2361,10 @@ ${summary}
         try {
           const parsed = JSON.parse(e.target.result);
           if (parsed.schoolInfo) state.schoolInfo = { ...state.schoolInfo, ...parsed.schoolInfo };
-          if (Array.isArray(parsed.savedTeachers)) state.savedTeachers = parsed.savedTeachers;
-          if (parsed.currentTeacher) state.currentTeacher = { ...createBlankTeacher(), ...parsed.currentTeacher };
+          if (Array.isArray(parsed.savedTeachers)) {
+            state.savedTeachers = parsed.savedTeachers.map(x => ensureTeacherIntegrity(x));
+          }
+          if (parsed.currentTeacher) state.currentTeacher = ensureTeacherIntegrity(parsed.currentTeacher);
           persistState();
           syncTopBarAndInputs();
           refreshLiveSummary();
@@ -2305,7 +2383,6 @@ ${summary}
       const sch = state.schoolInfo;
 
       container.innerHTML = `
-        <!-- إعدادات الاتصال بالمستشار الذكي -->
         <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -2370,7 +2447,6 @@ ${summary}
           <div id="connStatusBox" class="hidden"></div>
         </div>
 
-        <!-- بيانات المدرسة وشعار وزارة التعليم في الطباعة -->
         <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-4">
           <h3 class="text-sm sm:text-base font-black text-slate-900">بيانات المدرسة والشعار الرسمي لتقارير الطباعة (A4)</h3>
           <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
@@ -2418,7 +2494,6 @@ ${summary}
           </div>
         </div>
 
-        <!-- سجل المعلمين المحفوظين والنسخ الاحتياطي (JSON) -->
         <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -2478,11 +2553,11 @@ ${summary}
      * ========================================================= */
     function buildOfficialPrintHtml() {
       const opts = state.printOptions;
-      const t = state.currentTeacher;
+      const t = ensureTeacherIntegrity(state.currentTeacher);
       const sch = state.schoolInfo;
       const model = getCurrentModel();
       const sum = calculateWeightedSummary();
-      const { strengths, meets, gaps } = getMidyearGroups();
+      const { strengths, meets, gaps, followUpAndDev } = getMidyearGroups();
       const todayStr = new Date().toLocaleDateString('ar-SA');
 
       const titlesMap = {
@@ -2506,7 +2581,6 @@ ${summary}
 
       let html = `
         <div dir="rtl" style="font-family:'Tajawal',sans-serif;color:#0f172a;font-size:12px;line-height:1.5;">
-          <!-- الترويسة الثلاثية الرسمية -->
           <div style="display:grid;grid-template-columns:1.15fr auto 1.15fr;align-items:center;gap:14px;border-bottom:2.5px solid #0b4f4a;padding-bottom:12px;margin-bottom:12px;">
             <div style="text-align:center;font-size:11.5px;font-weight:800;line-height:1.75;color:#0f172a;">
               <div style="font-size:12.5px;font-weight:900;">المملكة العربية السعودية</div>
@@ -2524,13 +2598,11 @@ ${summary}
             </div>
           </div>
 
-          <!-- عنوان النموذج المميز -->
           <div style="background:${meta.badgeBg};color:#ffffff;text-align:center;padding:8px 12px;border-radius:10px;margin-bottom:12px;">
             <div style="font-size:15px;font-weight:900;">${meta.main}</div>
             <div style="font-size:11px;opacity:0.92;">${meta.sub}</div>
           </div>
 
-          <!-- بيانات المعلم والملخص -->
           <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:8px 10px;margin-bottom:12px;font-size:11px;">
             <div><span style="color:#64748b;">الاسم:</span><br/><strong>${escapeHtml(t.name || '................................')}</strong></div>
             <div><span style="color:#64748b;">التخصص:</span><br/><strong>${escapeHtml(t.subject || '................................')}</strong></div>
@@ -2538,7 +2610,6 @@ ${summary}
             <div><span style="color:#64748b;">${opts.type === 'midyear' ? 'المؤشر المرحلي:' : 'التقدير الختامي:'}</span><br/><strong style="color:#0b4f4a;">${escapeHtml(sum.rating)}</strong></div>
           </div>
 
-          <!-- جدول عناصر التقييم والأوزان -->
           <table style="width:100%;border-collapse:collapse;font-size:11px;margin-bottom:12px;">
             <thead>
               <tr style="background:#f1f5f9;color:#0f172a;">
@@ -2575,10 +2646,9 @@ ${summary}
           </table>
 
           ${opts.type === 'midyear' ? `
-            <!-- قسم خاص بالمراجعة نصف السنوية فقط -->
             <div class="avoid-break" style="border:1.5px solid #0369a1;border-radius:10px;padding:10px;margin-bottom:12px;background:#f8fafc;">
               <div style="font-weight:900;color:#0369a1;margin-bottom:6px;font-size:12px;">ملخص تشخيص المراجعة نصف السنوية ومحضر حوار التغذية الراجعة:</div>
-              <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px;font-size:10.5px;">
+              <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:6px;font-size:10.5px;">
                 <div style="background:#ecfdf5;border:1px solid #a7f3d0;padding:6px;border-radius:6px;">
                   <strong>نقاط القوة (4-5):</strong> ${escapeHtml(strengths.map(x => x.title).join('، ') || 'لا توجد')}
                 </div>
@@ -2589,6 +2659,9 @@ ${summary}
                   <strong>فجوات الأداء (1-2):</strong> ${escapeHtml(gaps.map(x => x.title).join('، ') || 'لا توجد')}
                 </div>
               </div>
+              <div style="background:#fffbeb;border:1px solid #fde68a;padding:6px;border-radius:6px;margin-bottom:8px;font-size:10.5px;">
+                <strong>العناصر التي تحتاج متابعة وتطوير (1 إلى 3):</strong> ${escapeHtml(followUpAndDev.map(x => `${x.title} (${x.score}/5)`).join('، ') || 'لا توجد')}
+              </div>
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:10.5px;">
                 <div style="background:#fff;border:1px solid #cbd5e1;padding:6px;border-radius:6px;"><strong>تعزيز نقاط القوة:</strong><br/>${escapeHtml(t.midyear.strengthsMsg || '—')}</div>
                 <div style="background:#fff;border:1px solid #cbd5e1;padding:6px;border-radius:6px;"><strong>مجالات التحسين:</strong><br/>${escapeHtml(t.midyear.gapsMsg || '—')}</div>
@@ -2598,7 +2671,6 @@ ${summary}
             </div>
           ` : ''}
 
-          <!-- التوقيعات الرسمية -->
           <div class="avoid-break" style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:18px;text-align:center;font-size:11px;font-weight:700;">
             <div>
               <div>المعلم / شاغل الوظيفة</div>
@@ -2618,7 +2690,6 @@ ${summary}
           </div>
       `;
 
-      // ملحق خطة تحسين الفجوة (اختياري)
       if (opts.includeGap) {
         const gp = t.gapPlan;
         const targetC = model.criteria.find(x => x.id === gp.criterionId);
@@ -2654,7 +2725,6 @@ ${summary}
         `;
       }
 
-      // ملحق خطة التطوير الفردية IDP (اختياري)
       if (opts.includeIdp) {
         html += `
           <div class="print-page-break" style="padding-top:8px;">
@@ -2697,7 +2767,6 @@ ${summary}
       document.getElementById('modalTitle').textContent = 'معاينة وطباعة البطاقة الرسمية (A4)';
       document.getElementById('modalBody').innerHTML = `
         <div class="space-y-4">
-          <!-- خيارات التبديل بين المراجعة النصفية والتقييم الختامي -->
           <div class="bg-slate-100 border border-slate-200 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-3">
             <div class="flex flex-wrap items-center gap-1.5">
               <button type="button" onclick="setPrintOption('type', 'midyear')"
@@ -2725,7 +2794,6 @@ ${summary}
             </div>
           </div>
 
-          <!-- ورقة المعاينة -->
           <div class="bg-white border border-slate-300 rounded-xl p-5 shadow-inner overflow-x-auto">
             ${previewHtml}
           </div>
