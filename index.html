@@ -1,9 +1,9 @@
-<!DOCTYPE html>
+ِِِ<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>مساعد وكيل المدرسة لتقييم الأداء الوظيفي للمعلمين</title>
+  <title>مساعد وكيل المدرسة لتقييم الأداء الوظيفي للمعلمين — مدرسة كعب بن عمرو</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
@@ -34,11 +34,10 @@
       color: #ffffff;
       box-shadow: 0 4px 12px rgba(15, 76, 58, 0.22);
     }
-    .score-pill.selected {
+    .score-btn.active-score {
       background-color: #0f4c3a;
       color: #ffffff;
       border-color: #0f4c3a;
-      transform: scale(1.04);
     }
     @media print {
       body * { visibility: hidden !important; }
@@ -49,8 +48,8 @@
         top: 0 !important;
         width: 100% !important;
         background: #ffffff !important;
-        padding: 0 !important;
         margin: 0 !important;
+        padding: 0 !important;
       }
       .no-print { display: none !important; }
     }
@@ -62,14 +61,14 @@
   <header class="bg-moe-dark text-white shadow-md sticky top-0 z-30 no-print">
     <div class="max-w-7xl mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl bg-white/15 border border-white/20 flex items-center justify-center text-xl">
+        <div class="w-11 h-11 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center text-2xl shrink-0">
           🏫
         </div>
         <div>
-          <h1 class="text-sm sm:text-lg font-extrabold leading-tight">
-            مساعد وكيل المدرسة لتقييم الأداء الوظيفي للمعلمين
+          <h1 class="text-sm sm:text-lg font-extrabold leading-snug">
+            منصة وكيل المدرسة لتقييم الأداء الوظيفي للمعلمين
           </h1>
-          <p class="text-[11px] sm:text-xs text-teal-100/90">
+          <p class="text-[11px] sm:text-xs text-teal-100">
             وفق الدليل الإرشادي لإدارة الأداء الوظيفي لشاغلي الوظائف التعليمية (الإصدار الثاني)
           </p>
         </div>
@@ -81,35 +80,35 @@
           الذكاء الاصطناعي: جاري الفحص...
         </button>
         <button type="button" onclick="saveCurrentTeacher()"
-          class="bg-emerald-500 hover:bg-emerald-600 text-white text-xs sm:text-sm font-bold px-3.5 py-2 rounded-xl shadow-sm transition cursor-pointer">
+          class="bg-emerald-500 hover:bg-emerald-600 text-white text-xs sm:text-sm font-bold px-3.5 py-2 rounded-xl shadow-xs transition cursor-pointer">
           💾 حفظ السجل
         </button>
         <button type="button" onclick="openPrintPreview()"
-          class="bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs sm:text-sm font-bold px-3.5 py-2 rounded-xl shadow-sm transition cursor-pointer">
+          class="bg-amber-400 hover:bg-amber-500 text-slate-950 text-xs sm:text-sm font-bold px-3.5 py-2 rounded-xl shadow-xs transition cursor-pointer">
           🖨️ معاينة وطباعة A4
         </button>
       </div>
     </div>
   </header>
 
-  <!-- شريط بيانات المعلم الحالية والمؤشر المباشر -->
+  <!-- بطاقة بيانات المعلم والمؤشر الموزون -->
   <section class="bg-white border-b border-slate-200 shadow-xs no-print">
     <div class="max-w-7xl mx-auto px-3 sm:px-6 py-3 grid grid-cols-1 lg:grid-cols-12 gap-3 items-center">
       <div class="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2.5">
         <div>
           <label class="block text-[11px] font-bold text-slate-500 mb-0.5">اسم المعلم</label>
-          <input id="teacherName" type="text" placeholder="مثال: أ. محمد العتيبي"
+          <input id="teacherName" type="text" placeholder="الاسم الرباعي للمعلم"
             oninput="updateTeacherMeta('name', this.value)"
             class="w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs sm:text-sm font-bold focus:outline-none focus:border-moe-primary" />
         </div>
         <div>
-          <label class="block text-[11px] font-bold text-slate-500 mb-0.5">التخصص / المادة</label>
-          <input id="teacherSubject" type="text" placeholder="مثال: رياضيات"
+          <label class="block text-[11px] font-bold text-slate-500 mb-0.5">التخصص</label>
+          <input id="teacherSubject" type="text" placeholder="المادة / التخصص"
             oninput="updateTeacherMeta('subject', this.value)"
             class="w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs sm:text-sm focus:outline-none focus:border-moe-primary" />
         </div>
         <div>
-          <label class="block text-[11px] font-bold text-slate-500 mb-0.5">نموذج التقييم</label>
+          <label class="block text-[11px] font-bold text-slate-500 mb-0.5">فئة التقييم (النموذج)</label>
           <select id="teacherModel" onchange="changeTeacherModel(this.value)"
             class="w-full rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs sm:text-sm font-bold bg-slate-50 focus:outline-none focus:border-moe-primary">
             <option value="teacher">معلم أساسي (11 عنصرًا)</option>
@@ -118,7 +117,7 @@
           </select>
         </div>
         <div>
-          <label class="block text-[11px] font-bold text-slate-500 mb-0.5">نوع التقييم</label>
+          <label class="block text-[11px] font-bold text-slate-500 mb-0.5">مرحلة التقييم</label>
           <select id="evalCycle" onchange="updateTeacherMeta('cycle', this.value)"
             class="w-full rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs sm:text-sm bg-slate-50 focus:outline-none focus:border-moe-primary">
             <option value="المراجعة نصف السنوية (التكويني)">المراجعة نصف السنوية</option>
@@ -128,14 +127,14 @@
         </div>
       </div>
 
-      <!-- بطاقة النتيجة الموزونة -->
+      <!-- النتيجة الموزونة الفورية -->
       <div class="lg:col-span-4 bg-moe-light border border-teal-200 rounded-2xl px-4 py-2.5 flex items-center justify-between gap-3">
         <div>
-          <div class="text-[11px] font-bold text-slate-500">المجموع الموزون المباشر</div>
+          <div class="text-[11px] font-bold text-slate-500">المجموع الموزون</div>
           <div class="flex items-baseline gap-2">
             <span id="liveWeightedScore" class="text-2xl font-extrabold text-moe-dark">0.00</span>
             <span class="text-xs font-bold text-slate-400">/ 5.00</span>
-            <span id="liveCompletionText" class="text-[11px] font-bold text-teal-700 bg-teal-100 px-2 py-0.5 rounded-full">
+            <span id="liveCompletionText" class="text-[11px] font-bold text-teal-800 bg-teal-100 px-2 py-0.5 rounded-full">
               0 / 11
             </span>
           </div>
@@ -149,10 +148,10 @@
       </div>
     </div>
 
-    <!-- شريط التبويبات -->
+    <!-- التبويبات الرئيسية -->
     <nav class="max-w-7xl mx-auto px-3 sm:px-6 pb-2.5 flex items-center gap-1.5 overflow-x-auto">
       <button type="button" data-tab="eval" onclick="switchTab('eval')" class="tab-btn active whitespace-nowrap text-xs sm:text-sm font-bold px-3.5 py-2 rounded-xl transition cursor-pointer">
-        1. التقييم والشواهد
+        1. بطاقة التقييم والشواهد
       </button>
       <button type="button" data-tab="midyear" onclick="switchTab('midyear')" class="tab-btn whitespace-nowrap text-xs sm:text-sm font-bold px-3.5 py-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer">
         2. المراجعة نصف السنوية
@@ -164,7 +163,7 @@
         4. خطة التطوير (IDP)
       </button>
       <button type="button" data-tab="chat" onclick="switchTab('chat')" class="tab-btn whitespace-nowrap text-xs sm:text-sm font-bold px-3.5 py-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer">
-        5. المساعد الذكي
+        5. المستشار الذكي
       </button>
       <button type="button" data-tab="settings" onclick="switchTab('settings')" class="tab-btn whitespace-nowrap text-xs sm:text-sm font-bold px-3.5 py-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer">
         6. السجل والمرجع والإعدادات
@@ -174,63 +173,52 @@
 
   <!-- المحتوى الرئيسي -->
   <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5 no-print">
-    <!-- تبويب 1: التقييم والشواهد -->
     <div id="tab-eval" class="tab-panel space-y-4"></div>
-
-    <!-- تبويب 2: المراجعة نصف السنوية -->
     <div id="tab-midyear" class="tab-panel hidden space-y-4"></div>
-
-    <!-- تبويب 3: خطة تحسين الفجوة -->
     <div id="tab-gap" class="tab-panel hidden space-y-4"></div>
-
-    <!-- تبويب 4: خطة التطوير الفردية IDP -->
     <div id="tab-idp" class="tab-panel hidden space-y-4"></div>
 
-    <!-- تبويب 5: المساعد الذكي -->
+    <!-- تبويب 5: المستشار الذكي -->
     <div id="tab-chat" class="tab-panel hidden">
       <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden flex flex-col h-[72vh]">
         <div class="bg-moe-dark text-white px-4 py-3 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 class="text-sm sm:text-base font-extrabold">المستشار التربوي الذكي لتقييم الأداء الوظيفي</h2>
-            <p class="text-[11px] text-teal-100">اسأل عن تفسير أي معيار، أو ارفع صورة/ملف شاهد لتحليله ومناقشة الدرجة</p>
+            <h2 class="text-sm sm:text-base font-extrabold">المستشار الذكي لتفسير المعايير وتحليل الشواهد</h2>
+            <p class="text-[11px] text-teal-100">مرتبط ببيانات المعلم الحالية وبنك التفسير المعتمد في الدليل الإرشادي (الإصدار الثاني)</p>
           </div>
           <button type="button" onclick="initChatWelcome()" class="text-xs bg-white/15 hover:bg-white/25 px-3 py-1.5 rounded-xl font-bold cursor-pointer">
             🔄 محادثة جديدة
           </button>
         </div>
 
-        <!-- اقتراحات سريعة -->
         <div class="bg-slate-50 border-b border-slate-200 px-3 py-2 flex items-center gap-2 overflow-x-auto">
-          <button type="button" onclick="useQuickPrompt('ما الفرق الدقيق بين الدرجة 3 والدرجة 4 في معيار التنويع في إستراتيجيات التدريس؟')"
+          <button type="button" onclick="useQuickPrompt('ما مؤشرات الفرق بين الدرجة 3 والدرجة 4 في معيار التنويع في إستراتيجيات التدريس وفق الدليل؟')"
             class="whitespace-nowrap text-[11px] font-bold bg-white border border-slate-200 hover:border-moe-primary px-3 py-1.5 rounded-full text-slate-700 cursor-pointer">
             الفرق بين 3 و 4 في الإستراتيجيات
           </button>
-          <button type="button" onclick="useQuickPrompt('صغ لي تغذية راجعة محفزة ومحددة لمعلم حصل على 2 في تحليل نتائج المتعلمين.')"
+          <button type="button" onclick="useQuickPrompt('اقترح صياغة تغذية راجعة تربوية لمعلم حصل على 2 في معيار تحسين نتائج المتعلمين.')"
             class="whitespace-nowrap text-[11px] font-bold bg-white border border-slate-200 hover:border-moe-primary px-3 py-1.5 rounded-full text-slate-700 cursor-pointer">
             صياغة تغذية راجعة
           </button>
-          <button type="button" onclick="useQuickPrompt('كيف أتعامل نظاميًا مع معلم يرفض التوقيع على ميثاق الأداء أو نتيجة المراجعة نصف السنوية؟')"
+          <button type="button" onclick="useQuickPrompt('ما الإجراء النظامي في الدليل الإرشادي عند عدم قناعة المعلم بنتيجة التقييم أو امتناعه عن التوقيع؟')"
             class="whitespace-nowrap text-[11px] font-bold bg-white border border-slate-200 hover:border-moe-primary px-3 py-1.5 rounded-full text-slate-700 cursor-pointer">
-            إجراء رفض التوقيع
+            إجراءات التظلم والتوقيع
           </button>
         </div>
 
-        <!-- سجل الرسائل -->
         <div id="chatMessages" class="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/70"></div>
 
-        <!-- مرفق المحادثة -->
         <div id="chatAttachmentPreview" class="hidden px-4 py-2 bg-teal-50 border-t border-teal-200 flex items-center justify-between text-xs">
           <span id="chatAttachmentName" class="font-bold text-moe-dark"></span>
           <button type="button" onclick="clearChatAttachment()" class="text-rose-600 font-bold cursor-pointer">✕ إزالة</button>
         </div>
 
-        <!-- إدخال الرسالة -->
         <div class="p-3 bg-white border-t border-slate-200 flex items-end gap-2">
-          <label class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer text-sm font-bold shrink-0" title="إرفاق صورة أو ملف PDF">
+          <label class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer text-sm font-bold shrink-0" title="إرفاق صورة أو PDF">
             📎
             <input type="file" accept="image/*,.pdf,.txt" onchange="handleChatFileSelect(event)" class="hidden" />
           </label>
-          <textarea id="chatInput" rows="2" placeholder="اكتب استفسارك أو ملاحظات الزيارة الصفية هنا..."
+          <textarea id="chatInput" rows="2" placeholder="اكتب سؤالك أو ملاحظات الزيارة الصفية هنا..."
             onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault();sendChatMessage();}"
             class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm focus:outline-none focus:border-moe-primary resize-none"></textarea>
           <button type="button" id="btnSendChat" onclick="sendChatMessage()"
@@ -245,11 +233,11 @@
     <div id="tab-settings" class="tab-panel hidden space-y-5"></div>
   </main>
 
-  <!-- نافذة منبثقة عامة -->
+  <!-- النافذة المنبثقة -->
   <div id="appModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-3 no-print">
     <div class="bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden">
       <div class="bg-moe-dark text-white px-4 py-3 flex items-center justify-between">
-        <h3 id="modalTitle" class="text-sm sm:text-base font-extrabold">عنوان النافذة</h3>
+        <h3 id="modalTitle" class="text-sm sm:text-base font-extrabold">تفاصيل</h3>
         <button type="button" onclick="closeModal()" class="text-white/80 hover:text-white text-lg font-bold px-2 cursor-pointer">✕</button>
       </div>
       <div id="modalBody" class="p-4 overflow-y-auto flex-1 text-sm"></div>
@@ -257,103 +245,110 @@
     </div>
   </div>
 
-  <!-- منطقة الطباعة A4 -->
+  <!-- منطقة الطباعة -->
   <div id="printArea" class="hidden"></div>
 
-  <!-- إشعار عائم -->
+  <!-- الإشعارات -->
   <div id="toastContainer" class="fixed bottom-4 left-4 z-50 space-y-2 max-w-sm no-print"></div>
 
   <script>
     /* =========================================================================
-       1. بنك المعايير والأوزان النسبية وفق الدليل الإرشادي (الإصدار الثاني)
+       1. بنك المعايير والأوزان النظامية المعتمدة في الدليل الإرشادي (الإصدار الثاني)
        ========================================================================= */
     const CRITERIA_BANK = {
       duties: {
         id: 'duties',
-        group: 'أولًا: الجدارات المشتركة (30%)',
+        group: 'أولًا: الجدارات المشتركة (الوزن النسبي 30%)',
         title: 'أداء الواجبات الوظيفية',
-        interpretation: 'التقيد بالدوام الرسمي، تنفيذ الحصص الدراسية والانتظار والمناوبة والإشراف اليومي وفق الجدول المعتمد.',
+        interpretation: 'التقيد بالدوام الرسمي، وتأدية الحصص الدراسية وفق الجدول المعتمد، وتنفيذ حصص الانتظار والمناوبة والإشراف اليومي، والمشاركة في اللجان المدرسية.',
+        evidences: 'سجل الدوام الرسمي، جدول الحصص والانتظار، سجل المناوبة والإشراف اليومي، تكليفات اللجان المدرسية.',
         rubric: {
-          5: 'يلتزم بالدوام والحصص والمناوبة بنسبة 100% دون تأخير أو غياب غير مبرر، ويبادر بسد العجز الطارئ بفاعلية عالية.',
-          4: 'يلتزم بالدوام والحصص والمناوبة بانتظام تام، وينفذ جميع التكليفات الإدارية في مواعيدها المحددة.',
-          3: 'يلتزم بالدوام الرسمي والحصص الدراسية والمناوبة وفق الأنظمة المعتمدة مع استجابة مقبولة للتكليفات.',
-          2: 'يوجد تكرر في التأخر الصباحي أو التأخر عن دخول الحصص أو التقصير في تنفيذ المناوبة.',
-          1: 'يُظهر عدم التزام واضح بالدوام الرسمي أو الحصص الدراسية أو التكليفات اليومية رغم التنبيهات.'
+          5: 'يلتزم بالدوام والحصص والمناوبة بنسبة كاملة دون تأخر، ويبادر بسد العجز وتنفيذ المهام الإدارية بجودة استثنائية.',
+          4: 'يلتزم بالدوام والحصص الدراسية والمناوبة بانتظام تام، وينفذ جميع التكليفات في أوقاتها المحددة.',
+          3: 'يلتزم بالدوام الرسمي والحصص الدراسية والمناوبة والإشراف وفق الأنظمة المعتمدة.',
+          2: 'يوجد تكرر في التأخر الصباحي أو التأخر عن الحصص أو قصور في تنفيذ المناوبة وحصص الانتظار.',
+          1: 'عدم التقيد بالدوام الرسمي أو الحصص الدراسية أو المهام المكلف بها رغم المساءلة.'
         }
       },
       community: {
         id: 'community',
-        group: 'أولًا: الجدارات المشتركة (30%)',
+        group: 'أولًا: الجدارات المشتركة (الوزن النسبي 30%)',
         title: 'التفاعل مع المجتمع المهني',
-        interpretation: 'المشاركة الفاعلة في مجتمعات التعلم المهنية، تبادل الخبرات، الدروس التطبيقية، والالتزام بأخلاقيات المهنة.',
+        interpretation: 'المشاركة الفاعلة في مجتمعات التعلم المهنية، وتبادل الزيارات الصفية والخبرات التربوية، وتنفيذ الدروس التطبيقية والورش التربوية.',
+        evidences: 'سجل مجتمعات التعلم المهنية، بطاقات تبادل الزيارات الصفية، شهادات حضور أو تنفيذ الدروس التطبيقية.',
         rubric: {
-          5: 'يقود مجتمعات التعلم المهنية، وينفذ دروسًا تطبيقية وورشًا نوعية تنعكس إيجابًا على أداء زملائه.',
-          4: 'يشارك بفاعلية مستمرة في مجتمعات التعلم المهنية وتبادل الزيارات الصفية والخبرات التربوية.',
-          3: 'يحضر لقاءات مجتمعات التعلم المهنية ويتعاون مع زملائه في التخطيط وتبادل الخبرات.',
-          2: 'مشاركته محدودة في مجتمعات التعلم المهنية أو يكتفي بالحضور الشكلي دون تفاعل.',
-          1: 'يمتنع عن المشاركة في مجتمعات التعلم المهنية أو التعاون مع الزملاء في المدرسة.'
+          5: 'يقود مجتمعات التعلم المهنية وينفذ دروسًا تطبيقية وورشًا نوعية تنقل الخبرة وتطور أداء زملائه.',
+          4: 'يشارك بفاعلية واستمرار في مجتمعات التعلم المهنية وتبادل الزيارات الصفية والخبرات التربوية.',
+          3: 'يحضر لقاءات مجتمعات التعلم المهنية ويتعاون مع زملائه في تبادل الخبرات.',
+          2: 'مشاركته محدودة في مجتمعات التعلم المهنية أو تقتصر على الحضور دون إسهام فاعل.',
+          1: 'لا يشارك في مجتمعات التعلم المهنية أو أنشطة التطوير المهني التشاركي بالمدرسة.'
         }
       },
       parents: {
         id: 'parents',
-        group: 'أولًا: الجدارات المشتركة (30%)',
+        group: 'أولًا: الجدارات المشتركة (الوزن النسبي 30%)',
         title: 'التفاعل مع أولياء الأمور',
-        interpretation: 'التواصل المهني البناء مع أولياء الأمور وإشراكهم في متابعة تحصيل أبنائهم وسلوكهم عبر القنوات الرسمية.',
+        interpretation: 'التواصل الإيجابي المنتظم مع أولياء الأمور وإطلاعهم على مستوى تحصيل أبنائهم وسلوكهم عبر القنوات الرسمية المعتمدة.',
+        evidences: 'سجل التواصل مع أولياء الأمور، محاضر اللقاءات الدورية، إشعارات المتابعة عبر القنوات الرسمية.',
         rubric: {
-          5: 'يبادر بتقديم تقارير نوعية دورية لأولياء الأمور ويوظف شراكتهم بابتكار لتحسين نواتج التعلم.',
-          4: 'يتواصل بانتظام ووضوح مع أولياء الأمور عبر القنوات المعتمدة ويستجيب لاستفساراتهم بسرعة ومهنية.',
-          3: 'يتواصل مع أولياء الأمور عند الحاجة وفي اللقاءات الدورية وفق الأنظمة المدرسية.',
+          5: 'يبادر بتقديم تقارير دورية نوعية لأولياء الأمور ويفعّل الشراكة الأسرية بما ينعكس على تحصيل الطلاب.',
+          4: 'يتواصل بانتظام ومهنية مع أولياء الأمور لإطلاعهم على تقدم أبنائهم ومعالجة الملاحظات.',
+          3: 'يتواصل مع أولياء الأمور في اللقاءات الدورية وعند الحاجة وفق القنوات المعتمدة.',
           2: 'تواصله مع أولياء الأمور نادر أو يقتصر على الحالات السلبية فقط دون متابعة.',
-          1: 'يهمل التواصل مع أولياء الأمور أو يتعامل معهم بأسلوب غير مهني.'
+          1: 'يهمل التواصل مع أولياء الأمور أو لا يستجيب لمتابعة أوضاع الطلاب مع أسرهم.'
         }
       },
       strategies: {
         id: 'strategies',
-        group: 'ثانيًا: الأدوار والمسؤوليات التخصصية',
+        group: 'ثانيًا: الأدوار والمسؤوليات التدريسية (الوزن النسبي 70% للمعلم الأساسي)',
         title: 'التنويع في إستراتيجيات التدريس',
-        interpretation: 'توظيف إستراتيجيات تدريس متنوعة وتفاعلية تراعي الفروق الفردية وتنمي مهارات التفكير العليا لدى المتعلمين.',
+        interpretation: 'توظيف إستراتيجيات تدريس متنوعة وتفاعلية تراعي الفروق الفردية وأنماط التعلم وتنمي مهارات التفكير العليا لدى المتعلمين.',
+        evidences: 'استمارة الزيارة الصفية، تحضير الدروس، أوراق العمل التفاعلية، نماذج الأنشطة التعاونية.',
         rubric: {
-          5: 'يوظف إستراتيجيات تدريس مبتكرة ومتنوعة تثير دافعية جميع الطلاب وتنمي التفكير الناقد والإبداعي بوضوح.',
+          5: 'يوظف إستراتيجيات تدريس مبتكرة ومتنوعة تثير دافعية جميع المتعلمين وتنمي التفكير الناقد والإبداعي بوضوح.',
           4: 'ينوّع بفاعلية بين إستراتيجيات التعلم النشط والتعاوني بما يراعي أنماط التعلم والفروق الفردية.',
-          3: 'يستخدم أكثر من إستراتيجية تدريس مناسبة لموضوع الدرس وتتيح مشاركة مقبولة للطلاب.',
-          2: 'يغلب على تدريسه الأسلوب الإلقائي التقليدي مع محاولات محدودة لإشراك الطلاب.',
+          3: 'يستخدم أكثر من إستراتيجية تدريس مناسبة لموضوع الدرس وتتيح مشاركة مقبولة للمتعلمين.',
+          2: 'يغلب على تدريسه الأسلوب الإلقائي التقليدي مع محاولات محدودة لإشراك المتعلمين.',
           1: 'يعتمد كليًا على التلقين والإلقاء المباشر دون مراعاة الفروق الفردية أو تفعيل دور المتعلم.'
         }
       },
       results: {
         id: 'results',
-        group: 'ثانيًا: الأدوار والمسؤوليات التخصصية',
+        group: 'ثانيًا: الأدوار والمسؤوليات التدريسية (الوزن النسبي 70% للمعلم الأساسي)',
         title: 'تحسين نتائج المتعلمين',
-        interpretation: 'تحليل نتائج الاختبارات التشخيصية والفترية وتنفيذ خطط علاجية وإثرائية موثقة الأثر لرفع التحصيل الدراسي.',
+        interpretation: 'استثمار نتائج التقويم في بناء وتنفيذ خطط علاجية للطلاب المتعثرين وخطط إثرائية للمتفوقين وقياس أثرها على التحصيل الدراسي.',
+        evidences: 'الخطط العلاجية والإثرائية، سجل متابعة تحسن درجات الطلاب، شواهد ارتفاع مستوى التحصيل.',
         rubric: {
-          5: 'يحلل البيانات بدقة عالية وينفذ خططًا علاجية وإثرائية تحقق قفزات ملموسة وموثقة في تحصيل الطلاب.',
-          4: 'يحلل نتائج المتعلمين دوريًا ويصمم تدخلات علاجية وإثرائية واضحة تُظهر تحسنًا ملحوظًا.',
-          3: 'يرصد نتائج المتعلمين ويصنف مستوياتهم مع تقديم أنشطة علاجية وإثرائية عامة.',
-          2: 'يرصد الدرجات دون تحليل عميق أو دون متابعة أثر الخطط العلاجية على الطلاب المتعثرين.',
-          1: 'لا يقوم بتحليل نتائج المتعلمين ولا يقدم أي برامج علاجية أو إثرائية.'
+          5: 'ينفذ خططًا علاجية وإثرائية دقيقة تحقق تحسنًا ملموسًا وموثقًا في نتائج المتعلمين ونواتج التعلم.',
+          4: 'يصمم وينفذ برامج علاجية وإثرائية منظمة تُظهر تقدمًا واضحًا في مستويات الطلاب.',
+          3: 'يقدم أنشطة علاجية وإثرائية عامة للطلاب بناءً على نتائج الاختبارات.',
+          2: 'توجد خطط علاجية شكلية دون متابعة فعلية لأثرها على تحسن مستوى الطلاب.',
+          1: 'لا يقدم أي تدخلات علاجية أو إثرائية لتحسين نتائج المتعلمين.'
         }
       },
       planning: {
         id: 'planning',
-        group: 'ثانيًا: الأدوار والمسؤوليات التخصصية',
+        group: 'ثانيًا: الأدوار والمسؤوليات التدريسية (الوزن النسبي 70% للمعلم الأساسي)',
         title: 'إعداد وتنفيذ خطة التعلم',
-        interpretation: 'إعداد خطط الدروس اليومية والفصلية وفق نواتج التعلم المستهدفة وتنفيذها بتسلسل زمني منضبط.',
+        interpretation: 'إعداد خطط الدروس اليومية والفصلية وفق نواتج التعلم المستهدفة وتوزيع المقرر، وتنفيذها بتسلسل زمني منضبط.',
+        evidences: 'توزيع المقرر الدراسي، خطط إعداد الدروس اليومية في منصة مدرستي، مطابقة التنفيذ الصفي للخطة.',
         rubric: {
-          5: 'يعد خطط تعلم شاملة ومترابطة تربط نواتج التعلم بالواقع والمهارات، وينفذها بمرونة وإتقان.',
+          5: 'يعد خطط تعلم متكاملة تربط نواتج التعلم بالمهارات والواقع، وينفذها بمرونة وإتقان عالٍ.',
           4: 'يعد خطط الدروس بانتظام متضمنة الأهداف والإستراتيجيات والتقويم، ويلتزم بتوزيع المنهج.',
-          3: 'يعد خطط التعلم الأساسية وفق المقرر الدراسي وينفذها في الوقت المحدد.',
-          2: 'يوجد نقص أو تأخر في إعداد خطط التعلم أو عدم توافق بين الخطة والتنفيذ الصفي.',
-          1: 'يدخل الحصص دون إعداد مسبق أو خطة تعلم واضحة.'
+          3: 'يعد خطط التعلم الأساسية وفق توزيع المقرر وينفذها في الوقت المحدد.',
+          2: 'يوجد نقص أو تأخر في إعداد خطط الدروس أو عدم توافق بين الخطة والتنفيذ الصفي.',
+          1: 'يدخل الحصص الدراسية دون إعداد مسبق أو خطة تعلم واضحة.'
         }
       },
       tech: {
         id: 'tech',
-        group: 'ثانيًا: الأدوار والمسؤوليات التخصصية',
+        group: 'ثانيًا: الأدوار والمسؤوليات التدريسية (الوزن النسبي 70% للمعلم الأساسي)',
         title: 'توظيف تقنيات ووسائل التعلم المناسبة',
-        interpretation: 'استخدام المنصات التعليمية (مدرستي) والوسائل الرقمية والتفاعلية بما يخدم أهداف الدرس.',
+        interpretation: 'تفعيل المنصات التعليمية المعتمدة (مدرستي) والوسائل التعليمية والتقنية الحديثة بما يخدم أهداف الدرس ويجذب المتعلمين.',
+        evidences: 'تقرير تفعيل منصة مدرستي، الوسائل التعليمية والمحتوى الرقمي المستخدم في الحصص.',
         rubric: {
           5: 'يدمج التقنية والمنصات الرقمية بابتكار لتعزيز التعلم الذاتي والتفاعلي داخل الصف وخارجه.',
-          4: 'يوظف المنصات التعليمية والوسائل التقنية بفاعلية وانتظام في الشرح والتكليفات.',
+          4: 'يوظف منصة مدرستي والوسائل التقنية بفاعلية وانتظام في الشرح والتكليفات.',
           3: 'يستخدم الوسائل التعليمية ومنصة مدرستي بالقدر الأساسي المطلوب للمقرر.',
           2: 'استخدامه للتقنية والوسائل التعليمية محدود أو غير موظف لخدمة نواتج التعلم.',
           1: 'لا يوظف التقنية أو الوسائل التعليمية في التدريس رغم توفرها.'
@@ -361,22 +356,24 @@
       },
       environment: {
         id: 'environment',
-        group: 'ثانيًا: الأدوار والمسؤوليات التخصصية',
+        group: 'ثانيًا: الأدوار والمسؤوليات التدريسية (الوزن النسبي 70% للمعلم الأساسي)',
         title: 'تهيئة البيئة التعليمية',
-        interpretation: 'تنظيم البيئة الصفية ماديًا ونفسيًا لتكون آمنة ومحفزة وجاذبة للتعلم وتراعي احتياجات الطلاب.',
+        interpretation: 'تنظيم البيئة الصفية ماديًا ونفسيًا لتكون آمنة ومحفزة وجاذبة للتعلم وتراعي احتياجات المتعلمين.',
+        evidences: 'الملاحظة الصفية المباشرة، تنظيم المقاعد والوسائل، المناخ النفسي والتعزيز الإيجابي للطلاب.',
         rubric: {
-          5: 'يهيئ بيئة صفية آمنة ومحفزة نفسيًا وماديًا تشجع على المبادرة والانضباط الذاتي.',
-          4: 'ينظم البيئة الصفية بفاعلية ويبني علاقات إيجابية داعمة لتعلم الطلاب.',
-          3: 'يحافظ على نظافة وتنظيم الصف وتوفير مناخ تعليمي مناسب.',
-          2: 'تحتاج البيئة الصفية إلى مزيد من التنظيم والتحفيز لتقليل التشتت.',
-          1: 'بيئة صفية غير منظمة أو تفتقر إلى التهيئة النفسية والانضباطية.'
+          5: 'يهيئ بيئة صفية آمنة ومحفزة نفسيًا وماديًا تشجع على المبادرة والتفاعل الإيجابي.',
+          4: 'ينظم البيئة الصفية بفاعلية ويبني مناخًا إيجابيًا داعمًا لتعلم الطلاب.',
+          3: 'يحافظ على تنظيم الصف وتوفير مناخ تعليمي مناسب لسير الدرس.',
+          2: 'تحتاج البيئة الصفية إلى مزيد من التنظيم والتحفيز للحد من تشتت الطلاب.',
+          1: 'بيئة صفية غير منظمة أو تفتقر إلى التهيئة النفسية والتربوية.'
         }
       },
       classroom: {
         id: 'classroom',
-        group: 'ثانيًا: الأدوار والمسؤوليات التخصصية',
+        group: 'ثانيًا: الأدوار والمسؤوليات التدريسية (الوزن النسبي 70% للمعلم الأساسي)',
         title: 'الإدارة الصفية',
-        interpretation: 'إدارة وقت الحصة بكفاءة، ضبط سلوك المتعلمين إيجابيًا، وتحقيق الانضباط دون توتر.',
+        interpretation: 'إدارة وقت الحصة بكفاءة، وضبط سلوك المتعلمين بأساليب تربوية إيجابية، وتحقيق الانضباط الصفي دون توتر.',
+        evidences: 'استمارة الزيارة الصفية، استثمار زمن الحصة، التزام الطلاب بقواعد السلوك الصفي.',
         rubric: {
           5: 'يدير وقت الحصة وسلوك الطلاب باحترافية عالية تضمن انخراط الجميع في التعلم بانضباط ذاتي.',
           4: 'يستثمر وقت الحصة بفاعلية ويطبق قواعد السلوك الإيجابي بعدالة وثبات.',
@@ -387,22 +384,24 @@
       },
       diag_analysis: {
         id: 'diag_analysis',
-        group: 'ثانيًا: الأدوار والمسؤوليات التخصصية',
+        group: 'ثانيًا: الأدوار والمسؤوليات التدريسية (الوزن النسبي 70% للمعلم الأساسي)',
         title: 'تحليل نتائج المتعلمين وتشخيص مستوياتهم',
-        interpretation: 'تطبيق الاختبارات التشخيصية والقبلية وتصنيف الفروق الفردية بدقة لبناء نقطة انطلاق صحيحة.',
+        interpretation: 'تطبيق الاختبارات التشخيصية والقبلية وتحليل نتائجها لتصنيف مستويات المتعلمين وتحديد الفروق الفردية بدقة.',
+        evidences: 'كشوف الاختبارات التشخيصية، الرسوم البيانية لتحليل النتائج، تصنيف مستويات الطلاب.',
         rubric: {
-          5: 'يطبق أدوات تشخيصية دقيقة ويحلل الفجوات المهارية لكل طالب ويوثقها في ملفات متابعة ذكية.',
-          4: 'ينفذ التقويم التشخيصي ويصنف مستويات الطلاب بوضوح لتوجيه التدريس.',
+          5: 'يطبق أدوات تشخيصية دقيقة ويحلل الفجوات المهارية لكل متعلم ويوثقها في سجلات متابعة محدثة.',
+          4: 'ينفذ التقويم التشخيصي ويحلل النتائج ويصنف مستويات الطلاب بوضوح لتوجيه التدريس.',
           3: 'يجري الاختبارات التشخيصية المعتمدة ويرصد المستويات العامة للطلاب.',
-          2: 'يجري التشخيص بصورة شكلية دون استثمار نتائجه في التخطيط.',
-          1: 'لا ينفذ أدوات تشخيص مستويات المتعلمين.'
+          2: 'يجري التشخيص بصورة شكلية دون تحليل دقيق أو استثمار لنتائجه.',
+          1: 'لا ينفذ أدوات تشخيص مستويات المتعلمين ولا يحلل نتائجهم.'
         }
       },
       assessment: {
         id: 'assessment',
-        group: 'ثانيًا: الأدوار والمسؤوليات التخصصية',
+        group: 'ثانيًا: الأدوار والمسؤوليات التدريسية (الوزن النسبي 70% للمعلم الأساسي)',
         title: 'تنوع أساليب التقويم',
-        interpretation: 'استخدام أدوات تقويم متنوعة (قبلي، تكويني، ختامي، مهام أدائية، ملفات إنجاز) لقياس نواتج التعلم.',
+        interpretation: 'استخدام أدوات تقويم متنوعة (قبلي، تكويني، ختامي، مهام أدائية، ملفات إنجاز) لقياس نواتج التعلم بدقة.',
+        evidences: 'نماذج الاختبارات القصيرة، المهام الأدائية، سجل المتابعة اليومي، ملفات إنجاز الطلاب.',
         rubric: {
           5: 'ينوّع ببراعة بين التقويم الواقعي والأدائي والتكويني ويقدم تغذية راجعة فورية بناءة للطلاب.',
           4: 'يستخدم أساليب تقويم متنوعة ومستمرة تقيس مستويات الفهم المختلفة وتوجه التعلم.',
@@ -414,9 +413,10 @@
       /* عناصر النشاط الطلابي */
       act_plan: {
         id: 'act_plan',
-        group: 'ثالثًا: مسؤوليات رائد النشاط الطلابي (30%)',
+        group: 'ثالثًا: مسؤوليات النشاط الطلابي (الوزن النسبي 30%)',
         title: 'إعداد وتنفيذ خطة النشاط الطلابي',
-        interpretation: 'بناء خطة النشاط المدرسي وفق البرامج الوزارية وميول الطلاب وتنفيذها في مواعيدها.',
+        interpretation: 'إعداد خطة النشاط الطلابي وفق البرامج الوزارية وميول الطلاب وتنفيذها في مواعيدها المعتمدة.',
+        evidences: 'خطة النشاط الطلابي المعتمدة، تقارير تنفيذ البرامج والفعاليات.',
         rubric: {
           5: 'يعد خطة نشاط شاملة ومبتكرة تلبي ميول الطلاب وتُنفذ بنسبة إنجاز كاملة وموثقة.',
           4: 'يعد خطة النشاط الطلابي بوضوح وينفذ برامجها بانتظام وجودة.',
@@ -427,9 +427,10 @@
       },
       act_programs: {
         id: 'act_programs',
-        group: 'ثالثًا: مسؤوليات رائد النشاط الطلابي (30%)',
+        group: 'ثالثًا: مسؤوليات النشاط الطلابي (الوزن النسبي 30%)',
         title: 'تفعيل البرامج والمسابقات الوزارية',
         interpretation: 'إشراك الطلاب في المسابقات الثقافية والعلمية والرياضية والوطنية وتدريبهم.',
+        evidences: 'سجل المشاركات في المسابقات، شهادات التميز، تقارير الفعاليات.',
         rubric: {
           5: 'يحقق مشاركات واسعة ومراكز متقدمة للطلاب في المنافسات على مستوى الإدارة أو الوزارة.',
           4: 'يفعّل جميع البرامج والمسابقات الوزارية ويهيئ الطلاب للمشاركة الفاعلة.',
@@ -440,9 +441,10 @@
       },
       act_talent: {
         id: 'act_talent',
-        group: 'ثالثًا: مسؤوليات رائد النشاط الطلابي (30%)',
+        group: 'ثالثًا: مسؤوليات النشاط الطلابي (الوزن النسبي 30%)',
         title: 'اكتشاف ورعاية المواهب الطلابية',
         interpretation: 'حصر الطلاب الموهوبين والمبدعين في مجالات النشاط وتصميم برامج لرعايتهم.',
+        evidences: 'سجل حصر المواهب الطلابية، برامج الرعاية، مخرجات الطلاب.',
         rubric: {
           5: 'يبني قاعدة بيانات دقيقة للمواهب ويرعاها ببرامج نوعية تبرز إبداعاتهم داخل المدرسة وخارجها.',
           4: 'يكتشف المواهب الطلابية ويوفر لها فرصًا مستمرة للممارسة والتطوير.',
@@ -453,9 +455,10 @@
       },
       act_doc: {
         id: 'act_doc',
-        group: 'ثالثًا: مسؤوليات رائد النشاط الطلابي (30%)',
+        group: 'ثالثًا: مسؤوليات النشاط الطلابي (الوزن النسبي 30%)',
         title: 'توثيق وتقويم برامج النشاط',
         interpretation: 'إعداد التقارير الدورية وقياس أثر برامج النشاط على سلوك الطلاب وانتمائهم.',
+        evidences: 'ملف توثيق برامج النشاط، استبانات قياس الأثر، التقارير الفصلية.',
         rubric: {
           5: 'يوثق جميع البرامج باحترافية ويقيس أثرها التربوي بمؤشرات دقيقة لتطوير البرامج اللاحقة.',
           4: 'يوثق البرامج المنفذة ويرفع تقاريرها في المواعيد المحددة.',
@@ -467,9 +470,10 @@
       /* عناصر التوجيه الصحي */
       hlth_plan: {
         id: 'hlth_plan',
-        group: 'ثالثًا: مسؤوليات الموجه الصحي (30%)',
+        group: 'ثالثًا: مسؤوليات التوجيه الصحي (الوزن النسبي 30%)',
         title: 'إعداد وتنفيذ خطة التوجيه الصحي',
         interpretation: 'إعداد خطة البرامج الصحية والوقائية بالمدرسة بالتنسيق مع الوحدة الصحية.',
+        evidences: 'خطة التوجيه الصحي، تقارير البرامج التوعوية والوقائية.',
         rubric: {
           5: 'يعد خطة صحية وقائية متكاملة وينفذها بشراكة فاعلة تحقق بيئة مدرسية معززة للصحة.',
           4: 'يعد خطة التوجيه الصحي وينفذ برامجها الوقائية والتوعوية بانتظام.',
@@ -480,9 +484,10 @@
       },
       hlth_cases: {
         id: 'hlth_cases',
-        group: 'ثالثًا: مسؤوليات الموجه الصحي (30%)',
+        group: 'ثالثًا: مسؤوليات التوجيه الصحي (الوزن النسبي 30%)',
         title: 'حصر ومتابعة الحالات الصحية للطلاب',
         interpretation: 'بناء سجل سري محدث للحالات الصحية المزمنة والطارئة ومتابعة أوضاعهم بالتنسيق مع أولياء الأمور.',
+        evidences: 'سجل الحالات الصحية السري، نماذج التواصل مع أولياء الأمور والوحدة الصحية.',
         rubric: {
           5: 'يدير سجلًا دقيقًا وسريًا للحالات الصحية مع خطط طوارئ وتواصل مستمر مع الأسرة والجهات الصحية.',
           4: 'يحصر الحالات الصحية بدقة ويتابعها دوريًا ويُطلع المعلمين على الإجراءات الوقائية اللازمة.',
@@ -493,9 +498,10 @@
       },
       hlth_env: {
         id: 'hlth_env',
-        group: 'ثالثًا: مسؤوليات الموجه الصحي (30%)',
+        group: 'ثالثًا: مسؤوليات التوجيه الصحي (الوزن النسبي 30%)',
         title: 'متابعة الاشتراطات الصحية للبيئة والمقصف',
         interpretation: 'الرقابة اليومية على سلامة المقصف المدرسي ومياه الشرب والنظافة العامة والإسعافات الأولية.',
+        evidences: 'استمارة متابعة المقصف المدرسي، سجل فحص البيئة الصحية وصندوق الإسعافات.',
         rubric: {
           5: 'يتابع الاشتراطات الصحية للمقصف والبيئة المدرسية يوميًا بدقة عالية ويعالج الملاحظات فورًا.',
           4: 'يفحص المقصف والبيئة المدرسية وصندوق الإسعافات بانتظام وفق قوائم التدقيق.',
@@ -508,7 +514,7 @@
 
     const MODELS = {
       teacher: {
-        label: 'معلم أساسي',
+        label: 'معلم أساسي (11 عنصرًا)',
         items: [
           { id: 'duties', weight: 10 },
           { id: 'community', weight: 10 },
@@ -524,7 +530,7 @@
         ]
       },
       activity: {
-        label: 'معلم مسند إليه نشاط طلابي',
+        label: 'معلم مسند إليه نشاط طلابي (15 عنصرًا)',
         items: [
           { id: 'duties', weight: 10 },
           { id: 'community', weight: 10 },
@@ -544,7 +550,7 @@
         ]
       },
       health: {
-        label: 'معلم مسند إليه توجيه صحي',
+        label: 'معلم مسند إليه توجيه صحي (14 عنصرًا)',
         items: [
           { id: 'duties', weight: 10 },
           { id: 'community', weight: 10 },
@@ -566,10 +572,9 @@
 
     const SYSTEM_INSTRUCTION = `أنت مستشار تربوي خبير ووكيل مدرسة في وزارة التعليم بالمملكة العربية السعودية، متخصص في تطبيق «الدليل الإرشادي لإدارة الأداء الوظيفي لشاغلي الوظائف التعليمية (الإصدار الثاني)».
 قواعدك الصارمة:
-1. التزم بسلم التقدير الخماسي (5 مثالي، 4 تخطى التوقعات، 3 وافق التوقعات، 2 بحاجة إلى تطوير، 1 غير مرضٍ).
-2. استند في تحليلك إلى الشواهد الفعلية والملاحظات الصفية فقط، ولا تمنح درجة مرتفعة دون شاهد موثق.
-3. التزم بسمات التغذية الراجعة الأربع (محددة، شاملة وواضحة، ذات علاقة، مستمرة) وبمنهجية التطوير (70% خبرات عملية، 20% تعلم من الأقران، 10% تدريب مباشر).
-4. اكتب بلغة عربية تربوية رصينة ومباشرة.`;
+1. التزم بالمسميات الرسمية الواردة في الدليل الإرشادي (أداء الواجبات الوظيفية، التفاعل مع المجتمع المهني، التفاعل مع أولياء الأمور، التنويع في إستراتيجيات التدريس، تحسين نتائج المتعلمين، إعداد وتنفيذ خطة التعلم، توظيف تقنيات ووسائل التعلم المناسبة، تهيئة البيئة التعليمية، الإدارة الصفية، تحليل نتائج المتعلمين وتشخيص مستوياتهم، تنوع أساليب التقويم).
+2. التزم بسلم التقدير الخماسي (5 مثالي، 4 تخطى التوقعات، 3 وافق التوقعات، 2 بحاجة إلى تطوير، 1 غير مرضٍ).
+3. اربط كل درجة بالشواهد والملاحظات الفعلية فقط، والتزم بسمات التغذية الراجعة الأربع (محددة، شاملة وواضحة، ذات علاقة، مستمرة) وبنموذج التطوير (70-20-10).`;
 
     /* =========================================================================
        2. حالة التطبيق والتخزين المحلي
@@ -616,7 +621,7 @@
         academicYear: '1447 / 1448 هـ'
       },
       aiConfig: {
-        mode: 'proxy', // الافتراضي خادم المدرسة الوسيط
+        mode: 'proxy',
         schoolCode: '',
         proxyUrl: '',
         apiKey: ''
@@ -638,7 +643,7 @@
           if (parsed.currentTeacher) state.currentTeacher = { ...createBlankTeacher(), ...parsed.currentTeacher };
         }
       } catch (e) {
-        console.warn('تعذر قراءة التخزين المحلي:', e);
+        console.warn('تعذر تحميل التخزين المحلي:', e);
       }
     }
 
@@ -651,14 +656,13 @@
           currentTeacher: state.currentTeacher
         }));
       } catch (e) {
-        // في حال امتلاء التخزين بسبب صور كبيرة، نحفظ بدون البيانات الثقيلة للمرفقات
         try {
-          const slimCurrent = { ...state.currentTeacher, attachments: {} };
+          const slim = { ...state.currentTeacher, attachments: {} };
           localStorage.setItem(STORAGE_KEY, JSON.stringify({
             schoolInfo: state.schoolInfo,
             aiConfig: state.aiConfig,
             savedTeachers: state.savedTeachers,
-            currentTeacher: slimCurrent
+            currentTeacher: slim
           }));
         } catch (_) {}
       }
@@ -691,7 +695,7 @@
     }
 
     /* =========================================================================
-       3. طبقة الاتصال بالذكاء الاصطناعي (خادم المدرسة / مفتاح مباشر / المنصة)
+       3. طبقة الاتصال بالذكاء الاصطناعي (خادم المدرسة الوسيط / مباشر / منصة)
        ========================================================================= */
     function resolveProxyEndpoint() {
       const custom = (state.aiConfig.proxyUrl || '').trim();
@@ -821,13 +825,7 @@
         }
       }
 
-      return {
-        weightedSum,
-        ratedCount,
-        totalCount: modelObj.items.length,
-        label,
-        badgeClass
-      };
+      return { weightedSum, ratedCount, totalCount: modelObj.items.length, label, badgeClass };
     }
 
     function refreshLiveSummary() {
@@ -853,7 +851,7 @@
         const c = CRITERIA_BANK[it.id];
         const sc = t.scores[it.id] ? `${t.scores[it.id]}/5` : 'غير مقيم';
         const note = t.notes[it.id] ? ` | ملاحظة: ${t.notes[it.id]}` : '';
-        lines.push(`- ${c.title} (الوزن ${it.weight}%): ${sc}${note}`);
+        lines.push(`- ${c.title} (${it.weight}%): ${sc}${note}`);
       });
       return lines.join('\n');
     }
@@ -924,7 +922,6 @@
       else renderIdpTab();
     }
 
-    /* ضغط الصور تلقائيًا قبل الإرسال لتسريع التحليل عبر Vercel */
     function compressImageIfNeeded(file, dataUrl) {
       return new Promise(resolve => {
         if (!file.type.startsWith('image/')) {
@@ -961,7 +958,7 @@
       const file = event.target.files?.[0];
       if (!file) return;
       if (file.type === 'application/pdf' && file.size > 3.5 * 1024 * 1024) {
-        showToast('تنبيه: حجم ملف PDF كبير (أكبر من 3.5 ميجا) وقد يتأخر عبر الخادم.', 'info');
+        showToast('تنبيه: حجم ملف PDF كبير وقد يتأخر عبر الخادم.', 'info');
       }
       const reader = new FileReader();
       reader.onload = async () => {
@@ -985,7 +982,7 @@
     }
 
     /* =========================================================================
-       6. وظائف الذكاء الاصطناعي للمعايير والخطط
+       6. وظائف الذكاء الاصطناعي
        ========================================================================= */
     async function aiAnalyzeCriterion(criterionId) {
       const c = CRITERIA_BANK[criterionId];
@@ -1008,16 +1005,11 @@
           .join('\n');
 
         const parts = [{
-          text: `حلل شاهد وملاحظات المعلم في المعيار التالي واقترح الدرجة المستحقة من 1 إلى 5:\n- المعيار: ${c.title}\n- التفسير النظامي: ${c.interpretation}\n- سلم التقدير:\n${rubricText}\n- ملاحظات الوكيل: ${note || 'مرفق ملف/صورة شاهد'}\n\nأعطِ درجة دقيقة من 1 إلى 5، وتبريرًا موضوعيًا مختصرًا، وتغذية راجعة بنّاءة للمعلم.`
+          text: `حلل شاهد وملاحظات المعلم في المعيار التالي واقترح الدرجة المستحقة من 1 إلى 5:\n- المعيار: ${c.title}\n- التفسير النظامي: ${c.interpretation}\n- الشواهد المعتمدة: ${c.evidences}\n- سلم التقدير:\n${rubricText}\n- ملاحظات الوكيل: ${note || 'مرفق ملف/صورة شاهد'}\n\nأعطِ درجة دقيقة من 1 إلى 5، وتبريرًا موضوعيًا مختصرًا، وتغذية راجعة بنّاءة للمعلم.`
         }];
 
         if (att && att.base64) {
-          parts.push({
-            inlineData: {
-              mimeType: att.mimeType,
-              data: att.base64
-            }
-          });
+          parts.push({ inlineData: { mimeType: att.mimeType, data: att.base64 } });
         }
 
         const schema = {
@@ -1075,7 +1067,6 @@
       sendChatMessage();
     }
 
-    /* 6.2 توليد بطاقة حوار المراجعة نصف السنوية */
     async function aiGenerateDialogue() {
       const btn = document.getElementById('btnGenDialogue');
       const orig = btn.innerHTML;
@@ -1122,7 +1113,6 @@
       }
     }
 
-    /* 6.3 توليد خطة تحسين فجوة الأداء */
     async function aiGenerateGapPlan() {
       const gp = state.currentTeacher.gapPlan;
       const c = CRITERIA_BANK[gp.criterionId] || CRITERIA_BANK.strategies;
@@ -1190,7 +1180,6 @@
       }
     }
 
-    /* 6.4 توليد خطة التطوير الفردية (IDP 70-20-10) */
     async function aiGenerateIDP() {
       const btn = document.getElementById('btnGenIDP');
       const orig = btn.innerHTML;
@@ -1246,11 +1235,10 @@
       }
     }
 
-    /* 6.5 المحادثة الاستشارية التفاعلية */
     function initChatWelcome() {
       state.chatHistory = [{
         role: 'model',
-        text: 'مرحبًا بك سعادة وكيل المدرسة. أنا مساعدك الذكي المبرمج وفق «الدليل الإرشادي لإدارة الأداء الوظيفي لشاغلي الوظائف التعليمية – الإصدار الثاني».\n\nيمكنك تزويدي بملاحظاتك من الزيارات الصفية أو إرفاق صور وملفات الشواهد لأساعدك في تحديد الدرجة المستحقة وفق سلم التقدير، وصياغة التغذية الراجعة، وبناء خطط تحسين الفجوة والتطوير الفردي.'
+        text: 'مرحبًا بك سعادة وكيل المدرسة. أنا المستشار الذكي المبرمج وفق «الدليل الإرشادي لإدارة الأداء الوظيفي لشاغلي الوظائف التعليمية – الإصدار الثاني».\n\nيمكنك طرح استفساراتك حول تفسير المعايير الـ 11، أو إرفاق شواهد وصور من الزيارات الصفية لأساعدك في تحديد الدرجة المستحقة وصياغة التغذية الراجعة وخطط التطوير.'
       }];
       renderChatMessages();
     }
@@ -1308,7 +1296,7 @@
       const att = state.chatAttachment;
       if (!text && !att) return;
 
-      const userLabel = att ? `${text || 'تحليل الملف المرفق'}\n[مرفق: ${att.name}]` : text;
+      const userLabel = att ? `${text || 'تحليل الشاهد المرفق'}\n[مرفق: ${att.name}]` : text;
       state.chatHistory.push({ role: 'user', text: userLabel });
       input.value = '';
       clearChatAttachment();
@@ -1346,7 +1334,7 @@
       const modelObj = MODELS[state.currentTeacher.model] || MODELS.teacher;
       let currentGroup = '';
 
-      container.innerHTML = modelObj.items.map(item => {
+      container.innerHTML = modelObj.items.map((item, idx) => {
         const c = CRITERIA_BANK[item.id];
         const sc = Number(state.currentTeacher.scores[item.id] || 0);
         const note = state.currentTeacher.notes[item.id] || '';
@@ -1357,7 +1345,7 @@
         if (c.group !== currentGroup) {
           currentGroup = c.group;
           groupHeader = `
-            <div class="bg-moe-dark/95 text-white px-4 py-2.5 rounded-xl font-extrabold text-xs sm:text-sm shadow-xs">
+            <div class="bg-moe-dark text-white px-4 py-2.5 rounded-xl font-extrabold text-xs sm:text-sm shadow-xs">
               ${escapeHtml(currentGroup)}
             </div>
           `;
@@ -1369,23 +1357,24 @@
             <div class="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <div class="flex items-center gap-2 flex-wrap">
+                  <span class="w-6 h-6 rounded-lg bg-moe-light text-moe-dark font-extrabold text-xs flex items-center justify-center border border-teal-200">${idx + 1}</span>
                   <h3 class="text-sm sm:text-base font-extrabold text-slate-900">${escapeHtml(c.title)}</h3>
                   <span class="text-[11px] font-extrabold bg-teal-50 text-moe-dark border border-teal-200 px-2.5 py-0.5 rounded-full">
-                    الوزن النسبي: ${item.weight}%
+                    الوزن: ${item.weight}%
                   </span>
                 </div>
                 <p class="text-xs text-slate-600 mt-1">${escapeHtml(c.interpretation)}</p>
-              </div>
-              <button type="button" onclick="showInterpretationModal('${c.id}')"
-                class="text-xs font-bold text-moe-primary hover:underline bg-teal-50 px-3 py-1.5 rounded-xl cursor-pointer">
-                📖 سلم التقدير الخماسي
-              </button>
-            </div>
-
-            <!-- أزرار الدرجات 1-5 -->
+                <p class="text-[11px] text-teal-800 mt-0.5"><strong>الشواهد المقترحة:</strong> ${escapeHtml(c.evidences)}</p>
+            <!-- أزرار الدرجات 1-5 من اليمين إلى اليسار -->
             <div class="grid grid-cols-5 gap-1.5 sm:gap-2.5">
-              ${[5, 4, 3, 2, 1].map(val => {
-                const labels = { 5: '5 مثالي', 4: '4 تخطى', 3: '3 وافق', 2: '2 تطوير', 1: '1 غير مرضٍ' };
+              ${[1, 2, 3, 4, 5].map(val => {
+                const labels = {
+                  1: '1 غير مرضٍ',
+                  2: '2 بحاجة لتطوير',
+                  3: '3 وافق التوقعات',
+                  4: '4 تخطى التوقعات',
+                  5: '5 مثالي'
+                };
                 const active = sc === val ? 'selected' : 'bg-slate-50 hover:bg-teal-50 text-slate-700 border-slate-200';
                 return `
                   <button type="button" onclick="setCriterionScore('${c.id}', ${val})"
@@ -1398,14 +1387,13 @@
 
             ${sc ? `
               <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs text-slate-700">
-                <strong class="text-moe-dark">وصف المستوى المختار (${sc}):</strong> ${escapeHtml(c.rubric[sc])}
+                <strong class="text-moe-dark">وصف المستوى (${sc}):</strong> ${escapeHtml(c.rubric[sc])}
               </div>
             ` : ''}
 
-            <!-- الملاحظات والشواهد والتحليل الذكي -->
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-start">
               <div class="lg:col-span-7">
-                <textarea rows="2" placeholder="اكتب ملاحظات الزيارة الصفية أو وصف الشواهد المتوفرة لهذا المعيار..."
+                <textarea rows="2" placeholder="دوّن ملاحظات الزيارة الصفية أو الشواهد المتوفرة لهذا العنصر..."
                   oninput="setCriterionNote('${c.id}', this.value)"
                   class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:border-moe-primary">${escapeHtml(note)}</textarea>
               </div>
@@ -1441,7 +1429,7 @@
                     </button>
                     <button type="button" onclick="discussCriterionInChat('${c.id}')"
                       class="bg-white border border-emerald-300 hover:bg-emerald-100 text-emerald-900 font-bold px-3 py-1 rounded-lg cursor-pointer">
-                      💬 مناقشة في المساعد الذكي
+                      💬 مناقشة في المستشار الذكي
                     </button>
                   </div>
                 </div>
@@ -1493,8 +1481,8 @@
         <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 class="text-sm sm:text-base font-extrabold text-moe-dark">بطاقة التحضير لحوار المراجعة نصف السنوية</h3>
-              <p class="text-xs text-slate-500">تساعد الوكيل على إدارة لقاء تطويري بنّاء وفق سمات التغذية الراجعة الأربع</p>
+              <h3 class="text-sm sm:text-base font-extrabold text-moe-dark">بطاقة حوار المراجعة نصف السنوية</h3>
+              <p class="text-xs text-slate-500">تجهيز الحوار التطويري وفق سمات التغذية الراجعة الأربع في الدليل الإرشادي</p>
             </div>
             <button type="button" id="btnGenDialogue" onclick="aiGenerateDialogue()"
               class="bg-moe-dark hover:bg-moe-primary text-white text-xs font-bold px-4 py-2 rounded-xl cursor-pointer">
@@ -1538,7 +1526,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 class="text-sm sm:text-base font-extrabold text-moe-dark">خطة تحسين فجوة الأداء (نموذج الدليل ص 11)</h3>
-              <p class="text-xs text-slate-500">تُبنى للمعايير الحاصلة على درجة أقل من المتوقع (1 أو 2)</p>
+              <p class="text-xs text-slate-500">تُعد للمعايير الحاصلة على درجة أقل من المتوقع (1 أو 2)</p>
             </div>
             <button type="button" id="btnGenGap" onclick="aiGenerateGapPlan()"
               class="bg-moe-dark hover:bg-moe-primary text-white text-xs font-bold px-4 py-2 rounded-xl cursor-pointer">
@@ -1671,7 +1659,6 @@
       const si = state.schoolInfo;
 
       container.innerHTML = `
-        <!-- إعدادات الاتصال بالذكاء الاصطناعي -->
         <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
           <div>
             <h3 class="text-sm sm:text-base font-extrabold text-moe-dark">إعدادات الاتصال بالذكاء الاصطناعي</h3>
@@ -1730,7 +1717,6 @@
           </div>
         </div>
 
-        <!-- بيانات الترويسة الرسمية -->
         <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-3 text-xs">
           <h3 class="text-sm sm:text-base font-extrabold text-moe-dark">بيانات المدرسة والتوقيعات للتقارير المطبوعة (A4)</h3>
           <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
@@ -1753,7 +1739,6 @@
           </div>
         </div>
 
-        <!-- سجل المعلمين المحفوظين -->
         <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-3 text-xs">
           <div class="flex items-center justify-between">
             <h3 class="text-sm sm:text-base font-extrabold text-moe-dark">سجل المعلمين المحفوظين (${state.savedTeachers.length})</h3>
@@ -1811,7 +1796,7 @@
     }
 
     /* =========================================================================
-       8. حفظ السجلات والنوافذ المنبثقة والطباعة الرسمية
+       8. الحفظ والنوافذ المنبثقة والطباعة الرسمية
        ========================================================================= */
     function saveCurrentTeacher() {
       const t = state.currentTeacher;
@@ -1884,8 +1869,9 @@
             ${escapeHtml(c.group)}
           </div>
           <p class="text-slate-700">${escapeHtml(c.interpretation)}</p>
+          <p class="text-teal-800"><strong>الشواهد المعتمدة:</strong> ${escapeHtml(c.evidences)}</p>
           <div class="border-t border-slate-200 pt-2.5 space-y-1.5">
-            <div class="font-extrabold text-slate-800">مؤشرات سلم التقدير الخماسي:</div>
+            <div class="font-extrabold text-slate-800">سلم التقدير الخماسي:</div>
             ${[5, 4, 3, 2, 1].map(lv => `
               <div class="bg-slate-50 border border-slate-200 rounded-lg p-2">
                 <strong class="text-moe-dark">المستوى (${lv}):</strong> ${escapeHtml(c.rubric[lv])}
@@ -1912,7 +1898,7 @@
               <div class="font-extrabold text-sm text-moe-dark">${escapeHtml(si.schoolName)}</div>
             </div>
             <div class="text-left">
-              <div class="font-extrabold text-sm">نموذج تقييم الأداء الوظيفي للمعلمين</div>
+              <div class="font-extrabold text-sm">استمارة تقييم الأداء الوظيفي للمعلمين</div>
               <div>العام الدراسي: ${escapeHtml(si.academicYear)}</div>
             </div>
           </div>
