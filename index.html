@@ -557,6 +557,13 @@
      * 5. حالة التطبيق والتخزين المحلي
      * ========================================================= */
     const STORAGE_KEY = 'kaab_school_eval_state_v4';
+    const LEGACY_STORAGE_KEYS = [
+      'kaab_school_eval_state_v3',
+      'kaab_school_eval_state_v2',
+      'kaab_school_eval_state_v1',
+      'teacher_eval_state_v1',
+      'school_eval_state'
+    ];
 
     function createBlankTeacher() {
       return {
@@ -588,6 +595,69 @@
           goals: [
             { title: '', p70: '', p20: '', p10: '', indicator: '' },
             { title: '', p70: '', p20: '', p10: '', indicator: '' }
+          ]
+        }
+      };
+    }
+
+    function createDemoTeacherRecord() {
+      return {
+        id: 'demo_teacher_kaab_2026',
+        name: 'أ. هشام بن عبدالله الزهراني (سجل تجريبي)',
+        subject: 'الرياضيات',
+        model: 'teacher',
+        stage: 'midyear',
+        updatedAt: new Date().toLocaleDateString('ar-SA'),
+        scores: {
+          t1: 3,
+          t2: 3,
+          t3: 3,
+          t4: 4,
+          t5: 3,
+          t6: 3,
+          t7: 3,
+          t8: 3,
+          t9: 3,
+          t10: 3,
+          t11: 3
+        },
+        notes: {
+          t2: 'مشاركة في مجتمع التعلم المهني وتبادل زيارة صفية وتنفيذ ورشة مبادرة مدرسية ميسّرة.',
+          t4: 'تطبيق استراتيجيات التعلم النشط وأوراق عمل متمايزة مع متابعة الفروق الفردية.',
+          t5: 'تنفيذ خطة علاجية للطلاب المتعثرين ومتابعة التحسن المرحلي.'
+        },
+        aiAnalysis: {},
+        attachments: {},
+        midyear: {
+          strengthsMsg: 'التزام واضح بالتنويع في استراتيجيات التدريس ومراعاة الفروق الفردية في حصص الرياضيات.',
+          gapsMsg: 'استكمال توثيق قياس الأثر القبلي والبعدي للخطط العلاجية بشكل كمي منتظم.',
+          supportAgreed: 'تبادل زيارات صفية إضافية وجلسة مداولة إشرافية لمتابعة مؤشرات التحسن.',
+          teacherVoice: 'مشاركة مرئيات المعلم حول توفر الوسائل التفاعلية والاحتياجات التدريبية.'
+        },
+        gapPlan: {
+          criterionId: 't5',
+          causes: 'الحاجة إلى توثيق قياس الأثر بشكل دوري منظم لكل مجموعة علاجية.',
+          rows: [
+            { action: 'تطبيق اختبار قبلي وبعدي قصير لمجموعات الدعم', owner: 'المعلم', timeframe: '4 أسابيع', kpi: 'نسبة تحسن الطلاب', evidence: 'كشف المقارنة والنتائج' },
+            { action: 'مراجعة أسبوعية مع وكيل المدرسة للشواهد', owner: 'المعلم / الوكيل', timeframe: '6 أسابيع', kpi: 'نسبة الإنجاز', evidence: 'محضر المتابعة' }
+          ]
+        },
+        idp: {
+          goals: [
+            {
+              title: 'رفع كفاءة قياس الأثر وتشخيص نواتج التعلم في الرياضيات',
+              p70: 'تطبيق قياس قبلي وبعدي مبسط في الوحدات الدراسية وتوثيق الفروق.',
+              p20: 'مناقشة النتائج مع معلمي التخصص في مجتمع التعلم المهني.',
+              p10: 'الاطلاع على أدلة تحليل النتائج وبناء المهام الأدائية.',
+              indicator: 'وجود تقارير تشخيص وقياس أثر ميسّرة ومعتمدة'
+            },
+            {
+              title: 'تطوير الممارسات التدريسية التفاعلية وفق نموذج 70-20-10',
+              p70: 'تفعيل أنشطة التعلم التعاوني والتفكير الناقد داخل الصف.',
+              p20: 'تبادل الزيارات الصفية مع الزملاء وتوطين الخبرات الناجحة.',
+              p10: 'حضور لقاءات تطويرية في إستراتيجيات التدريس الحديثة.',
+              indicator: 'ملاحظات الزيارات الصفية وتحسن تفاعل الطلاب'
+            }
           ]
         }
       };
@@ -626,17 +696,64 @@
     function loadPersistedState() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return;
-        const parsed = JSON.parse(raw);
-        if (parsed.schoolInfo) state.schoolInfo = { ...state.schoolInfo, ...parsed.schoolInfo };
-        if (parsed.aiConfig) state.aiConfig = { ...state.aiConfig, ...parsed.aiConfig };
-        if (Array.isArray(parsed.savedTeachers)) state.savedTeachers = parsed.savedTeachers;
-        if (parsed.currentTeacher) {
-          state.currentTeacher = {
-            ...createBlankTeacher(),
-            ...parsed.currentTeacher,
-            attachments: {}
-          };
+        let parsed = null;
+        if (raw) {
+          parsed = JSON.parse(raw);
+        }
+
+        // البحث عن أي بيانات سابقة في مفاتيح التخزين القديمة ودمجها لتفادي فقدان السجلات
+        const recoveredTeachers = [];
+        const seenIds = new Set();
+        const addTeacherSafe = item => {
+          if (!item || typeof item !== 'object') return;
+          const key = item.id || `${item.name || ''}__${item.subject || ''}`;
+          if (seenIds.has(key)) return;
+          seenIds.add(key);
+          recoveredTeachers.push({ ...createBlankTeacher(), ...item, attachments: {} });
+        };
+
+        if (parsed) {
+          if (parsed.schoolInfo) state.schoolInfo = { ...state.schoolInfo, ...parsed.schoolInfo };
+          if (parsed.aiConfig) state.aiConfig = { ...state.aiConfig, ...parsed.aiConfig };
+          if (Array.isArray(parsed.savedTeachers)) parsed.savedTeachers.forEach(addTeacherSafe);
+          if (parsed.currentTeacher && (parsed.currentTeacher.name || Object.keys(parsed.currentTeacher.scores || {}).length)) {
+            state.currentTeacher = {
+              ...createBlankTeacher(),
+              ...parsed.currentTeacher,
+              attachments: {}
+            };
+          }
+        }
+
+        for (const oldKey of LEGACY_STORAGE_KEYS) {
+          const oldRaw = localStorage.getItem(oldKey);
+          if (!oldRaw) continue;
+          try {
+            const oldParsed = JSON.parse(oldRaw);
+            if (oldParsed?.schoolInfo && !parsed?.schoolInfo) {
+              state.schoolInfo = { ...state.schoolInfo, ...oldParsed.schoolInfo };
+            }
+            if (oldParsed?.aiConfig && !parsed?.aiConfig?.schoolCode) {
+              state.aiConfig = { ...state.aiConfig, ...oldParsed.aiConfig };
+            }
+            if (Array.isArray(oldParsed?.savedTeachers)) {
+              oldParsed.savedTeachers.forEach(addTeacherSafe);
+            }
+            if (oldParsed?.currentTeacher && (oldParsed.currentTeacher.name || Object.keys(oldParsed.currentTeacher.scores || {}).length)) {
+              addTeacherSafe(oldParsed.currentTeacher);
+            }
+          } catch (_) {}
+        }
+
+        state.savedTeachers = recoveredTeachers;
+
+        // إذا لم يكن هناك أي سجل محفوظ إطلاقًا، نوفر سجلًا تجريبيًا جاهزًا لسهولة الاختبار والطباعة
+        if (!state.savedTeachers.length) {
+          const demo = createDemoTeacherRecord();
+          state.savedTeachers = [demo];
+          if (!state.currentTeacher.name && !Object.keys(state.currentTeacher.scores || {}).length) {
+            state.currentTeacher = { ...createBlankTeacher(), ...demo };
+          }
         }
       } catch (e) {
         console.warn('تعذر قراءة البيانات المحفوظة:', e);
