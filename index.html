@@ -8,6 +8,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
+  <!-- مكتبة قراءة وضغط ملفات PDF الضخمة داخل المتصفح لتفادي خطأ 413 على Vercel -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script>
     tailwind.config = {
       theme: {
@@ -280,6 +282,12 @@
   <div id="toastContainer" class="fixed bottom-4 left-4 z-50 space-y-2 max-w-sm no-print"></div>
 
   <script>
+    /* تهيئة مشغل مكتبة pdf.js عند توفرها */
+    if (window.pdfjsLib) {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+        'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
     /* =========================================================================
        1. بنك المعايير والأوزان النظامية المعتمدة في الدليل الإرشادي (الإصدار الثاني)
        ========================================================================= */
@@ -740,7 +748,7 @@
       setTimeout(() => {
         el.style.opacity = '0';
         setTimeout(() => el.remove(), 300);
-      }, 4200);
+      }, 4500);
     }
 
     /* =========================================================================
@@ -780,15 +788,11 @@
         ? { responseMimeType: 'application/json', responseSchema }
         : undefined;
 
+      /* إرسال الحمولة مرة واحدة فقط دون تكرار لخفض حجم الطلب بنسبة 50% وتفادي خطأ 413 على Vercel */
       const bodyObj = {
         contents,
         systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
-        ...(generationConfig ? { generationConfig } : {}),
-        payload: {
-          contents,
-          systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
-          ...(generationConfig ? { generationConfig } : {})
-        }
+        ...(generationConfig ? { generationConfig } : {})
       };
 
       const mode = state.aiConfig.mode || 'proxy';
@@ -802,18 +806,25 @@
         }
         url = resolveProxyEndpoint();
         headers['X-School-Code'] = code;
+
+        /* فحص استباقي لحجم الطلب قبل الإرسال لتفادي تجاوز سقف Vercel (4.5 ميجابايت) */
+        const serializedPreview = JSON.stringify(bodyObj);
+        const payloadBytes = new Blob([serializedPreview]).size;
+        if (payloadBytes > 4.1 * 1024 * 1024) {
+          const mb = (payloadBytes / (1024 * 1024)).toFixed(1);
+          throw new Error(`إجمالي حجم الشواهد المرفقة (${mb} ميجابايت) يتجاوز الحد الأقصى لخادم Vercel (4.5 ميجابايت). يرجى حذف الملف الكبير وإعادة إرفاقه ليتم ضغطه تلقائيًا أو تقليل عدد الملفات في الطلب الواحد.`);
+        }
       } else if (mode === 'direct') {
         const key = (state.aiConfig.apiKey || '').trim();
         if (!key) {
           throw new Error('يرجى إدخال مفتاح Gemini API في تبويب الإعدادات.');
         }
-        delete bodyObj.payload;
         const models = ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-2.5-flash'];
         let directErr = null;
         for (const modelName of models) {
           const directUrl = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(key)}`;
           const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 25000);
+          const timer = setTimeout(() => controller.abort(), 28000);
           try {
             const res = await fetch(directUrl, {
               method: 'POST',
@@ -844,13 +855,12 @@
       } else {
         const apiKey = '';
         url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
-        delete bodyObj.payload;
       }
 
       let lastErr = null;
       for (let attempt = 0; attempt < 3; attempt++) {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 28000);
+        const timer = setTimeout(() => controller.abort(), 30000);
         try {
           const res = await fetch(url, {
             method: 'POST',
@@ -864,6 +874,12 @@
           try { data = JSON.parse(rawText); } catch (_) {}
 
           if (!res.ok) {
+            if (res.status === 413) {
+              const sizeErr = new Error('حجم الشواهد المرفقة أكبر من الحد المسموح به في خادم Vercel (خطأ 413). احذف الملف وأعد إرفاقه ليُضغط تلقائيًا أو قلّل عدد المرفقات.');
+              sizeErr.noRetry = true;
+              throw sizeErr;
+            }
+
             const proxyReached =
               Boolean(data?.proxyReached) ||
               res.headers.get('x-proxy-source') === 'school-eval-vercel' ||
@@ -899,7 +915,7 @@
             throw err;
           }
           lastErr = err.name === 'AbortError'
-            ? new Error('انتهت مهلة الاتصال بالخادم (28 ثانية). تحقق من اتصال الإنترنت أو من إعدادات Vercel.')
+            ? new Error('انتهت مهلة الاتصال بالخادم (30 ثانية). تحقق من اتصال الإنترنت أو من إعدادات Vercel.')
             : err;
           if (attempt < 2) {
             await new Promise(r => setTimeout(r, 1200 * (attempt + 1)));
@@ -978,7 +994,7 @@
     }
 
     /* =========================================================================
-       5. التحديثات التفاعلية والتبويبات
+       5. التحديثات التفاعلية وضغط الشواهد (صور + ملفات PDF الضخمة)
        ========================================================================= */
     function switchTab(tabId) {
       state.activeTab = tabId;
@@ -1043,12 +1059,14 @@
       else renderIdpTab();
     }
 
-    function compressImageIfNeeded(file, dataUrl) {
+    function estimateBase64KB(base64Str) {
+      if (!base64Str) return 0;
+      return Math.max(1, Math.round((base64Str.length * 3) / 4 / 1024));
+    }
+
+    /* ضغط الصور عالية الدقة تلقائيًا */
+    function compressImageDataUrl(file, dataUrl) {
       return new Promise(resolve => {
-        if (!file.type.startsWith('image/')) {
-          resolve({ base64: dataUrl.split(',')[1], mimeType: file.type });
-          return;
-        }
         const img = new Image();
         img.onload = () => {
           const maxDim = 1280;
@@ -1066,13 +1084,157 @@
           canvas.width = width;
           canvas.height = height;
           const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, width, height);
           ctx.drawImage(img, 0, 0, width, height);
-          const outUrl = canvas.toDataURL('image/jpeg', 0.82);
-          resolve({ base64: outUrl.split(',')[1], mimeType: 'image/jpeg' });
+          const outUrl = canvas.toDataURL('image/jpeg', 0.80);
+          const b64 = outUrl.split(',')[1];
+          resolve({
+            name: file.name,
+            mimeType: 'image/jpeg',
+            base64: b64,
+            compressed: true,
+            sizeKB: estimateBase64KB(b64)
+          });
         };
-        img.onerror = () => resolve({ base64: dataUrl.split(',')[1], mimeType: file.type });
+        img.onerror = () => {
+          const b64 = dataUrl.split(',')[1];
+          resolve({
+            name: file.name,
+            mimeType: file.type || 'image/jpeg',
+            base64: b64,
+            compressed: false,
+            sizeKB: estimateBase64KB(b64)
+          });
+        };
         img.src = dataUrl;
       });
+    }
+
+    /* ضغط ملفات PDF الضخمة (بما فيها ملفات الإنفوجرافيك والطباعة العريضة) وتحويلها لصور مضغوطة + نص مستخرج */
+    async function compressLargePdfFile(file) {
+      if (!window.pdfjsLib) {
+        throw new Error('مكتبة ضغط ملفات PDF غير محملة. تأكد من الاتصال بالإنترنت.');
+      }
+      const arrayBuffer = await file.arrayBuffer();
+      const pdfDoc = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+      const totalPages = pdfDoc.numPages;
+
+      /* استخراج النصوص من أول 8 صفحات بدقة */
+      const textChunks = [];
+      const maxTextPages = Math.min(totalPages, 8);
+      for (let p = 1; p <= maxTextPages; p++) {
+        try {
+          const page = await pdfDoc.getPage(p);
+          const tc = await page.getTextContent();
+          const line = tc.items.map(it => it.str).join(' ').replace(/\s+/g, ' ').trim();
+          if (line) textChunks.push(`[صفحة ${p}]: ${line}`);
+        } catch (_) {}
+      }
+
+      /* تصيير أول 3 صفحات كصور JPEG مضغوطة بحد أقصى 1400 بكسل لأكبر بُعد (مثالي للوحات العريضة 244×122 سم) */
+      const pages = [];
+      const maxVisualPages = Math.min(totalPages, 3);
+      const maxDim = 1400;
+      let totalKB = 0;
+
+      for (let p = 1; p <= maxVisualPages; p++) {
+        const page = await pdfDoc.getPage(p);
+        const baseViewport = page.getViewport({ scale: 1.0 });
+        const largestSide = Math.max(baseViewport.width, baseViewport.height) || 1000;
+        const scale = Math.min(2.0, maxDim / largestSide);
+        const viewport = page.getViewport({ scale });
+
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(viewport.width));
+        canvas.height = Math.max(1, Math.round(viewport.height));
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        await page.render({ canvasContext: ctx, viewport }).promise;
+        const outUrl = canvas.toDataURL('image/jpeg', 0.78);
+        const b64 = outUrl.split(',')[1];
+        totalKB += estimateBase64KB(b64);
+        pages.push({ mimeType: 'image/jpeg', base64: b64 });
+      }
+
+      return {
+        name: file.name,
+        mimeType: 'application/pdf-compressed',
+        pages,
+        extractedText: textChunks.join('\n').slice(0, 8000),
+        totalPages,
+        compressed: true,
+        sizeKB: totalKB
+      };
+    }
+
+    /* معالج موحد لكل المرفقات (صور أو PDF صغير أو PDF ضخم) */
+    async function processEvidenceFile(file) {
+      const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+      const isImage = file.type.startsWith('image/');
+
+      if (isImage) {
+        const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = e => resolve(e.target.result);
+          reader.onerror = () => reject(new Error('تعذر قراءة الصورة'));
+          reader.readAsDataURL(file);
+        });
+        return await compressImageDataUrl(file, dataUrl);
+      }
+
+      if (isPdf) {
+        /* أي ملف PDF أكبر من 700 كيلوبايت يُضغط تلقائيًا عبر pdf.js لتجنب خطأ 413 */
+        if (file.size > 700 * 1024) {
+          return await compressLargePdfFile(file);
+        }
+        const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = e => resolve(e.target.result);
+          reader.onerror = () => reject(new Error('تعذر قراءة ملف PDF'));
+          reader.readAsDataURL(file);
+        });
+        const b64 = dataUrl.split(',')[1];
+        return {
+          name: file.name,
+          mimeType: 'application/pdf',
+          base64: b64,
+          compressed: false,
+          sizeKB: estimateBase64KB(b64)
+        };
+      }
+
+      /* الملفات النصية البسيطة */
+      const textContent = await file.text();
+      return {
+        name: file.name,
+        mimeType: 'text/plain',
+        extractedText: textContent.slice(0, 8000),
+        compressed: false,
+        sizeKB: Math.max(1, Math.round(file.size / 1024))
+      };
+    }
+
+    function appendAttachmentToParts(att, parts) {
+      if (!att) return;
+      if (Array.isArray(att.pages) && att.pages.length) {
+        att.pages.forEach(pg => {
+          if (pg.base64) {
+            parts.push({ inlineData: { mimeType: pg.mimeType || 'image/jpeg', data: pg.base64 } });
+          }
+        });
+        if (att.extractedText) {
+          parts.push({
+            text: `[نص مستخرج من ملف PDF المرفق «${att.name}» (${att.totalPages || att.pages.length} صفحة)]:\n${att.extractedText}`
+          });
+        }
+      } else if (att.base64) {
+        parts.push({ inlineData: { mimeType: att.mimeType, data: att.base64 } });
+      } else if (att.extractedText) {
+        parts.push({ text: `[محتوى الملف النصي «${att.name}»]:\n${att.extractedText}` });
+      }
     }
 
     function getCriterionAttachments(criterionId) {
@@ -1087,29 +1249,30 @@
       if (!files.length) return;
       const current = getCriterionAttachments(criterionId);
 
+      showToast('⏳ جاري معالجة وضغط الشواهد المرفقة...', 'info');
+      let addedCount = 0;
+
       for (const file of files) {
-        if (file.size > 6 * 1024 * 1024) {
-          showToast(`تم تخطي «${file.name}» لأن حجمه يتجاوز 6 ميجابايت.`, 'error');
+        if (file.size > 35 * 1024 * 1024) {
+          showToast(`تم تخطي «${file.name}» لأن حجمه يتجاوز 35 ميجابايت.`, 'error');
           continue;
         }
-        const dataUrl = await new Promise(resolve => {
-          const reader = new FileReader();
-          reader.onload = e => resolve(e.target.result);
-          reader.readAsDataURL(file);
-        });
-        const processed = await compressImageIfNeeded(file, dataUrl);
-        current.push({
-          name: file.name,
-          mimeType: processed.mimeType,
-          base64: processed.base64
-        });
+        try {
+          const processed = await processEvidenceFile(file);
+          current.push(processed);
+          addedCount++;
+        } catch (err) {
+          showToast(`تعذر معالجة «${file.name}»: ${err.message}`, 'error');
+        }
       }
 
       state.currentTeacher.attachments[criterionId] = current;
       event.target.value = '';
       persistState();
       renderEvalTab();
-      showToast('تم إرفاق الشواهد بنجاح.', 'success');
+      if (addedCount > 0) {
+        showToast(`تم إرفاق وضغط (${addedCount}) شاهد بنجاح وجاهز للتحليل.`, 'success');
+      }
     }
 
     function removeCriterionAttachment(criterionId, idx) {
@@ -1176,11 +1339,7 @@
 المطلوب إرجاع النتيجة المهيكلة بدقة.`;
 
         const parts = [{ text: promptText }];
-        atts.forEach(att => {
-          if (att && att.base64) {
-            parts.push({ inlineData: { mimeType: att.mimeType, data: att.base64 } });
-          }
-        });
+        atts.forEach(att => appendAttachmentToParts(att, parts));
 
         const schema = {
           type: 'OBJECT',
@@ -1323,6 +1482,7 @@
                   ${atts.map((att, idx) => `
                     <span class="inline-flex items-center gap-1.5 bg-teal-50 border border-teal-200 text-teal-900 text-[11px] font-bold px-2.5 py-1 rounded-lg">
                       📄 ${escapeHtml(att.name)}
+                      ${att.sizeKB ? `<span class="text-[10px] bg-white px-1.5 py-0.5 rounded border border-teal-200 text-teal-800">${att.compressed ? 'مضغوط • ' : ''}${att.sizeKB} ك.ب</span>` : ''}
                       <button type="button" onclick="removeCriterionAttachment('${c.id}', ${idx})" class="text-rose-600 hover:text-rose-800 font-extrabold cursor-pointer">✕</button>
                     </span>
                   `).join('')}
@@ -1851,7 +2011,7 @@
       state.chatHistory = [
         {
           role: 'model',
-          text: 'مرحبًا بك زميلي وكيل المدرسة. أنا جاهز لمساعدتك في تفسير معايير الأداء الوظيفي، وتدقيق الشواهد والصور وملفات PDF وفق ضوابط تعدد الشواهد والتقارير الرسمية وقياس الأثر، وصياغة التغذية الراجعة وخطط التحسين وفق الدليل الإرشادي (الإصدار الثاني).'
+          text: 'مرحبًا بك زميلي وكيل المدرسة. أنا جاهز لمساعدتك في تفسير معايير الأداء الوظيفي، وتدقيق الشواهد والصور وملفات PDF وفق ميزان التقييم العادل (نقطة الارتكاز 3 وافق التوقعات) وضوابط المبادرة المدرسية وقياس الأثر الميسّر، وصياغة التغذية الراجعة وخطط التحسين وفق الدليل الإرشادي (الإصدار الثاني).'
         }
       ];
       renderChatMessages();
@@ -1881,15 +2041,22 @@
     async function handleChatFileSelect(event) {
       const file = event.target.files?.[0];
       if (!file) return;
-      const dataUrl = await new Promise(resolve => {
-        const r = new FileReader();
-        r.onload = e => resolve(e.target.result);
-        r.readAsDataURL(file);
-      });
-      const processed = await compressImageIfNeeded(file, dataUrl);
-      state.chatAttachment = { name: file.name, mimeType: processed.mimeType, base64: processed.base64 };
-      document.getElementById('chatAttachmentName').textContent = `📎 مرفق: ${file.name}`;
-      document.getElementById('chatAttachmentPreview').classList.remove('hidden');
+      if (file.size > 35 * 1024 * 1024) {
+        showToast('حجم الملف يتجاوز 35 ميجابايت.', 'error');
+        event.target.value = '';
+        return;
+      }
+      showToast('⏳ جاري معالجة وضغط المرفق...', 'info');
+      try {
+        const processed = await processEvidenceFile(file);
+        state.chatAttachment = processed;
+        const sizeLabel = processed.sizeKB ? ` (${processed.compressed ? 'مضغوط • ' : ''}${processed.sizeKB} ك.ب)` : '';
+        document.getElementById('chatAttachmentName').textContent = `📎 مرفق: ${file.name}${sizeLabel}`;
+        document.getElementById('chatAttachmentPreview').classList.remove('hidden');
+        showToast('تم تجهيز المرفق للإرسال.', 'success');
+      } catch (err) {
+        showToast('تعذر معالجة المرفق: ' + err.message, 'error');
+      }
       event.target.value = '';
     }
 
@@ -1913,9 +2080,9 @@
       btn.textContent = '...';
 
       try {
-        const parts = [{ text: `سياق المعلم الحالي:\n${buildTeacherContextSummary()}\n\nسؤال الوكيل:\n${text || 'حلل الشاهد المرفق واربطه بمعايير التقييم وضوابط التقارير وقياس الأثر.'}` }];
+        const parts = [{ text: `سياق المعلم الحالي:\n${buildTeacherContextSummary()}\n\nسؤال الوكيل:\n${text || 'حلل الشاهد المرفق واربطه بمعايير التقييم وميزان التقييم العادل.'}` }];
         if (state.chatAttachment) {
-          parts.push({ inlineData: { mimeType: state.chatAttachment.mimeType, data: state.chatAttachment.base64 } });
+          appendAttachmentToParts(state.chatAttachment, parts);
         }
         clearChatAttachment();
 
