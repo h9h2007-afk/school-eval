@@ -60,6 +60,22 @@
 
   <!-- الشريط العلوي -->
   <header class="bg-moe-dark text-white shadow-md sticky top-0 z-30 no-print">
+    <!-- الترويسة الرسمية للإدارة والمدرسة -->
+    <div class="bg-emerald-950/80 border-b border-white/15">
+      <div class="max-w-7xl mx-auto px-3 sm:px-6 py-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[11px] sm:text-xs">
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-bold text-teal-50">
+          <span>المملكة العربية السعودية</span>
+          <span class="text-teal-400/70">|</span>
+          <span>الإدارة العامة للتعليم بالمنطقة الشرقية</span>
+          <span class="text-teal-400/70">|</span>
+          <span class="text-amber-300 font-extrabold">مدرسة كعب بن عمرو الثانوية</span>
+        </div>
+        <div class="text-teal-100 font-bold">
+          مدير المدرسة: <span class="text-white font-extrabold">الأستاذ بندر بن هشام المسند</span>
+        </div>
+      </div>
+    </div>
+
     <div class="max-w-7xl mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-3">
         <div class="w-11 h-11 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center text-2xl shrink-0">
@@ -237,6 +253,13 @@
     <!-- تبويب 6: السجل والمرجع والإعدادات -->
     <div id="tab-settings" class="tab-panel hidden space-y-5"></div>
   </main>
+
+  <!-- التذييل وحقوق التصميم والتطوير -->
+  <footer class="bg-moe-dark text-teal-100 border-t border-white/15 mt-8 no-print">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-3.5 text-center text-xs sm:text-sm font-bold leading-relaxed">
+      تصميم وتطوير وكيل شؤون الطلاب <span class="text-amber-300 font-extrabold">الأستاذ حسن بن طالب آل هاشم</span> — الحقوق محفوظة © 2026 م
+    </div>
+  </footer>
 
   <!-- النافذة المنبثقة -->
   <div id="appModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-3 no-print">
@@ -630,9 +653,10 @@
     let state = {
       activeTab: 'eval',
       schoolInfo: {
+        educationOffice: 'الإدارة العامة للتعليم بالمنطقة الشرقية',
         schoolName: 'مدرسة كعب بن عمرو الثانوية',
         vicePrincipal: 'وكيل المدرسة للشؤون التعليمية',
-        principalName: 'مدير المدرسة',
+        principalName: 'الأستاذ بندر بن هشام المسند',
         academicYear: '1447 / 1448 هـ'
       },
       aiConfig: {
@@ -652,7 +676,12 @@
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (parsed.schoolInfo) state.schoolInfo = { ...state.schoolInfo, ...parsed.schoolInfo };
+          if (parsed.schoolInfo) {
+            state.schoolInfo = { ...state.schoolInfo, ...parsed.schoolInfo };
+            if (!state.schoolInfo.principalName || state.schoolInfo.principalName.trim() === 'مدير المدرسة') {
+              state.schoolInfo.principalName = 'الأستاذ بندر بن هشام المسند';
+            }
+          }
           if (parsed.aiConfig) state.aiConfig = { ...state.aiConfig, ...parsed.aiConfig };
           if (Array.isArray(parsed.savedTeachers)) state.savedTeachers = parsed.savedTeachers;
           if (parsed.currentTeacher) state.currentTeacher = { ...createBlankTeacher(), ...parsed.currentTeacher };
@@ -2236,9 +2265,11 @@
           <div style="display:flex; justify-content:space-between; border-bottom:2px solid #0f4c3a; padding-bottom:10px; margin-bottom:14px;">
             <div>
               <div style="font-weight:800; font-size:14px;">المملكة العربية السعودية — وزارة التعليم</div>
-              <div style="font-weight:700; font-size:13px; color:#0f4c3a;">${escapeHtml(s.schoolName)}</div>
+              <div style="font-weight:700; font-size:12px; color:#334155;">${escapeHtml(s.educationOffice || 'الإدارة العامة للتعليم بالمنطقة الشرقية')}</div>
+              <div style="font-weight:800; font-size:13px; color:#0f4c3a;">${escapeHtml(s.schoolName)}</div>
             </div>
             <div style="text-align:left; font-size:12px;">
+              <div><strong>مدير المدرسة:</strong> ${escapeHtml(s.principalName)}</div>
               <div><strong>العام الدراسي:</strong> ${escapeHtml(s.academicYear)}</div>
               <div><strong>المرحلة:</strong> ${escapeHtml(t.cycle)}</div>
             </div>
