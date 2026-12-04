@@ -284,7 +284,7 @@
     </div>
   </footer>
 
-  <!-- نافذة حوارية عامة (سلم التقدير / ضوابط المبادرة / كود الخادم / معاينة الطباعة) -->
+  <!-- نافذة حوارية عامة -->
   <div id="appModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs items-center justify-center p-3 sm:p-5">
     <div class="bg-white w-full max-w-4xl max-h-[92vh] rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
       <div class="flex items-center justify-between gap-2 px-4 sm:px-5 py-3.5 border-b border-slate-200 bg-slate-50">
@@ -299,24 +299,18 @@
     </div>
   </div>
 
-  <!-- منطقة الإشعارات الفورية (Toast) بديل alert() -->
+  <!-- منطقة الإشعارات الفورية -->
   <div id="toastContainer" class="fixed bottom-4 left-4 z-50 flex flex-col gap-2 max-w-sm w-[calc(100%-2rem)] pointer-events-none"></div>
 
-  <!-- منطقة الطباعة الرسمية A4 (تظهر فقط عند الطباعة) -->
+  <!-- منطقة الطباعة الرسمية A4 -->
   <div id="printArea"></div>
 
   <script>
-    /* =========================================================
-     * 1. إعداد مكتبة PDF.js لضغط ملفات PDF الضخمة داخل المتصفح
-     * ========================================================= */
     if (window.pdfjsLib) {
       window.pdfjsLib.GlobalWorkerOptions.workerSrc =
         'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
     }
 
-    /* =========================================================
-     * 2. مستويات السلم الخماسي (من اليمين لليسار: 1 غير مرضٍ -> 5 مثالي)
-     * ========================================================= */
     const SCORE_LEVELS = [
       { value: 1, label: 'غير مرضٍ', short: '1 غير مرضٍ', desc: 'أداء أقل من الحد الأدنى المطلوب مع غياب الشواهد أو وجود قصور جوهري.' },
       { value: 2, label: 'بحاجة إلى تطوير', short: '2 بحاجة إلى تطوير', desc: 'تطبيق جزئي أو توثيق شكلي (مثل صور دون تقرير أو أثر) يتطلب خطة تحسين.' },
@@ -325,9 +319,6 @@
       { value: 5, label: 'مثالي', short: '5 مثالي', desc: 'أداء استثنائي إبداعي وقيادي مستدام بشواهد متعددة وتقارير مكتملة وقياس أثر موثق.' }
     ];
 
-    /* =========================================================
-     * 3. نماذج التقييم الرسمية والأوزان النظامية (100% لكل نموذج)
-     * ========================================================= */
     const MODELS = {
       teacher: {
         label: 'المعلم',
@@ -532,9 +523,6 @@
       }
     };
 
-    /* =========================================================
-     * 4. التعليمات النظامية وميزان التقييم العادل للمستشار الذكي
-     * ========================================================= */
     const SYSTEM_INSTRUCTION = `أنت مستشار تربوي وإداري خبير في «الدليل الإرشادي لإدارة الأداء الوظيفي لشاغلي الوظائف التعليمية (الإصدار الثاني)» في وزارة التعليم بالمملكة العربية السعودية، تعمل لمساعدة مدير ووكيل مدرسة كعب بن عمرو الثانوية بالإدارة العامة للتعليم بالمنطقة الشرقية.
 
 يجب الالتزام الصارم بـ «ميزان التقييم العادل» وضوابط التدقيق التالية دون مجاملة أو تضخيم:
@@ -553,9 +541,6 @@
 6. أسلوب الصياغة:
    - لغة عربية فصيحة ومهنية وتربوية، محفّزة ومنصفة، وتوظف نموذج التطوير (70% ممارسة ميدانية – 20% تعلم من الأقران – 10% تعلم معرفي/تدريب) في التغذية الراجعة وخطط التطوير.`;
 
-    /* =========================================================
-     * 5. حالة التطبيق والتخزين المحلي
-     * ========================================================= */
     const STORAGE_KEY = 'kaab_school_eval_state_v4';
     const LEGACY_STORAGE_KEYS = [
       'kaab_school_eval_state_v3',
@@ -609,7 +594,7 @@
         ? plansByCriterion[activeCid]
         : { causes: rawGap.causes || '', rows: normalizeRows(rawGap.rows) };
 
-      const merged = {
+      return {
         ...base,
         ...record,
         scores: typeof record.scores === 'object' && record.scores !== null ? { ...record.scores } : {},
@@ -631,7 +616,6 @@
             : createDefaultIdpGoals()
         }
       };
-      return merged;
     }
 
     function createBlankTeacher() {
@@ -676,17 +660,7 @@
         stage: 'midyear',
         updatedAt: new Date().toLocaleDateString('ar-SA'),
         scores: {
-          t1: 3,
-          t2: 3,
-          t3: 3,
-          t4: 4,
-          t5: 3,
-          t6: 3,
-          t7: 3,
-          t8: 3,
-          t9: 3,
-          t10: 3,
-          t11: 3
+          t1: 3, t2: 3, t3: 3, t4: 4, t5: 3, t6: 3, t7: 3, t8: 3, t9: 3, t10: 3, t11: 3
         },
         notes: {
           t2: 'مشاركة في مجتمع التعلم المهني وتبادل زيارة صفية وتنفيذ ورشة مبادرة مدرسية ميسّرة.',
@@ -738,7 +712,7 @@
         customLogo: ''
       },
       aiConfig: {
-        mode: 'proxy', // proxy | direct | preview
+        mode: 'proxy',
         schoolCode: '',
         proxyUrl: '',
         apiKey: ''
@@ -752,7 +726,7 @@
         }
       ],
       printOptions: {
-        type: 'midyear', // midyear | final | self
+        type: 'midyear',
         includeGap: false,
         includeIdp: false
       }
@@ -762,9 +736,7 @@
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         let parsed = null;
-        if (raw) {
-          parsed = JSON.parse(raw);
-        }
+        if (raw) parsed = JSON.parse(raw);
 
         const recoveredTeachers = [];
         const seenIds = new Set();
@@ -781,10 +753,7 @@
           if (parsed.aiConfig) state.aiConfig = { ...state.aiConfig, ...parsed.aiConfig };
           if (Array.isArray(parsed.savedTeachers)) parsed.savedTeachers.forEach(addTeacherSafe);
           if (parsed.currentTeacher && (parsed.currentTeacher.name || Object.keys(parsed.currentTeacher.scores || {}).length)) {
-            state.currentTeacher = {
-              ...ensureTeacherIntegrity(parsed.currentTeacher),
-              attachments: {}
-            };
+            state.currentTeacher = { ...ensureTeacherIntegrity(parsed.currentTeacher), attachments: {} };
           }
         }
 
@@ -793,15 +762,9 @@
           if (!oldRaw) continue;
           try {
             const oldParsed = JSON.parse(oldRaw);
-            if (oldParsed?.schoolInfo && !parsed?.schoolInfo) {
-              state.schoolInfo = { ...state.schoolInfo, ...oldParsed.schoolInfo };
-            }
-            if (oldParsed?.aiConfig && !parsed?.aiConfig?.schoolCode) {
-              state.aiConfig = { ...state.aiConfig, ...oldParsed.aiConfig };
-            }
-            if (Array.isArray(oldParsed?.savedTeachers)) {
-              oldParsed.savedTeachers.forEach(addTeacherSafe);
-            }
+            if (oldParsed?.schoolInfo && !parsed?.schoolInfo) state.schoolInfo = { ...state.schoolInfo, ...oldParsed.schoolInfo };
+            if (oldParsed?.aiConfig && !parsed?.aiConfig?.schoolCode) state.aiConfig = { ...state.aiConfig, ...oldParsed.aiConfig };
+            if (Array.isArray(oldParsed?.savedTeachers)) oldParsed.savedTeachers.forEach(addTeacherSafe);
             if (oldParsed?.currentTeacher && (oldParsed.currentTeacher.name || Object.keys(oldParsed.currentTeacher.scores || {}).length)) {
               addTeacherSafe(oldParsed.currentTeacher);
             }
@@ -839,9 +802,6 @@
       }
     }
 
-    /* =========================================================
-     * 6. دوال مساعدة (الأمان، الإشعارات، الحساب الموزون، شعار الوزارة)
-     * ========================================================= */
     function escapeHtml(str) {
       return String(str ?? '')
         .replace(/&/g, '&amp;')
@@ -896,13 +856,7 @@
         else if (rounded >= 1.5) { rating = 'بحاجة إلى تطوير'; badgeClass = 'bg-amber-100 text-amber-800'; }
         else { rating = 'غير مرضٍ'; badgeClass = 'bg-rose-100 text-rose-800'; }
       }
-      return {
-        totalWeighted: rounded,
-        evaluatedCount,
-        totalCount: criteria.length,
-        rating,
-        badgeClass
-      };
+      return { totalWeighted: rounded, evaluatedCount, totalCount: criteria.length, rating, badgeClass };
     }
 
     function refreshLiveSummary() {
@@ -950,7 +904,6 @@
       renderActiveTab();
     }
 
-    /* شعار وزارة التعليم الرسمي الصحيح (34 دائرة متدرجة على شكل الكتاب المفتوح + النص العربي والإنجليزي بدقة عالية) */
     function getMoeOfficialLogoMarkup(heightPx = 70) {
       if (state.schoolInfo.customLogo) {
         return `<img src="${state.schoolInfo.customLogo}" alt="شعار وزارة التعليم" style="height:${heightPx}px;width:auto;max-width:220px;object-fit:contain;margin:0 auto;display:block;image-rendering:-webkit-optimize-contrast;" />`;
@@ -1008,9 +961,6 @@
       `;
     }
 
-    /* =========================================================
-     * 7. محرك الاتصال بالذكاء الاصطناعي (خادم المدرسة / مباشر / معاينة)
-     * ========================================================= */
     function resolveProxyEndpoint() {
       const custom = (state.aiConfig.proxyUrl || '').trim();
       if (custom) return custom;
@@ -1122,9 +1072,6 @@
       throw lastErr || new Error('تعذر الاتصال بنماذج Gemini.');
     }
 
-    /* =========================================================
-     * 8. ضغط الصور وملفات PDF الضخمة قبل التحليل
-     * ========================================================= */
     function formatBytes(bytes) {
       if (!bytes) return '0 ك.ب';
       if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} ك.ب`;
@@ -1201,7 +1148,7 @@
       const pdf = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
       const pagesToProcess = Math.min(pdf.numPages, 3);
       const outputs = [];
-      let allExtractedText = [];
+      const allExtractedText = [];
 
       for (let p = 1; p <= pagesToProcess; p++) {
         const page = await pdf.getPage(p);
@@ -1284,9 +1231,6 @@
       renderEvalTab();
     }
 
-    /* =========================================================
-     * 9. تبويب 1: بطاقة التقييم والشواهد + التحليل الذكي العادل
-     * ========================================================= */
     function setCriterionScore(criterionId, value) {
       state.currentTeacher.scores[criterionId] = value;
       persistState();
@@ -1464,7 +1408,6 @@ ${extractedTexts ? `\n${extractedTexts}` : ''}
       const container = document.getElementById('tab-eval');
       const model = getCurrentModel();
       container.innerHTML = `
-        <!-- شريط توجيهي لميزان التقييم العادل -->
         <div class="bg-gradient-to-l from-teal-50 to-white border border-teal-200 rounded-2xl p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
           <div class="space-y-1">
             <div class="text-xs sm:text-sm font-black text-moe-dark">
@@ -1480,7 +1423,6 @@ ${extractedTexts ? `\n${extractedTexts}` : ''}
           </button>
         </div>
 
-        <!-- قائمة بطاقات المعايير -->
         <div class="space-y-4">
           ${model.criteria.map((c, idx) => {
             const currentScore = Number(state.currentTeacher.scores[c.id] || 0);
@@ -1512,7 +1454,6 @@ ${extractedTexts ? `\n${extractedTexts}` : ''}
                   </button>
                 </div>
 
-                <!-- أزرار الدرجات الخماسية من اليمين إلى اليسار (1 غير مرضٍ -> 5 مثالي) -->
                 <div class="grid grid-cols-2 sm:grid-cols-5 gap-2" dir="rtl">
                   ${SCORE_LEVELS.map(lvl => {
                     let selClass = '';
@@ -1618,9 +1559,6 @@ ${extractedTexts ? `\n${extractedTexts}` : ''}
       `;
     }
 
-    /* =========================================================
-     * 10. تبويب 2: المراجعة نصف السنوية (التكويني)
-     * ========================================================= */
     function getMidyearGroups() {
       const criteria = getCurrentModel().criteria;
       const strengths = [];
@@ -1632,12 +1570,19 @@ ${extractedTexts ? `\n${extractedTexts}` : ''}
         else if (s === 3) meets.push({ ...c, score: s });
         else if (s >= 1 && s <= 2) gaps.push({ ...c, score: s });
       });
-      // العناصر التي تحتاج متابعة وتطوير تشمل كل ما هو (3 أو أقل) أي: فجوات (1-2) + مطابق للتوقعات القابل للتطوير نحو (4-5) (3)
       const followUpAndDev = criteria
         .map(c => ({ ...c, score: Number(state.currentTeacher.scores[c.id] || 0) }))
         .filter(c => c.score >= 1 && c.score <= 3);
 
       return { strengths, meets, gaps, followUpAndDev };
+    }
+
+    function getGapEligibleCriteria() {
+      const criteria = getCurrentModel().criteria;
+      const weakOrNeedsWork = criteria
+        .map(c => ({ ...c, score: Number(state.currentTeacher.scores[c.id] || 0) }))
+        .filter(c => c.score >= 1 && c.score <= 3);
+      return weakOrNeedsWork.length ? weakOrNeedsWork : criteria.map(c => ({ ...c, score: Number(state.currentTeacher.scores[c.id] || 0) }));
     }
 
     function updateMidyearField(field, val) {
@@ -1711,7 +1656,6 @@ ${extractedTexts ? `\n${extractedTexts}` : ''}
             </div>
           </div>
 
-          <!-- الصناديق الثلاثة التلقائية -->
           <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5">
               <div class="text-xs font-black text-emerald-900 mb-2">🌟 نقاط القوة والتميز (4 – 5)</div>
@@ -1730,7 +1674,6 @@ ${extractedTexts ? `\n${extractedTexts}` : ''}
             </div>
           </div>
 
-          <!-- قائمة كاملة بكل العناصر التي تحتاج متابعة وتطوير (الدرجات 1 إلى 3) -->
           <div class="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 space-y-2.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="text-xs sm:text-sm font-black text-amber-950">
@@ -1756,7 +1699,6 @@ ${extractedTexts ? `\n${extractedTexts}` : ''}
             `}
           </div>
 
-          <!-- بطاقة حوار التغذية الراجعة -->
           <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
             <div>
               <label class="block text-xs font-extrabold text-slate-800 mb-1">1. تعزيز نقاط القوة والالتزام المهني</label>
@@ -1783,9 +1725,6 @@ ${extractedTexts ? `\n${extractedTexts}` : ''}
       `;
     }
 
-    /* =========================================================
-     * 11. تبويب 3: خطة تحسين الفجوة
-     * ========================================================= */
     function buildStarterGapPlanForCriterion(criterion) {
       const noteText = (state.currentTeacher.notes[criterion.id] || '').trim();
       return {
@@ -1850,9 +1789,7 @@ ${extractedTexts ? `\n${extractedTexts}` : ''}
       const gp = state.currentTeacher.gapPlan;
       gp[field] = val;
       if (gp.criterionId) {
-        if (!gp.plansByCriterion[gp.criterionId]) {
-          gp.plansByCriterion[gp.criterionId] = { causes: '', rows: [] };
-        }
+        if (!gp.plansByCriterion[gp.criterionId]) gp.plansByCriterion[gp.criterionId] = { causes: '', rows: [] };
         gp.plansByCriterion[gp.criterionId][field] = val;
       }
       persistState();
@@ -1864,9 +1801,7 @@ ${extractedTexts ? `\n${extractedTexts}` : ''}
       if (!gp.rows[idx]) gp.rows[idx] = { action: '', owner: 'المعلم', timeframe: '4 أسابيع', kpi: '', evidence: '' };
       gp.rows[idx][field] = val;
       if (gp.criterionId) {
-        if (!gp.plansByCriterion[gp.criterionId]) {
-          gp.plansByCriterion[gp.criterionId] = { causes: gp.causes || '', rows: [] };
-        }
+        if (!gp.plansByCriterion[gp.criterionId]) gp.plansByCriterion[gp.criterionId] = { causes: gp.causes || '', rows: [] };
         gp.plansByCriterion[gp.criterionId].rows = gp.rows.map(r => ({ ...r }));
       }
       persistState();
@@ -1877,9 +1812,7 @@ ${extractedTexts ? `\n${extractedTexts}` : ''}
       const gp = state.currentTeacher.gapPlan;
       gp.rows.push({ action: '', owner: 'المعلم', timeframe: '4 أسابيع', kpi: '', evidence: '' });
       if (gp.criterionId) {
-        if (!gp.plansByCriterion[gp.criterionId]) {
-          gp.plansByCriterion[gp.criterionId] = { causes: gp.causes || '', rows: [] };
-        }
+        if (!gp.plansByCriterion[gp.criterionId]) gp.plansByCriterion[gp.criterionId] = { causes: gp.causes || '', rows: [] };
         gp.plansByCriterion[gp.criterionId].rows = gp.rows.map(r => ({ ...r }));
       }
       persistState();
@@ -1935,10 +1868,7 @@ ${extractedTexts ? `\n${extractedTexts}` : ''}
         gp.criterionId = c.id;
         gp.causes = newCauses;
         gp.rows = newRows.map(r => ({ ...r }));
-        gp.plansByCriterion[c.id] = {
-          causes: newCauses,
-          rows: newRows.map(r => ({ ...r }))
-        };
+        gp.plansByCriterion[c.id] = { causes: newCauses, rows: newRows.map(r => ({ ...r })) };
         persistState();
         renderGapTab();
         showToast(`تم توليد خطة تحسين خاصة بعنصر «${c.title}» بنجاح.`, 'success');
@@ -1950,11 +1880,11 @@ ${extractedTexts ? `\n${extractedTexts}` : ''}
 
     function renderGapTab() {
       const container = document.getElementById('tab-gap');
-      const model = getCurrentModel();
       state.currentTeacher = ensureTeacherIntegrity(state.currentTeacher);
       const gp = state.currentTeacher.gapPlan;
-      if (!gp.criterionId) {
-        syncGapPlanForCriterion(model.criteria[0].id);
+      const eligibleCriteria = getGapEligibleCriteria();
+      if (!gp.criterionId || !eligibleCriteria.some(x => x.id === gp.criterionId)) {
+        syncGapPlanForCriterion(eligibleCriteria[0].id);
       }
 
       container.innerHTML = `
@@ -1972,13 +1902,12 @@ ${extractedTexts ? `\n${extractedTexts}` : ''}
 
           <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
-              <label class="block text-xs font-extrabold text-slate-700 mb-1">العنصر المستهدف بالتحسين</label>
+              <label class="block text-xs font-extrabold text-slate-700 mb-1">العنصر المستهدف بالتحسين (الدرجات 1 إلى 3)</label>
               <select onchange="selectGapCriterion(this.value)"
                 class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold">
-                ${model.criteria.map(c => {
-                  const s = state.currentTeacher.scores[c.id];
+                ${eligibleCriteria.map(c => {
                   const hasSaved = Boolean(gp.plansByCriterion?.[c.id]);
-                  return `<option value="${c.id}" ${gp.criterionId === c.id ? 'selected' : ''}>${escapeHtml(c.title)} ${s ? `(الدرجة: ${s})` : ''} ${hasSaved ? '• محفوظ' : ''}</option>`;
+                  return `<option value="${c.id}" ${gp.criterionId === c.id ? 'selected' : ''}>${escapeHtml(c.title)} ${c.score ? `(الدرجة: ${c.score}/5)` : ''} ${hasSaved ? '• محفوظ' : ''}</option>`;
                 }).join('')}
               </select>
             </div>
@@ -2023,9 +1952,6 @@ ${extractedTexts ? `\n${extractedTexts}` : ''}
       `;
     }
 
-    /* =========================================================
-     * 12. تبويب 4: خطة التطوير الفردية (IDP) وفق نموذج 70-20-10
-     * ========================================================= */
     function updateIdpGoal(idx, field, val) {
       state.currentTeacher = ensureTeacherIntegrity(state.currentTeacher);
       if (!state.currentTeacher.idp.goals[idx]) {
@@ -2109,7 +2035,6 @@ ${summary}
             </button>
           </div>
 
-          <!-- العناصر التي تحتاج متابعة وتطوير (الدرجات 1 إلى 3) -->
           <div class="bg-amber-50/70 border border-amber-200 rounded-2xl p-3.5 space-y-2">
             <div class="text-xs font-black text-amber-950">
               📌 العناصر المرشحة للمتابعة والتطوير (${followUpAndDev.length} عنصر — الدرجات 1 إلى 3)
@@ -2161,9 +2086,6 @@ ${summary}
       `;
     }
 
-    /* =========================================================
-     * 13. تبويب 5: المستشار الذكي (محادثة تفاعلية)
-     * ========================================================= */
     async function sendAdvisorMessage() {
       const input = document.getElementById('advisorInput');
       if (!input) return;
@@ -2238,9 +2160,6 @@ ${summary}
       if (box) box.scrollTop = box.scrollHeight;
     }
 
-    /* =========================================================
-     * 14. تبويب 6: السجل والمرجع والإعدادات (الخادم + المدرسة + الشعار + JSON)
-     * ========================================================= */
     function setAiMode(mode) {
       state.aiConfig.mode = mode;
       persistState();
@@ -2679,9 +2598,6 @@ ${summary}
       `;
     }
 
-    /* =========================================================
-     * 15. نظام الطباعة الرسمي (A4) — الفصل بين المراجعة النصفية والختامي
-     * ========================================================= */
     function buildOfficialPrintHtml() {
       const opts = state.printOptions;
       const t = ensureTeacherIntegrity(state.currentTeacher);
@@ -2824,43 +2740,44 @@ ${summary}
       if (opts.includeGap) {
         const gp = t.gapPlan;
         const plansMap = gp.plansByCriterion || {};
-        const criterionIdsWithPlans = Object.keys(plansMap);
+        const eligibleIds = getGapEligibleCriteria().map(x => x.id);
+        const criterionIdsWithPlans = Object.keys(plansMap).filter(cid => eligibleIds.includes(cid));
         const sectionsToPrint = criterionIdsWithPlans.length
           ? criterionIdsWithPlans.map(cid => ({
               criterion: model.criteria.find(x => x.id === cid),
               plan: plansMap[cid]
             }))
           : [{
-              criterion: model.criteria.find(x => x.id === gp.criterionId),
+              criterion: model.criteria.find(x => x.id === gp.criterionId) || model.criteria.find(x => x.id === eligibleIds[0]),
               plan: { causes: gp.causes || '', rows: gp.rows || [] }
             }];
 
         sectionsToPrint.forEach((sec, idx) => {
           const planRows = Array.isArray(sec.plan?.rows) ? sec.plan.rows : [];
           html += `
-            <div class="${idx === 0 ? 'print-page-break' : 'avoid-break'}" style="padding-top:10px;margin-top:${idx === 0 ? '0' : '14px'};">
+            <div class="avoid-break" style="${idx === 0 ? 'page-break-before:always;break-before:page;' : ''}padding-top:10px;margin-top:${idx === 0 ? '0' : '16px'};border-top:${idx > 0 ? '2px dashed #cbd5e1' : 'none'};">
               <div style="background:#9f1239;color:#fff;padding:7px 12px;border-radius:8px;font-weight:900;text-align:center;margin-bottom:10px;">
                 ملحق (1${sectionsToPrint.length > 1 ? `-${idx + 1}` : ''}): خطة تحسين فجوة الأداء — ${escapeHtml(sec.criterion?.title || 'عنصر الأداء')}
               </div>
               <p style="margin-bottom:8px;"><strong>تشخيص أسباب الفجوة:</strong> ${escapeHtml(sec.plan?.causes || '—')}</p>
-              <table style="width:100%;border-collapse:collapse;font-size:11px;">
+              <table style="width:100%;border-collapse:collapse;font-size:11px;table-layout:fixed;">
                 <thead>
                   <tr style="background:#f1f5f9;">
-                    <th style="border:1px solid #cbd5e1;padding:6px;text-align:right;">الإجراء التحسيني</th>
-                    <th style="border:1px solid #cbd5e1;padding:6px;text-align:right;">المسؤول</th>
-                    <th style="border:1px solid #cbd5e1;padding:6px;text-align:center;">المدة</th>
-                    <th style="border:1px solid #cbd5e1;padding:6px;text-align:right;">مؤشر الأداء</th>
-                    <th style="border:1px solid #cbd5e1;padding:6px;text-align:right;">شاهد الإنجاز</th>
+                    <th style="border:1px solid #cbd5e1;padding:6px;text-align:right;width:28%;">الإجراء التحسيني</th>
+                    <th style="border:1px solid #cbd5e1;padding:6px;text-align:right;width:18%;">المسؤول</th>
+                    <th style="border:1px solid #cbd5e1;padding:6px;text-align:center;width:12%;">المدة</th>
+                    <th style="border:1px solid #cbd5e1;padding:6px;text-align:right;width:21%;">مؤشر الأداء</th>
+                    <th style="border:1px solid #cbd5e1;padding:6px;text-align:right;width:21%;">شاهد الإنجاز</th>
                   </tr>
                 </thead>
                 <tbody>
                   ${planRows.map(r => `
                     <tr class="avoid-break">
-                      <td style="border:1px solid #cbd5e1;padding:6px;white-space:normal;word-break:break-word;">${escapeHtml(r.action || '—')}</td>
-                      <td style="border:1px solid #cbd5e1;padding:6px;white-space:normal;word-break:break-word;">${escapeHtml(r.owner || '—')}</td>
-                      <td style="border:1px solid #cbd5e1;padding:6px;text-align:center;">${escapeHtml(r.timeframe || '—')}</td>
-                      <td style="border:1px solid #cbd5e1;padding:6px;white-space:normal;word-break:break-word;">${escapeHtml(r.kpi || '—')}</td>
-                      <td style="border:1px solid #cbd5e1;padding:6px;white-space:normal;word-break:break-word;">${escapeHtml(r.evidence || '—')}</td>
+                      <td style="border:1px solid #cbd5e1;padding:6px;white-space:normal;overflow-wrap:anywhere;word-break:break-word;">${escapeHtml(r.action || '—')}</td>
+                      <td style="border:1px solid #cbd5e1;padding:6px;white-space:normal;overflow-wrap:anywhere;word-break:break-word;">${escapeHtml(r.owner || '—')}</td>
+                      <td style="border:1px solid #cbd5e1;padding:6px;text-align:center;white-space:normal;overflow-wrap:anywhere;">${escapeHtml(r.timeframe || '—')}</td>
+                      <td style="border:1px solid #cbd5e1;padding:6px;white-space:normal;overflow-wrap:anywhere;word-break:break-word;">${escapeHtml(r.kpi || '—')}</td>
+                      <td style="border:1px solid #cbd5e1;padding:6px;white-space:normal;overflow-wrap:anywhere;word-break:break-word;">${escapeHtml(r.evidence || '—')}</td>
                     </tr>
                   `).join('')}
                 </tbody>
@@ -2962,9 +2879,6 @@ ${summary}
       setTimeout(() => window.print(), 120);
     }
 
-    /* =========================================================
-     * 16. التحكم في التبويبات والنوافذ وتشغيل التطبيق
-     * ========================================================= */
     function openModal() {
       const m = document.getElementById('appModal');
       m.classList.remove('hidden');
