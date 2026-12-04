@@ -759,8 +759,37 @@
         if (!key) {
           throw new Error('يرجى إدخال مفتاح Gemini API في تبويب الإعدادات.');
         }
-        url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`;
         delete bodyObj.payload;
+        const models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
+        let directErr = null;
+        for (const modelName of models) {
+          const directUrl = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(key)}`;
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 25000);
+          try {
+            const res = await fetch(directUrl, {
+              method: 'POST',
+              headers,
+              body: JSON.stringify(bodyObj),
+              signal: controller.signal
+            });
+            clearTimeout(timer);
+            const data = await res.json().catch(() => ({}));
+            if (res.ok) {
+              const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || data?.text;
+              if (text) return text;
+            }
+            const msg = data?.error?.message || `رمز الخطأ (${res.status})`;
+            directErr = new Error(msg);
+            if (![429, 500, 503].includes(res.status) && !/high demand|overloaded|unavailable/i.test(msg)) {
+              throw directErr;
+            }
+          } catch (e) {
+            clearTimeout(timer);
+            directErr = e;
+          }
+        }
+        throw directErr || new Error('فشل الاتصال بنماذج Gemini');
       } else {
         const apiKey = '';
         url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
@@ -768,9 +797,9 @@
       }
 
       let lastErr = null;
-      for (let attempt = 0; attempt < 2; attempt++) {
+      for (let attempt = 0; attempt < 3; attempt++) {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 25000);
+        const timer = setTimeout(() => controller.abort(), 28000);
         try {
           const res = await fetch(url, {
             method: 'POST',
@@ -788,6 +817,12 @@
               throw new Error('ملف الخادم (api/gemini.js) غير موجود في مستودع GitHub أو لم يُنشر بعد على Vercel (خطأ 404).');
             }
             const errMsg = data?.error?.message || data?.error || `رمز الخطأ (${res.status})`;
+            const isTransient = [429, 500, 502, 503, 504].includes(res.status) || /high demand|overloaded|unavailable/i.test(errMsg);
+            if (isTransient && attempt < 2) {
+              lastErr = new Error(errMsg);
+              await new Promise(r => setTimeout(r, 1200 * (attempt + 1)));
+              continue;
+            }
             throw new Error(errMsg);
           }
           const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || data?.text;
@@ -798,10 +833,10 @@
         } catch (err) {
           clearTimeout(timer);
           lastErr = err.name === 'AbortError'
-            ? new Error('انتهت مهلة الاتصال بالخادم (25 ثانية). تحقق من اتصال الإنترنت أو من إعدادات Vercel.')
+            ? new Error('انتهت مهلة الاتصال بالخادم (28 ثانية). تحقق من اتصال الإنترنت أو من إعدادات Vercel.')
             : err;
-          if (attempt < 1) {
-            await new Promise(r => setTimeout(r, 800));
+          if (attempt < 2) {
+            await new Promise(r => setTimeout(r, 1200 * (attempt + 1)));
           }
         }
       }
@@ -1924,16 +1959,32 @@ export default async function handler(req, res) {
     ...(body.generationConfig ? { generationConfig: body.generationConfig } : {})
   };
 
-  try {
-    const r = await fetch(
-      \`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=\${apiKey}\`,
-      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(geminiBody) }
-    );
-    const data = await r.json();
-    return res.status(r.status).json(data);
-  } catch (e) {
-    return res.status(500).json({ error: e.message });
+  const models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
+  let lastStatus = 500;
+  let lastData = { error: 'فشل الاتصال بنماذج الذكاء الاصطناعي' };
+
+  for (const model of models) {
+    try {
+      const r = await fetch(
+        \`https://generativelanguage.googleapis.com/v1beta/models/\${model}:generateContent?key=\${apiKey}\`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(geminiBody) }
+      );
+      const data = await r.json();
+      if (r.ok && data?.candidates?.[0]?.content?.parts?.[0]?.text) {
+        return res.status(200).json(data);
+      }
+      lastStatus = r.status;
+      lastData = data;
+      const msg = data?.error?.message || '';
+      if (![429, 500, 503].includes(r.status) && !/high demand|overloaded|unavailable/i.test(msg)) {
+        return res.status(r.status).json(data);
+      }
+    } catch (e) {
+      lastStatus = 500;
+      lastData = { error: e.message };
+    }
   }
+  return res.status(lastStatus).json(lastData);
 }`;
 
       document.getElementById('modalTitle').textContent = 'كود ملف الخادم الوسيط (api/gemini.js)';
