@@ -574,6 +574,41 @@
 
     function ensureTeacherIntegrity(record = {}) {
       const base = createBlankTeacher();
+      const rawGap = record.gapPlan || {};
+      const plansByCriterion =
+        typeof rawGap.plansByCriterion === 'object' && rawGap.plansByCriterion !== null
+          ? { ...rawGap.plansByCriterion }
+          : {};
+
+      const defaultRows = [
+        { action: '', owner: 'المعلم / الوكيل', timeframe: '4 أسابيع', kpi: '', evidence: '' },
+        { action: '', owner: 'المعلم', timeframe: '6 أسابيع', kpi: '', evidence: '' }
+      ];
+
+      const normalizeRows = rows =>
+        Array.isArray(rows) && rows.length
+          ? rows.map(r => ({ action: '', owner: 'المعلم', timeframe: '4 أسابيع', kpi: '', evidence: '', ...(r || {}) }))
+          : defaultRows.map(r => ({ ...r }));
+
+      if (rawGap.criterionId && (rawGap.causes || (Array.isArray(rawGap.rows) && rawGap.rows.some(r => r && r.action)))) {
+        plansByCriterion[rawGap.criterionId] = {
+          causes: rawGap.causes || '',
+          rows: normalizeRows(rawGap.rows)
+        };
+      }
+
+      Object.keys(plansByCriterion).forEach(cid => {
+        plansByCriterion[cid] = {
+          causes: plansByCriterion[cid]?.causes || '',
+          rows: normalizeRows(plansByCriterion[cid]?.rows)
+        };
+      });
+
+      const activeCid = rawGap.criterionId || '';
+      const activePlan = activeCid && plansByCriterion[activeCid]
+        ? plansByCriterion[activeCid]
+        : { causes: rawGap.causes || '', rows: normalizeRows(rawGap.rows) };
+
       const merged = {
         ...base,
         ...record,
@@ -584,10 +619,11 @@
         midyear: { ...base.midyear, ...(record.midyear || {}) },
         gapPlan: {
           ...base.gapPlan,
-          ...(record.gapPlan || {}),
-          rows: Array.isArray(record.gapPlan?.rows) && record.gapPlan.rows.length
-            ? record.gapPlan.rows.map(r => ({ action: '', owner: 'المعلم', timeframe: '4 أسابيع', kpi: '', evidence: '', ...(r || {}) }))
-            : base.gapPlan.rows
+          ...rawGap,
+          criterionId: activeCid,
+          causes: activePlan.causes,
+          rows: activePlan.rows,
+          plansByCriterion
         },
         idp: {
           goals: Array.isArray(record.idp?.goals) && record.idp.goals.length
@@ -622,7 +658,8 @@
           rows: [
             { action: '', owner: 'المعلم / الوكيل', timeframe: '4 أسابيع', kpi: '', evidence: '' },
             { action: '', owner: 'المعلم', timeframe: '6 أسابيع', kpi: '', evidence: '' }
-          ]
+          ],
+          plansByCriterion: {}
         },
         idp: {
           goals: createDefaultIdpGoals()
@@ -1749,18 +1786,102 @@ ${extractedTexts ? `\n${extractedTexts}` : ''}
     /* =========================================================
      * 11. تبويب 3: خطة تحسين الفجوة
      * ========================================================= */
+    function buildStarterGapPlanForCriterion(criterion) {
+      const noteText = (state.currentTeacher.notes[criterion.id] || '').trim();
+      return {
+        causes: noteText
+          ? `تحتاج خطة التحسين لعنصر «${criterion.title}» إلى معالجة الملاحظات المرصودة (${noteText}) وتوثيق قياس الأثر بشكل منظم.`
+          : `الارتقاء بالأداء في عنصر «${criterion.title}» ومعالجة الفجوات المرصودة عبر إجراءات عملية وشواهد موثقة.`,
+        rows: [
+          {
+            action: `تطبيق خطة إجرائية مرحلية خاصة بـ «${criterion.title}» وفق الدليل الإرشادي`,
+            owner: 'المعلم بالتنسيق مع وكيل المدرسة',
+            timeframe: '4 أسابيع',
+            kpi: 'نسبة تنفيذ الإجراءات وتحسن مؤشر العنصر',
+            evidence: `تقرير تنفيذ وشواهد «${criterion.title}»`
+          },
+          {
+            action: `تبادل زيارة أو مداولة إشرافية لمتابعة تطبيق «${criterion.title}» وتقويم الأثر`,
+            owner: 'المعلم / الوكيل',
+            timeframe: '6 أسابيع',
+            kpi: 'قياس الأثر القبلي والبعدي أو الملاحظة الميدانية',
+            evidence: 'بطاقة متابعة وقياس أثر ميسّر'
+          }
+        ]
+      };
+    }
+
+    function syncGapPlanForCriterion(criterionId) {
+      state.currentTeacher = ensureTeacherIntegrity(state.currentTeacher);
+      const gp = state.currentTeacher.gapPlan;
+      const model = getCurrentModel();
+      const c = model.criteria.find(x => x.id === criterionId) || model.criteria[0];
+
+      if (!gp.plansByCriterion[c.id]) {
+        const starter = buildStarterGapPlanForCriterion(c);
+        gp.plansByCriterion[c.id] = {
+          causes: starter.causes,
+          rows: starter.rows.map(r => ({ ...r }))
+        };
+      }
+
+      gp.criterionId = c.id;
+      gp.causes = gp.plansByCriterion[c.id].causes || '';
+      gp.rows = gp.plansByCriterion[c.id].rows.map(r => ({ ...r }));
+    }
+
+    function selectGapCriterion(newCriterionId) {
+      state.currentTeacher = ensureTeacherIntegrity(state.currentTeacher);
+      const gp = state.currentTeacher.gapPlan;
+      if (gp.criterionId) {
+        gp.plansByCriterion[gp.criterionId] = {
+          causes: gp.causes || '',
+          rows: (gp.rows || []).map(r => ({ ...r }))
+        };
+      }
+      syncGapPlanForCriterion(newCriterionId);
+      persistState();
+      renderGapTab();
+      showToast('تم عرض خطة وإجراءات العنصر المحدد.', 'info');
+    }
+
     function updateGapField(field, val) {
-      state.currentTeacher.gapPlan[field] = val;
+      state.currentTeacher = ensureTeacherIntegrity(state.currentTeacher);
+      const gp = state.currentTeacher.gapPlan;
+      gp[field] = val;
+      if (gp.criterionId) {
+        if (!gp.plansByCriterion[gp.criterionId]) {
+          gp.plansByCriterion[gp.criterionId] = { causes: '', rows: [] };
+        }
+        gp.plansByCriterion[gp.criterionId][field] = val;
+      }
       persistState();
     }
 
     function updateGapRow(idx, field, val) {
-      state.currentTeacher.gapPlan.rows[idx][field] = val;
+      state.currentTeacher = ensureTeacherIntegrity(state.currentTeacher);
+      const gp = state.currentTeacher.gapPlan;
+      if (!gp.rows[idx]) gp.rows[idx] = { action: '', owner: 'المعلم', timeframe: '4 أسابيع', kpi: '', evidence: '' };
+      gp.rows[idx][field] = val;
+      if (gp.criterionId) {
+        if (!gp.plansByCriterion[gp.criterionId]) {
+          gp.plansByCriterion[gp.criterionId] = { causes: gp.causes || '', rows: [] };
+        }
+        gp.plansByCriterion[gp.criterionId].rows = gp.rows.map(r => ({ ...r }));
+      }
       persistState();
     }
 
     function addGapRow() {
-      state.currentTeacher.gapPlan.rows.push({ action: '', owner: 'المعلم', timeframe: '4 أسابيع', kpi: '', evidence: '' });
+      state.currentTeacher = ensureTeacherIntegrity(state.currentTeacher);
+      const gp = state.currentTeacher.gapPlan;
+      gp.rows.push({ action: '', owner: 'المعلم', timeframe: '4 أسابيع', kpi: '', evidence: '' });
+      if (gp.criterionId) {
+        if (!gp.plansByCriterion[gp.criterionId]) {
+          gp.plansByCriterion[gp.criterionId] = { causes: gp.causes || '', rows: [] };
+        }
+        gp.plansByCriterion[gp.criterionId].rows = gp.rows.map(r => ({ ...r }));
+      }
       persistState();
       renderGapTab();
     }
@@ -1806,14 +1927,21 @@ ${extractedTexts ? `\n${extractedTexts}` : ''}
           responseSchema: schema
         });
         const parsed = JSON.parse(raw.replace(/^```json\s*/i, '').replace(/```$/i, '').trim());
-        state.currentTeacher.gapPlan.criterionId = c.id;
-        state.currentTeacher.gapPlan.causes = parsed.causes || '';
-        if (Array.isArray(parsed.rows) && parsed.rows.length) {
-          state.currentTeacher.gapPlan.rows = parsed.rows;
-        }
+        state.currentTeacher = ensureTeacherIntegrity(state.currentTeacher);
+        const gp = state.currentTeacher.gapPlan;
+        const newCauses = parsed.causes || '';
+        const newRows = Array.isArray(parsed.rows) && parsed.rows.length ? parsed.rows : gp.rows;
+
+        gp.criterionId = c.id;
+        gp.causes = newCauses;
+        gp.rows = newRows.map(r => ({ ...r }));
+        gp.plansByCriterion[c.id] = {
+          causes: newCauses,
+          rows: newRows.map(r => ({ ...r }))
+        };
         persistState();
         renderGapTab();
-        showToast('تم توليد خطة تحسين الفجوة بنجاح.', 'success');
+        showToast(`تم توليد خطة تحسين خاصة بعنصر «${c.title}» بنجاح.`, 'success');
       } catch (err) {
         showToast(`تعذر توليد الخطة: ${err.message}`, 'error');
         renderGapTab();
@@ -1825,14 +1953,16 @@ ${extractedTexts ? `\n${extractedTexts}` : ''}
       const model = getCurrentModel();
       state.currentTeacher = ensureTeacherIntegrity(state.currentTeacher);
       const gp = state.currentTeacher.gapPlan;
-      if (!gp.criterionId) gp.criterionId = model.criteria[0].id;
+      if (!gp.criterionId) {
+        syncGapPlanForCriterion(model.criteria[0].id);
+      }
 
       container.innerHTML = `
         <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 class="text-base font-black text-slate-900">خطة تحسين فجوة الأداء</h2>
-              <p class="text-xs text-slate-500">تُعد للمعايير التي حصلت على درجة (1) أو (2) لرفع الأداء قبل التقييم الختامي</p>
+              <p class="text-xs text-slate-500">تُحفظ خطة وإجراءات كل عنصر بشكل مستقل وتُطبع جميع الصفوف كاملة في تقرير A4</p>
             </div>
             <button id="btnGenGap" type="button" onclick="aiGenerateGapPlan()"
               class="bg-moe-dark hover:bg-teal-900 text-white text-xs font-extrabold px-4 py-2 rounded-xl cursor-pointer inline-flex items-center gap-1.5">
@@ -1843,11 +1973,12 @@ ${extractedTexts ? `\n${extractedTexts}` : ''}
           <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
               <label class="block text-xs font-extrabold text-slate-700 mb-1">العنصر المستهدف بالتحسين</label>
-              <select onchange="updateGapField('criterionId', this.value)"
+              <select onchange="selectGapCriterion(this.value)"
                 class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold">
                 ${model.criteria.map(c => {
                   const s = state.currentTeacher.scores[c.id];
-                  return `<option value="${c.id}" ${gp.criterionId === c.id ? 'selected' : ''}>${escapeHtml(c.title)} ${s ? `(الدرجة: ${s})` : ''}</option>`;
+                  const hasSaved = Boolean(gp.plansByCriterion?.[c.id]);
+                  return `<option value="${c.id}" ${gp.criterionId === c.id ? 'selected' : ''}>${escapeHtml(c.title)} ${s ? `(الدرجة: ${s})` : ''} ${hasSaved ? '• محفوظ' : ''}</option>`;
                 }).join('')}
               </select>
             </div>
@@ -2692,37 +2823,51 @@ ${summary}
 
       if (opts.includeGap) {
         const gp = t.gapPlan;
-        const targetC = model.criteria.find(x => x.id === gp.criterionId);
-        html += `
-          <div class="print-page-break" style="padding-top:8px;">
-            <div style="background:#9f1239;color:#fff;padding:7px 12px;border-radius:8px;font-weight:900;text-align:center;margin-bottom:10px;">
-              ملحق (1): خطة تحسين فجوة الأداء — ${escapeHtml(targetC?.title || '')}
-            </div>
-            <p style="margin-bottom:8px;"><strong>تشخيص أسباب الفجوة:</strong> ${escapeHtml(gp.causes || '—')}</p>
-            <table style="width:100%;border-collapse:collapse;font-size:11px;">
-              <thead>
-                <tr style="background:#f1f5f9;">
-                  <th style="border:1px solid #cbd5e1;padding:6px;">الإجراء التحسيني</th>
-                  <th style="border:1px solid #cbd5e1;padding:6px;">المسؤول</th>
-                  <th style="border:1px solid #cbd5e1;padding:6px;">المدة</th>
-                  <th style="border:1px solid #cbd5e1;padding:6px;">مؤشر الأداء</th>
-                  <th style="border:1px solid #cbd5e1;padding:6px;">شاهد الإنجاز</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${gp.rows.map(r => `
-                  <tr>
-                    <td style="border:1px solid #cbd5e1;padding:6px;">${escapeHtml(r.action || '—')}</td>
-                    <td style="border:1px solid #cbd5e1;padding:6px;">${escapeHtml(r.owner || '—')}</td>
-                    <td style="border:1px solid #cbd5e1;padding:6px;">${escapeHtml(r.timeframe || '—')}</td>
-                    <td style="border:1px solid #cbd5e1;padding:6px;">${escapeHtml(r.kpi || '—')}</td>
-                    <td style="border:1px solid #cbd5e1;padding:6px;">${escapeHtml(r.evidence || '—')}</td>
+        const plansMap = gp.plansByCriterion || {};
+        const criterionIdsWithPlans = Object.keys(plansMap);
+        const sectionsToPrint = criterionIdsWithPlans.length
+          ? criterionIdsWithPlans.map(cid => ({
+              criterion: model.criteria.find(x => x.id === cid),
+              plan: plansMap[cid]
+            }))
+          : [{
+              criterion: model.criteria.find(x => x.id === gp.criterionId),
+              plan: { causes: gp.causes || '', rows: gp.rows || [] }
+            }];
+
+        sectionsToPrint.forEach((sec, idx) => {
+          const planRows = Array.isArray(sec.plan?.rows) ? sec.plan.rows : [];
+          html += `
+            <div class="${idx === 0 ? 'print-page-break' : 'avoid-break'}" style="padding-top:10px;margin-top:${idx === 0 ? '0' : '14px'};">
+              <div style="background:#9f1239;color:#fff;padding:7px 12px;border-radius:8px;font-weight:900;text-align:center;margin-bottom:10px;">
+                ملحق (1${sectionsToPrint.length > 1 ? `-${idx + 1}` : ''}): خطة تحسين فجوة الأداء — ${escapeHtml(sec.criterion?.title || 'عنصر الأداء')}
+              </div>
+              <p style="margin-bottom:8px;"><strong>تشخيص أسباب الفجوة:</strong> ${escapeHtml(sec.plan?.causes || '—')}</p>
+              <table style="width:100%;border-collapse:collapse;font-size:11px;">
+                <thead>
+                  <tr style="background:#f1f5f9;">
+                    <th style="border:1px solid #cbd5e1;padding:6px;text-align:right;">الإجراء التحسيني</th>
+                    <th style="border:1px solid #cbd5e1;padding:6px;text-align:right;">المسؤول</th>
+                    <th style="border:1px solid #cbd5e1;padding:6px;text-align:center;">المدة</th>
+                    <th style="border:1px solid #cbd5e1;padding:6px;text-align:right;">مؤشر الأداء</th>
+                    <th style="border:1px solid #cbd5e1;padding:6px;text-align:right;">شاهد الإنجاز</th>
                   </tr>
-                `).join('')}
-              </tbody>
-            </table>
-          </div>
-        `;
+                </thead>
+                <tbody>
+                  ${planRows.map(r => `
+                    <tr class="avoid-break">
+                      <td style="border:1px solid #cbd5e1;padding:6px;white-space:normal;word-break:break-word;">${escapeHtml(r.action || '—')}</td>
+                      <td style="border:1px solid #cbd5e1;padding:6px;white-space:normal;word-break:break-word;">${escapeHtml(r.owner || '—')}</td>
+                      <td style="border:1px solid #cbd5e1;padding:6px;text-align:center;">${escapeHtml(r.timeframe || '—')}</td>
+                      <td style="border:1px solid #cbd5e1;padding:6px;white-space:normal;word-break:break-word;">${escapeHtml(r.kpi || '—')}</td>
+                      <td style="border:1px solid #cbd5e1;padding:6px;white-space:normal;word-break:break-word;">${escapeHtml(r.evidence || '—')}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          `;
+        });
       }
 
       if (opts.includeIdp) {
