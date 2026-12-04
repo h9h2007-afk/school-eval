@@ -708,6 +708,7 @@
         directorate: 'الإدارة العامة للتعليم بالمنطقة الشرقية',
         schoolName: 'مدرسة كعب بن عمرو الثانوية',
         principalName: 'الأستاذ بندر بن هشام المسند',
+        vicePrincipalName: '',
         academicYear: '1447 - 1448 هـ',
         customLogo: ''
       },
@@ -2499,7 +2500,7 @@ ${summary}
 
         <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-4">
           <h3 class="text-sm sm:text-base font-black text-slate-900">بيانات المدرسة والشعار الرسمي لتقارير الطباعة (A4)</h3>
-          <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
             <div>
               <label class="block text-xs font-bold text-slate-600 mb-1">إدارة التعليم</label>
               <input type="text" value="${escapeHtml(sch.directorate)}" oninput="updateSchoolInfo('directorate', this.value)"
@@ -2513,6 +2514,12 @@ ${summary}
             <div>
               <label class="block text-xs font-bold text-slate-600 mb-1">مدير المدرسة</label>
               <input type="text" value="${escapeHtml(sch.principalName)}" oninput="updateSchoolInfo('principalName', this.value)"
+                class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">وكيل المدرسة / المقيم</label>
+              <input type="text" value="${escapeHtml(sch.vicePrincipalName || '')}" placeholder="أدخل اسم وكيل المدرسة..."
+                oninput="updateSchoolInfo('vicePrincipalName', this.value)"
                 class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold" />
             </div>
             <div>
@@ -2597,10 +2604,10 @@ ${summary}
         </div>
       `;
     }
-
-    function buildSignaturesBlockHtml(teacherName, principalName, compact = false) {
+    function buildSignaturesBlockHtml(teacherName, principalName, vicePrincipalName = '', compact = false) {
       const topGap = compact ? '12px' : '18px';
       const signGap = compact ? '10px' : '16px';
+      const vpLabel = (vicePrincipalName || '').trim() || '........................';
       return `
         <div class="avoid-break" style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:${topGap};padding-top:8px;border-top:1px solid #e2e8f0;text-align:center;font-size:11px;font-weight:700;">
           <div>
@@ -2610,7 +2617,7 @@ ${summary}
           </div>
           <div>
             <div>وكيل المدرسة / المقيم</div>
-            <div style="margin-top:4px;color:#334155;">........................</div>
+            <div style="margin-top:4px;color:#334155;">${escapeHtml(vpLabel)}</div>
             <div style="margin-top:${signGap};color:#64748b;">التوقيع: ........................</div>
           </div>
           <div>
@@ -2742,7 +2749,7 @@ ${summary}
             </div>
           ` : ''}
 
-          ${buildSignaturesBlockHtml(t.name, sch.principalName, false)}
+          ${buildSignaturesBlockHtml(t.name, sch.principalName, sch.vicePrincipalName, false)}
       `;
 
       if (opts.includeGap) {
@@ -2793,7 +2800,7 @@ ${summary}
             </div>
           `;
         });
-        html += buildSignaturesBlockHtml(t.name, sch.principalName, true);
+        html += buildSignaturesBlockHtml(t.name, sch.principalName, sch.vicePrincipalName, true);
       }
 
       if (opts.includeIdp) {
@@ -2811,7 +2818,7 @@ ${summary}
                 <div><strong>مؤشر التحقق:</strong> ${escapeHtml(g.indicator || '—')}</div>
               </div>
             `).join('')}
-            ${buildSignaturesBlockHtml(t.name, sch.principalName, true)}
+            ${buildSignaturesBlockHtml(t.name, sch.principalName, sch.vicePrincipalName, true)}
           </div>
         `;
       }
