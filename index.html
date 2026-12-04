@@ -760,7 +760,7 @@
           throw new Error('يرجى إدخال مفتاح Gemini API في تبويب الإعدادات.');
         }
         delete bodyObj.payload;
-        const models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
+        const models = ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-2.5-flash'];
         let directErr = null;
         for (const modelName of models) {
           const directUrl = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(key)}`;
@@ -781,7 +781,10 @@
             }
             const msg = data?.error?.message || `رمز الخطأ (${res.status})`;
             directErr = new Error(msg);
-            if (![429, 500, 503].includes(res.status) && !/high demand|overloaded|unavailable/i.test(msg)) {
+            const canTryNext =
+              [404, 429, 500, 502, 503, 504].includes(res.status) ||
+              /high demand|overloaded|unavailable|not found|no longer available|deprecated/i.test(msg);
+            if (!canTryNext) {
               throw directErr;
             }
           } catch (e) {
@@ -813,25 +816,40 @@
           try { data = JSON.parse(rawText); } catch (_) {}
 
           if (!res.ok) {
-            if (res.status === 404) {
-              throw new Error('ملف الخادم (api/gemini.js) غير موجود في مستودع GitHub أو لم يُنشر بعد على Vercel (خطأ 404).');
+            const proxyReached =
+              Boolean(data?.proxyReached) ||
+              res.headers.get('x-proxy-source') === 'school-eval-vercel' ||
+              Boolean(data?.error?.message);
+
+            if (res.status === 404 && !proxyReached) {
+              const missingErr = new Error('لم يتم العثور على مسار الخادم (/api/gemini). تأكد من فتح الموقع عبر رابط Vercel الخاص بك وليس عبر GitHub Pages أو نافذة المعاينة، وتأكد أن آخر نشر في Vercel مكتمل بنجاح.');
+              missingErr.noRetry = true;
+              throw missingErr;
             }
-            const errMsg = data?.error?.message || data?.error || `رمز الخطأ (${res.status})`;
+
+            const errMsg = data?.error?.message || (typeof data?.error === 'string' ? data.error : `رمز الخطأ (${res.status})`);
             const isTransient = [429, 500, 502, 503, 504].includes(res.status) || /high demand|overloaded|unavailable/i.test(errMsg);
             if (isTransient && attempt < 2) {
               lastErr = new Error(errMsg);
               await new Promise(r => setTimeout(r, 1200 * (attempt + 1)));
               continue;
             }
-            throw new Error(errMsg);
+            const finalErr = new Error(errMsg);
+            finalErr.noRetry = true;
+            throw finalErr;
           }
           const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || data?.text;
           if (!text) {
-            throw new Error('لم يُرجع النموذج نصًا صالحًا، تأكد من صلاحية GEMINI_API_KEY في Vercel.');
+            const emptyErr = new Error('لم يُرجع النموذج نصًا صالحًا، تأكد من صلاحية GEMINI_API_KEY في Vercel.');
+            emptyErr.noRetry = true;
+            throw emptyErr;
           }
           return text;
         } catch (err) {
           clearTimeout(timer);
+          if (err && err.noRetry) {
+            throw err;
+          }
           lastErr = err.name === 'AbortError'
             ? new Error('انتهت مهلة الاتصال بالخادم (28 ثانية). تحقق من اتصال الإنترنت أو من إعدادات Vercel.')
             : err;
@@ -1934,57 +1952,75 @@
     }
 
     function showVercelGuideModal() {
-      const code = `export const config = { api: { bodyParser: { sizeLimit: '10mb' } }, maxDuration: 60 };
-
-export default async function handler(req, res) {
+      const code = `export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-School-Code');
+  res.setHeader('Access-Control-Expose-Headers', 'X-Proxy-Source');
+  res.setHeader('X-Proxy-Source', 'school-eval-vercel');
   if (req.method === 'OPTIONS') return res.status(200).end();
-  if (req.method !== 'POST') return res.status(405).json({ error: 'Method Not Allowed' });
+  if (req.method === 'GET') {
+    return res.status(200).json({
+      ok: true,
+      proxyReached: true,
+      hasApiKey: Boolean((process.env.GEMINI_API_KEY || '').trim()),
+      hasSchoolCode: Boolean((process.env.SCHOOL_CODE || '').trim())
+    });
+  }
+  if (req.method !== 'POST') return res.status(405).json({ proxyReached: true, error: 'Method Not Allowed' });
 
   const expectedCode = (process.env.SCHOOL_CODE || '').trim();
   const providedCode = (req.headers['x-school-code'] || '').trim();
   if (expectedCode && providedCode !== expectedCode) {
-    return res.status(401).json({ error: 'رمز دخول المدرسة غير صحيح' });
+    return res.status(401).json({ proxyReached: true, error: 'رمز دخول المدرسة غير صحيح' });
   }
 
   const apiKey = (process.env.GEMINI_API_KEY || '').trim();
-  if (!apiKey) return res.status(500).json({ error: 'مفتاح GEMINI_API_KEY غير مضاف في Vercel' });
+  if (!apiKey) return res.status(500).json({ proxyReached: true, error: 'مفتاح GEMINI_API_KEY غير مضاف في Vercel' });
 
-  const body = req.body?.payload || req.body || {};
+  let parsedBody = req.body || {};
+  if (typeof parsedBody === 'string') {
+    try { parsedBody = JSON.parse(parsedBody); } catch (_) {
+      return res.status(400).json({ proxyReached: true, error: 'صيغة JSON غير صالحة' });
+    }
+  }
+  const body = parsedBody?.payload || parsedBody || {};
   const geminiBody = {
     contents: body.contents,
     ...(body.systemInstruction ? { systemInstruction: body.systemInstruction } : {}),
     ...(body.generationConfig ? { generationConfig: body.generationConfig } : {})
   };
 
-  const models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
+  const models = ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-2.5-flash'];
   let lastStatus = 500;
-  let lastData = { error: 'فشل الاتصال بنماذج الذكاء الاصطناعي' };
+  let lastErrorMsg = 'فشل الاتصال بنماذج الذكاء الاصطناعي';
 
   for (const model of models) {
     try {
       const r = await fetch(
-        \`https://generativelanguage.googleapis.com/v1beta/models/\${model}:generateContent?key=\${apiKey}\`,
+        \`https://generativelanguage.googleapis.com/v1beta/models/\${model}:generateContent?key=\${encodeURIComponent(apiKey)}\`,
         { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(geminiBody) }
       );
-      const data = await r.json();
+      const data = await r.json().catch(() => ({}));
       if (r.ok && data?.candidates?.[0]?.content?.parts?.[0]?.text) {
-        return res.status(200).json(data);
+        return res.status(200).json({ ...data, proxyReached: true, usedModel: model });
       }
       lastStatus = r.status;
-      lastData = data;
-      const msg = data?.error?.message || '';
-      if (![429, 500, 503].includes(r.status) && !/high demand|overloaded|unavailable/i.test(msg)) {
-        return res.status(r.status).json(data);
+      lastErrorMsg = data?.error?.message || \`رمز الخطأ (\${r.status})\`;
+      const shouldFallback = [404, 429, 500, 502, 503, 504].includes(r.status) ||
+        /high demand|overloaded|unavailable|not found|no longer available|deprecated/i.test(lastErrorMsg);
+      if (!shouldFallback) {
+        return res.status(r.status).json({ proxyReached: true, error: { message: lastErrorMsg } });
       }
     } catch (e) {
       lastStatus = 500;
-      lastData = { error: e.message };
+      lastErrorMsg = e.message;
     }
   }
-  return res.status(lastStatus).json(lastData);
+  return res.status(lastStatus === 404 ? 502 : lastStatus).json({
+    proxyReached: true,
+    error: { message: lastErrorMsg }
+  });
 }`;
 
       document.getElementById('modalTitle').textContent = 'كود ملف الخادم الوسيط (api/gemini.js)';
