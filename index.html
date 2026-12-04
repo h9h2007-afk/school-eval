@@ -2598,6 +2598,30 @@ ${summary}
       `;
     }
 
+    function buildSignaturesBlockHtml(teacherName, principalName, compact = false) {
+      const topGap = compact ? '12px' : '18px';
+      const signGap = compact ? '10px' : '16px';
+      return `
+        <div class="avoid-break" style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:${topGap};padding-top:8px;border-top:1px solid #e2e8f0;text-align:center;font-size:11px;font-weight:700;">
+          <div>
+            <div>المعلم / شاغل الوظيفة</div>
+            <div style="margin-top:4px;color:#334155;">${escapeHtml(teacherName || '........................')}</div>
+            <div style="margin-top:${signGap};color:#64748b;">التوقيع: ........................</div>
+          </div>
+          <div>
+            <div>وكيل المدرسة / المقيم</div>
+            <div style="margin-top:4px;color:#334155;">........................</div>
+            <div style="margin-top:${signGap};color:#64748b;">التوقيع: ........................</div>
+          </div>
+          <div>
+            <div>مدير المدرسة</div>
+            <div style="margin-top:4px;color:#0b4f4a;">${escapeHtml(principalName)}</div>
+            <div style="margin-top:${signGap};color:#64748b;">التوقيع والختم: ........................</div>
+          </div>
+        </div>
+      `;
+    }
+
     function buildOfficialPrintHtml() {
       const opts = state.printOptions;
       const t = ensureTeacherIntegrity(state.currentTeacher);
@@ -2718,23 +2742,7 @@ ${summary}
             </div>
           ` : ''}
 
-          <div class="avoid-break" style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:18px;text-align:center;font-size:11px;font-weight:700;">
-            <div>
-              <div>المعلم / شاغل الوظيفة</div>
-              <div style="margin-top:6px;color:#334155;">${escapeHtml(t.name || '........................')}</div>
-              <div style="margin-top:16px;color:#64748b;">التوقيع: ........................</div>
-            </div>
-            <div>
-              <div>وكيل المدرسة / المقيم</div>
-              <div style="margin-top:6px;color:#334155;">........................</div>
-              <div style="margin-top:16px;color:#64748b;">التوقيع: ........................</div>
-            </div>
-            <div>
-              <div>مدير المدرسة</div>
-              <div style="margin-top:6px;color:#0b4f4a;">${escapeHtml(sch.principalName)}</div>
-              <div style="margin-top:16px;color:#64748b;">التوقيع والختم: ........................</div>
-            </div>
-          </div>
+          ${buildSignaturesBlockHtml(t.name, sch.principalName, false)}
       `;
 
       if (opts.includeGap) {
@@ -2755,7 +2763,7 @@ ${summary}
         sectionsToPrint.forEach((sec, idx) => {
           const planRows = Array.isArray(sec.plan?.rows) ? sec.plan.rows : [];
           html += `
-            <div class="avoid-break" style="${idx === 0 ? 'page-break-before:always;break-before:page;' : ''}padding-top:10px;margin-top:${idx === 0 ? '0' : '16px'};border-top:${idx > 0 ? '2px dashed #cbd5e1' : 'none'};">
+            <div style="${idx === 0 ? 'page-break-before:always;break-before:page;' : ''}padding-top:10px;margin-top:${idx === 0 ? '0' : '16px'};border-top:${idx > 0 ? '2px dashed #cbd5e1' : 'none'};">
               <div style="background:#9f1239;color:#fff;padding:7px 12px;border-radius:8px;font-weight:900;text-align:center;margin-bottom:10px;">
                 ملحق (1${sectionsToPrint.length > 1 ? `-${idx + 1}` : ''}): خطة تحسين فجوة الأداء — ${escapeHtml(sec.criterion?.title || 'عنصر الأداء')}
               </div>
@@ -2782,6 +2790,7 @@ ${summary}
                   `).join('')}
                 </tbody>
               </table>
+              ${buildSignaturesBlockHtml(t.name, sch.principalName, true)}
             </div>
           `;
         });
@@ -2794,7 +2803,7 @@ ${summary}
               ملحق (2): خطة التطوير الفردية (IDP) وفق نموذج (70-20-10)
             </div>
             ${t.idp.goals.map((g, i) => `
-              <div style="border:1px solid #cbd5e1;border-radius:8px;padding:10px;margin-bottom:10px;">
+              <div class="avoid-break" style="border:1px solid #cbd5e1;border-radius:8px;padding:10px;margin-bottom:10px;">
                 <div style="font-weight:900;color:#0b4f4a;margin-bottom:6px;">الهدف التطويري (${i + 1}): ${escapeHtml(g.title || '—')}</div>
                 <div style="margin-bottom:4px;"><strong>70% ممارسة ميدانية:</strong> ${escapeHtml(g.p70 || '—')}</div>
                 <div style="margin-bottom:4px;"><strong>20% تعلم اجتماعي وأقران:</strong> ${escapeHtml(g.p20 || '—')}</div>
@@ -2802,6 +2811,7 @@ ${summary}
                 <div><strong>مؤشر التحقق:</strong> ${escapeHtml(g.indicator || '—')}</div>
               </div>
             `).join('')}
+            ${buildSignaturesBlockHtml(t.name, sch.principalName, true)}
           </div>
         `;
       }
