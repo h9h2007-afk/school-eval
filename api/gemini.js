@@ -11,7 +11,7 @@ export default async function handler(req, res) {
   res.setHeader('X-Proxy-Source', 'school-eval-vercel');
 
   if (req.method === 'OPTIONS') {
-    return res.status(200).end();A
+    return res.status(200).end();
   }
 
   // استجابة فحص سريع عند فتح الرابط /api/gemini مباشرة من المتصفح
