@@ -1123,7 +1123,7 @@
         principal: ''
       },
       aiSettings: {
-        mode: 'platform', // platform | direct | proxy
+        mode: 'proxy', // الافتراضي للعمل المشترك على Vercel
         apiKey: '',
         proxyUrl: '',
         schoolCode: ''
@@ -1630,7 +1630,7 @@
     function updateHeaderAiBadge() {
       const badge = document.getElementById('headerAiBadge');
       const m = state.aiSettings.mode;
-      if (m === 'proxy') badge.textContent = 'الذكاء الاصطناعي: خادم المدرسة الوسيط';
+      if (m === 'proxy') badge.textContent = state.aiSettings.schoolCode ? 'الذكاء الاصطناعي: متصل بخادم المدرسة' : 'الذكاء الاصطناعي: أدخل رمز المدرسة';
       else if (m === 'direct') badge.textContent = state.aiSettings.apiKey ? 'الذكاء الاصطناعي: مفتاح مباشر' : 'الذكاء الاصطناعي: بانتظار المفتاح';
       else badge.textContent = 'الذكاء الاصطناعي: وضع المنصة التلقائي';
     }
