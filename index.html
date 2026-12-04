@@ -1,4 +1,4 @@
-ِِِ<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
@@ -34,6 +34,7 @@
       color: #ffffff;
       box-shadow: 0 4px 12px rgba(15, 76, 58, 0.22);
     }
+    .score-pill.selected,
     .score-btn.active-score {
       background-color: #0f4c3a;
       color: #ffffff;
@@ -727,16 +728,20 @@
     }
 
     async function callGeminiAPI({ contents, responseSchema = null }) {
-      const payload = {
+      const generationConfig = responseSchema
+        ? { responseMimeType: 'application/json', responseSchema }
+        : undefined;
+
+      const bodyObj = {
         contents,
-        systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] }
+        systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
+        ...(generationConfig ? { generationConfig } : {}),
+        payload: {
+          contents,
+          systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
+          ...(generationConfig ? { generationConfig } : {})
+        }
       };
-      if (responseSchema) {
-        payload.generationConfig = {
-          responseMimeType: 'application/json',
-          responseSchema
-        };
-      }
 
       const mode = state.aiConfig.mode || 'proxy';
       let url = '';
@@ -755,9 +760,11 @@
           throw new Error('يرجى إدخال مفتاح Gemini API في تبويب الإعدادات.');
         }
         url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`;
+        delete bodyObj.payload;
       } else {
         const apiKey = '';
         url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+        delete bodyObj.payload;
       }
 
       let lastErr = null;
@@ -766,14 +773,14 @@
           const res = await fetch(url, {
             method: 'POST',
             headers,
-            body: JSON.stringify(payload)
+            body: JSON.stringify(bodyObj)
           });
           const data = await res.json().catch(() => ({}));
           if (!res.ok) {
             const errMsg = data?.error?.message || data?.error || `رمز الخطأ (${res.status})`;
             throw new Error(errMsg);
           }
-          const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+          const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || data?.text;
           if (!text) {
             throw new Error('لم يُرجع النموذج نصًا صالحًا، أعد المحاولة.');
           }
@@ -946,71 +953,105 @@
           canvas.height = height;
           const ctx = canvas.getContext('2d');
           ctx.drawImage(img, 0, 0, width, height);
-          const compressed = canvas.toDataURL('image/jpeg', 0.8);
-          resolve({ base64: compressed.split(',')[1], mimeType: 'image/jpeg' });
+          const outUrl = canvas.toDataURL('image/jpeg', 0.82);
+          resolve({ base64: outUrl.split(',')[1], mimeType: 'image/jpeg' });
         };
         img.onerror = () => resolve({ base64: dataUrl.split(',')[1], mimeType: file.type });
         img.src = dataUrl;
       });
     }
 
-    function handleEvidenceFile(criterionId, event) {
-      const file = event.target.files?.[0];
-      if (!file) return;
-      if (file.type === 'application/pdf' && file.size > 3.5 * 1024 * 1024) {
-        showToast('تنبيه: حجم ملف PDF كبير وقد يتأخر عبر الخادم.', 'info');
-      }
-      const reader = new FileReader();
-      reader.onload = async () => {
-        const processed = await compressImageIfNeeded(file, reader.result);
-        state.currentTeacher.attachments[criterionId] = {
+    function getCriterionAttachments(criterionId) {
+      const raw = state.currentTeacher.attachments[criterionId];
+      if (Array.isArray(raw)) return raw;
+      if (raw && typeof raw === 'object') return [raw];
+      return [];
+    }
+
+    async function handleCriterionFiles(criterionId, event) {
+      const files = Array.from(event.target.files || []);
+      if (!files.length) return;
+      const current = getCriterionAttachments(criterionId);
+
+      for (const file of files) {
+        if (file.size > 6 * 1024 * 1024) {
+          showToast(`تم تخطي «${file.name}» لأن حجمه يتجاوز 6 ميجابايت.`, 'error');
+          continue;
+        }
+        const dataUrl = await new Promise(resolve => {
+          const reader = new FileReader();
+          reader.onload = e => resolve(e.target.result);
+          reader.readAsDataURL(file);
+        });
+        const processed = await compressImageIfNeeded(file, dataUrl);
+        current.push({
           name: file.name,
           mimeType: processed.mimeType,
           base64: processed.base64
-        };
-        persistState();
-        renderEvalTab();
-        showToast(`تم إرفاق الشاهد: ${file.name}`, 'success');
-      };
-      reader.readAsDataURL(file);
+        });
+      }
+
+      state.currentTeacher.attachments[criterionId] = current;
+      event.target.value = '';
+      persistState();
+      renderEvalTab();
+      showToast('تم إرفاق الشواهد بنجاح.', 'success');
     }
 
-    function removeEvidenceFile(criterionId) {
-      delete state.currentTeacher.attachments[criterionId];
+    function removeCriterionAttachment(criterionId, idx) {
+      const current = getCriterionAttachments(criterionId);
+      current.splice(idx, 1);
+      state.currentTeacher.attachments[criterionId] = current;
       persistState();
       renderEvalTab();
     }
 
-    /* =========================================================================
-       6. وظائف الذكاء الاصطناعي
-       ========================================================================= */
+    function discussCriterionInChat(criterionId) {
+      const c = CRITERIA_BANK[criterionId];
+      const note = state.currentTeacher.notes[criterionId] || '';
+      const rev = state.currentTeacher.aiReviews[criterionId];
+      const prompt = `أرغب في مناقشة تقييم المعلم في معيار «${c.title}»:\n- ملاحظاتي: ${note || 'حسب الشواهد المرفقة'}\n- اقتراح التحليل السابق: (${rev?.suggestedScore || '—'}/5) — "${rev?.justification || ''}"\nهل تتفق مع هذه الدرجة أم ترى تعديلها وفق مؤشرات سلم التقدير في الدليل؟ وما الصياغة الأنسب للتغذية الراجعة؟`;
+      switchTab('chat');
+      document.getElementById('chatInput').value = prompt;
+      sendChatMessage();
+    }
+
     async function aiAnalyzeCriterion(criterionId) {
       const c = CRITERIA_BANK[criterionId];
       const note = (state.currentTeacher.notes[criterionId] || '').trim();
-      const att = state.currentTeacher.attachments[criterionId];
+      const atts = getCriterionAttachments(criterionId);
 
-      if (!note && !att) {
-        showToast('اكتب ملاحظاتك أو أرفق شاهدًا (صورة/PDF) في هذا المعيار أولًا.', 'info');
+      if (!note && !atts.length) {
+        showToast('اكتب ملاحظات الزيارة الصفية أو أرفق شاهدًا واحدًا على الأقل قبل التحليل.', 'error');
         return;
       }
 
-      const btn = document.getElementById(`btnAnalyze_${criterionId}`);
+      const btn = document.getElementById(`btn-ai-${criterionId}`);
       const orig = btn.innerHTML;
       btn.disabled = true;
-      btn.innerHTML = '⏳ جاري التحليل...';
+      btn.innerHTML = '⏳ جاري تحليل الشواهد...';
 
       try {
-        const rubricText = Object.entries(c.rubric)
-          .map(([k, v]) => `المستوى (${k}): ${v}`)
-          .join('\n');
+        const promptText = `حلل شواهد وملاحظات المعلم في معيار: «${c.title}»
+تفسير المعيار: ${c.interpretation}
+سلم التقدير الرسمي:
+5 مثالي: ${c.rubric[5]}
+4 تخطى التوقعات: ${c.rubric[4]}
+3 وافق التوقعات: ${c.rubric[3]}
+2 بحاجة إلى تطوير: ${c.rubric[2]}
+1 غير مرضٍ: ${c.rubric[1]}
 
-        const parts = [{
-          text: `حلل شاهد وملاحظات المعلم في المعيار التالي واقترح الدرجة المستحقة من 1 إلى 5:\n- المعيار: ${c.title}\n- التفسير النظامي: ${c.interpretation}\n- الشواهد المعتمدة: ${c.evidences}\n- سلم التقدير:\n${rubricText}\n- ملاحظات الوكيل: ${note || 'مرفق ملف/صورة شاهد'}\n\nأعطِ درجة دقيقة من 1 إلى 5، وتبريرًا موضوعيًا مختصرًا، وتغذية راجعة بنّاءة للمعلم.`
-        }];
+ملاحظات الوكيل: ${note || 'لا توجد ملاحظات نصية، اعتمد على الشواهد المرفقة.'}
+عدد الشواهد المرفقة: ${atts.length}
 
-        if (att && att.base64) {
-          parts.push({ inlineData: { mimeType: att.mimeType, data: att.base64 } });
-        }
+المطلوب: اقترح الدرجة المستحقة بدقة وموضوعية (من 1 إلى 5) مع تبرير مستند إلى سلم التقدير وصياغة تغذية راجعة تربوية بناءة.`;
+
+        const parts = [{ text: promptText }];
+        atts.forEach(att => {
+          if (att && att.base64) {
+            parts.push({ inlineData: { mimeType: att.mimeType, data: att.base64 } });
+          }
+        });
 
         const schema = {
           type: 'OBJECT',
@@ -1022,49 +1063,254 @@
           required: ['suggestedScore', 'justification', 'feedback']
         };
 
-        const raw = await callGeminiAPI({
+        const aiRawResponse = await callGeminiAPI({
           contents: [{ role: 'user', parts }],
           responseSchema: schema
         });
 
-        const cleaned = String(raw).replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+        const cleaned = String(aiRawResponse).replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
         const data = JSON.parse(cleaned);
-        const clampedScore = Math.max(1, Math.min(5, Number(data.suggestedScore) || 3));
+        const sc = Math.min(5, Math.max(1, Number(data.suggestedScore) || 3));
 
         state.currentTeacher.aiReviews[criterionId] = {
-          suggestedScore: clampedScore,
+          suggestedScore: sc,
           justification: data.justification || '',
           feedback: data.feedback || ''
         };
         persistState();
         renderEvalTab();
-        showToast(`تم تحليل شاهد «${c.title}» واقتراح الدرجة (${clampedScore}/5)`, 'success');
+        showToast(`اكتمل التحليل: الدرجة المقترحة (${sc}/5)`, 'success');
       } catch (err) {
-        showToast(`تعذر تحليل شاهد ${c.title}: ${err.message}`, 'error');
+        showToast('تعذر تحليل الشواهد: ' + err.message, 'error');
       } finally {
-        if (btn) {
-          btn.disabled = false;
-          btn.innerHTML = orig;
+        const b = document.getElementById(`btn-ai-${criterionId}`);
+        if (b) {
+          b.disabled = false;
+          b.innerHTML = orig;
         }
       }
     }
 
-    function acceptAiScore(criterionId) {
+    function applySuggestedScore(criterionId) {
       const rev = state.currentTeacher.aiReviews[criterionId];
       if (!rev) return;
       setCriterionScore(criterionId, rev.suggestedScore);
-      showToast(`تم اعتماد الدرجة (${rev.suggestedScore}/5) بنجاح`, 'success');
+      showToast(`تم اعتماد الدرجة (${rev.suggestedScore}/5) في المعيار.`, 'success');
     }
 
-    function discussCriterionInChat(criterionId) {
+    function renderEvalTab() {
+      const container = document.getElementById('tab-eval');
+      const modelObj = MODELS[state.currentTeacher.model] || MODELS.teacher;
+      const levels = [
+        { score: 1, label: 'غير مرضٍ' },
+        { score: 2, label: 'بحاجة إلى تطوير' },
+        { score: 3, label: 'وافق التوقعات' },
+        { score: 4, label: 'تخطى التوقعات' },
+        { score: 5, label: 'مثالي' }
+      ];
+
+      let lastGroup = '';
+      let html = '';
+
+      modelObj.items.forEach((item, index) => {
+        const c = CRITERIA_BANK[item.id];
+        if (c.group !== lastGroup) {
+          lastGroup = c.group;
+          html += `<div class="bg-moe-dark text-white px-4 py-2.5 rounded-xl font-extrabold text-xs sm:text-sm shadow-xs">${escapeHtml(c.group)}</div>`;
+        }
+
+        const currentScore = Number(state.currentTeacher.scores[c.id] || 0);
+        const note = state.currentTeacher.notes[c.id] || '';
+        const atts = getCriterionAttachments(c.id);
+        const rev = state.currentTeacher.aiReviews[c.id];
+
+        html += `
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div class="flex-1 min-w-[220px]">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="w-6 h-6 rounded-full bg-moe-light text-moe-dark border border-teal-200 text-xs font-extrabold flex items-center justify-center">${index + 1}</span>
+                  <h3 class="text-sm sm:text-base font-extrabold text-slate-900">${escapeHtml(c.title)}</h3>
+                  <span class="text-[11px] font-extrabold bg-amber-100 text-amber-900 px-2.5 py-0.5 rounded-full">الوزن: ${item.weight}%</span>
+                </div>
+                <p class="text-xs text-slate-600 mt-1">${escapeHtml(c.interpretation)}</p>
+                <p class="text-[11px] text-teal-800 mt-0.5"><strong>الشواهد المقترحة:</strong> ${escapeHtml(c.evidences)}</p>
+              </div>
+              <button type="button" onclick="showInterpretationModal('${c.id}')"
+                class="text-[11px] font-bold text-moe-primary hover:underline bg-teal-50 px-2.5 py-1 rounded-lg border border-teal-200 shrink-0 cursor-pointer">
+                📖 سلم التقدير والتفسير
+              </button>
+            </div>
+
+            <!-- أزرار الدرجات 1-5 من اليمين إلى اليسار -->
+            <div class="grid grid-cols-5 gap-1.5 sm:gap-2.5">
+              ${levels.map(lv => `
+                <button type="button" onclick="setCriterionScore('${c.id}', ${lv.score})"
+                  class="score-pill ${currentScore === lv.score ? 'selected' : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'} border rounded-xl py-2 px-1 text-center transition cursor-pointer">
+                  <div class="text-xs sm:text-sm font-extrabold">${lv.score}</div>
+                  <div class="text-[10px] sm:text-xs font-bold leading-tight">${lv.label}</div>
+                </button>
+              `).join('')}
+            </div>
+
+            <!-- الملاحظات وإرفاق الشواهد -->
+            <div class="space-y-2">
+              <textarea rows="2" placeholder="دوّن ملاحظات الزيارة الصفية أو الشواهد المتوفرة لهذا العنصر..."
+                oninput="setCriterionNote('${c.id}', this.value)"
+                class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm focus:outline-none focus:border-moe-primary">${escapeHtml(note)}</textarea>
+
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-2">
+                  <label class="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold px-3 py-2 rounded-xl cursor-pointer transition">
+                    📎 إرفاق شواهد (صور / PDF)
+                    <input type="file" multiple accept="image/*,.pdf" onchange="handleCriterionFiles('${c.id}', event)" class="hidden" />
+                  </label>
+                  ${atts.map((att, idx) => `
+                    <span class="inline-flex items-center gap-1.5 bg-teal-50 border border-teal-200 text-teal-900 text-[11px] font-bold px-2.5 py-1 rounded-lg">
+                      📄 ${escapeHtml(att.name)}
+                      <button type="button" onclick="removeCriterionAttachment('${c.id}', ${idx})" class="text-rose-600 hover:text-rose-800 font-extrabold cursor-pointer">✕</button>
+                    </span>
+                  `).join('')}
+                </div>
+
+                <button type="button" id="btn-ai-${c.id}" onclick="aiAnalyzeCriterion('${c.id}')"
+                  class="bg-moe-primary hover:bg-moe-dark text-white text-xs font-bold px-3.5 py-2 rounded-xl shadow-xs transition cursor-pointer">
+                  ✨ تحليل الشواهد واقتراح الدرجة
+                </button>
+              </div>
+            </div>
+
+            ${rev ? `
+              <div class="bg-emerald-50/90 border border-emerald-200 rounded-xl p-3 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="text-xs sm:text-sm font-extrabold text-emerald-950">
+                    🎯 الدرجة المقترحة من المستشار الذكي: <span class="text-base text-moe-dark">${rev.suggestedScore} / 5</span>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <button type="button" onclick="applySuggestedScore('${c.id}')"
+                      class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg cursor-pointer">
+                      ✓ اعتماد الدرجة
+                    </button>
+                    <button type="button" onclick="discussCriterionInChat('${c.id}')"
+                      class="bg-white hover:bg-slate-100 text-moe-dark border border-emerald-300 text-xs font-bold px-3 py-1.5 rounded-lg cursor-pointer">
+                      💬 مناقشة في المستشار الذكي
+                    </button>
+                  </div>
+                </div>
+                <p class="text-xs text-slate-800 leading-relaxed"><strong>التبرير النظامي:</strong> ${escapeHtml(rev.justification)}</p>
+                <p class="text-xs text-teal-900 leading-relaxed"><strong>التغذية الراجعة المقترحة:</strong> ${escapeHtml(rev.feedback)}</p>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      });
+
+      container.innerHTML = html;
+    }
+
+    function showInterpretationModal(criterionId) {
       const c = CRITERIA_BANK[criterionId];
-      const note = state.currentTeacher.notes[criterionId] || '';
-      const rev = state.currentTeacher.aiReviews[criterionId];
-      switchTab('chat');
-      if (!state.chatHistory.length) initChatWelcome();
-      const prompt = `أرغب في مناقشة تقييم المعلم في معيار «${c.title}»:\n- ملاحظاتي: ${note || 'حسب الشواهد المرفقة'}\n- اقتراح التحليل السابق: (${rev?.suggestedScore || '—'}/5) — ${rev?.justification || ''}\nهل تتفق مع هذه الدرجة أم ترى تعديلها وفق مؤشرات سلم التقدير في الدليل؟ وما الصياغة الأنسب للتغذية الراجعة؟`;
-      document.getElementById('chatInput').value = prompt;
-      sendChatMessage();
+      if (!c) return;
+      document.getElementById('modalTitle').textContent = `سلم التقدير والتفسير: ${c.title}`;
+      document.getElementById('modalBody').innerHTML = `
+        <div class="space-y-3">
+          <div class="bg-teal-50 border border-teal-200 rounded-xl p-3 text-xs leading-relaxed">
+            <strong>التعريف الإجرائي:</strong> ${escapeHtml(c.interpretation)}<br/>
+            <strong>الشواهد المعتمدة:</strong> ${escapeHtml(c.evidences)}
+          </div>
+          <div class="space-y-2">
+            ${[5, 4, 3, 2, 1].map(sc => `
+              <div class="border border-slate-200 rounded-xl p-2.5 flex items-start gap-2.5">
+                <span class="w-7 h-7 rounded-lg bg-moe-dark text-white font-extrabold text-xs flex items-center justify-center shrink-0">${sc}</span>
+                <p class="text-xs text-slate-700 leading-relaxed">${escapeHtml(c.rubric[sc])}</p>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+      document.getElementById('modalFooter').innerHTML = `
+        <button type="button" onclick="closeModal()" class="bg-moe-dark text-white text-xs font-bold px-4 py-2 rounded-xl cursor-pointer">إغلاق</button>
+      `;
+      const m = document.getElementById('appModal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    /* =========================================================================
+       6. تبويب 2: المراجعة نصف السنوية وحوار التغذية الراجعة
+       ========================================================================= */
+    function renderMidyearTab() {
+      const container = document.getElementById('tab-midyear');
+      const modelObj = MODELS[state.currentTeacher.model] || MODELS.teacher;
+      const pos = [], neu = [], neg = [];
+
+      modelObj.items.forEach(it => {
+        const c = CRITERIA_BANK[it.id];
+        const sc = Number(state.currentTeacher.scores[it.id] || 0);
+        if (sc >= 4) pos.push(`${c.title} (${sc}/5)`);
+        else if (sc === 3) neu.push(`${c.title} (3/5)`);
+        else if (sc >= 1) neg.push(`${c.title} (${sc}/5)`);
+      });
+
+      const d = state.currentTeacher.dialogue;
+      container.innerHTML = `
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-4">
+            <h3 class="text-xs sm:text-sm font-extrabold text-emerald-900 mb-2">🌟 فجوة إيجابية / نقاط قوة (4–5)</h3>
+            <ul class="text-xs text-emerald-800 space-y-1 list-disc pr-4">
+              ${pos.length ? pos.map(x => `<li>${escapeHtml(x)}</li>`).join('') : '<li>لم تُسجل درجات 4 أو 5 بعد</li>'}
+            </ul>
+          </div>
+          <div class="bg-sky-50 border border-sky-200 rounded-2xl p-4">
+            <h3 class="text-xs sm:text-sm font-extrabold text-sky-900 mb-2">✅ أداء مطابق للتوقعات (3)</h3>
+            <ul class="text-xs text-sky-800 space-y-1 list-disc pr-4">
+              ${neu.length ? neu.map(x => `<li>${escapeHtml(x)}</li>`).join('') : '<li>لا توجد عناصر بدرجة 3</li>'}
+            </ul>
+          </div>
+          <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4">
+            <h3 class="text-xs sm:text-sm font-extrabold text-amber-900 mb-2">⚠️ فجوة أداء تحتاج خطة تحسين (1–2)</h3>
+            <ul class="text-xs text-amber-800 space-y-1 list-disc pr-4">
+              ${neg.length ? neg.map(x => `<li>${escapeHtml(x)}</li>`).join('') : '<li>لا توجد فجوات سلبية مسجلة</li>'}
+            </ul>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm sm:text-base font-extrabold text-slate-900">بطاقة التحضير لحوار المراجعة نصف السنوية</h3>
+              <p class="text-xs text-slate-500">تراعي سمات التغذية الراجعة الأربع (محددة، شاملة وواضحة، ذات علاقة، مستمرة)</p>
+            </div>
+            <button type="button" id="btnGenDialogue" onclick="aiGenerateDialogue()"
+              class="bg-moe-dark hover:bg-moe-primary text-white text-xs font-bold px-4 py-2.5 rounded-xl cursor-pointer">
+              ✨ توليد بطاقة حوار المراجعة بالذكاء الاصطناعي
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">1. التمهيد الإيجابي وبناء الألفة وتقدير الجهود</label>
+              <textarea rows="3" oninput="state.currentTeacher.dialogue.opening=this.value;persistState();"
+                class="w-full rounded-xl border border-slate-300 p-2.5 text-xs sm:text-sm">${escapeHtml(d.opening)}</textarea>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">2. التغذية الراجعة المبنية على الشواهد</label>
+              <textarea rows="3" oninput="state.currentTeacher.dialogue.feedback=this.value;persistState();"
+                class="w-full rounded-xl border border-slate-300 p-2.5 text-xs sm:text-sm">${escapeHtml(d.feedback)}</textarea>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">3. أسئلة الحوار التأملي والاستيضاح مع المعلم</label>
+              <textarea rows="3" oninput="state.currentTeacher.dialogue.questions=this.value;persistState();"
+                class="w-full rounded-xl border border-slate-300 p-2.5 text-xs sm:text-sm">${escapeHtml(d.questions)}</textarea>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">4. الاتفاق على مجالات الدعم والتعلم بالأقران</label>
+              <textarea rows="3" oninput="state.currentTeacher.dialogue.peerSupport=this.value;persistState();"
+                class="w-full rounded-xl border border-slate-300 p-2.5 text-xs sm:text-sm">${escapeHtml(d.peerSupport)}</textarea>
+            </div>
+          </div>
+        </div>
+      `;
     }
 
     async function aiGenerateDialogue() {
@@ -1089,7 +1335,7 @@
           contents: [{
             role: 'user',
             parts: [{
-              text: `بناءً على بيانات المعلم ودرجاته الحالية:\n${buildTeacherContextSummary()}\n\nصمّم بطاقة تحضير لاجتماع المراجعة نصف السنوية الودي وفق الدليل الإرشادي (ص 10-13) مراعيًا سمات التغذية الراجعة الأربع (محددة، شاملة وواضحة، ذات علاقة، مستمرة) وتفعيل التعلم بالأقران.`
+              text: `صمّم بطاقة تحضير لاجتماع المراجعة نصف السنوية الودي وفق الدليل الإرشادي بناءً على بيانات المعلم ودرجاته الحالية:\n\n${buildTeacherContextSummary()}\n\nراعِ سمات التغذية الراجعة الأربع وتفعيل التعلم بالأقران.`
             }]
           }],
           responseSchema: schema
@@ -1103,8 +1349,9 @@
           questions: data.questions || '',
           peerSupport: data.peerSupport || ''
         };
+        persistState();
         renderMidyearTab();
-        showToast('تم توليد بطاقة حوار المراجعة نصف السنوية بنجاح', 'success');
+        showToast('تم توليد بطاقة حوار المراجعة نصف السنوية بنجاح.', 'success');
       } catch (err) {
         showToast('تعذر توليد بطاقة الحوار: ' + err.message, 'error');
       } finally {
@@ -1113,12 +1360,106 @@
       }
     }
 
+    /* =========================================================================
+       7. تبويب 3: خطة تحسين فجوة الأداء
+       ========================================================================= */
+    function renderGapTab() {
+      const container = document.getElementById('tab-gap');
+      const gp = state.currentTeacher.gapPlan;
+      const modelObj = MODELS[state.currentTeacher.model] || MODELS.teacher;
+
+      container.innerHTML = `
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm sm:text-base font-extrabold text-slate-900">نموذج خطة تحسين فجوة الأداء الوظيفي</h3>
+              <p class="text-xs text-slate-500">تُعد للمعايير الحاصلة على درجة (1 غير مرضٍ) أو (2 بحاجة إلى تطوير)</p>
+            </div>
+            <button type="button" id="btnGenGap" onclick="aiGenerateGapPlan()"
+              class="bg-moe-dark hover:bg-moe-primary text-white text-xs font-bold px-4 py-2.5 rounded-xl cursor-pointer">
+              ✨ توليد خطة التحسين بالذكاء الاصطناعي
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">المعيار المستهدف بالتحسين</label>
+              <select onchange="state.currentTeacher.gapPlan.criterionId=this.value;persistState();"
+                class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm font-bold">
+                ${modelObj.items.map(it => {
+                  const c = CRITERIA_BANK[it.id];
+                  const sc = state.currentTeacher.scores[it.id];
+                  return `<option value="${it.id}" ${gp.criterionId === it.id ? 'selected' : ''}>${escapeHtml(c.title)} ${sc ? `(الدرجة: ${sc}/5)` : ''}</option>`;
+                }).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">المدة الزمنية للتنفيذ</label>
+              <input type="text" value="${escapeHtml(gp.timeframe)}"
+                oninput="state.currentTeacher.gapPlan.timeframe=this.value;persistState();"
+                class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">أسباب وجود الفجوة</label>
+              <textarea rows="2" oninput="state.currentTeacher.gapPlan.reasons=this.value;persistState();"
+                class="w-full rounded-xl border border-slate-300 p-2 text-xs">${escapeHtml(gp.reasons)}</textarea>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">نقاط القوة الداعمة</label>
+              <textarea rows="2" oninput="state.currentTeacher.gapPlan.strengths=this.value;persistState();"
+                class="w-full rounded-xl border border-slate-300 p-2 text-xs">${escapeHtml(gp.strengths)}</textarea>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">جوانب القصور المطلوب معالجتها</label>
+              <textarea rows="2" oninput="state.currentTeacher.gapPlan.weaknesses=this.value;persistState();"
+                class="w-full rounded-xl border border-slate-300 p-2 text-xs">${escapeHtml(gp.weaknesses)}</textarea>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs border-collapse border border-slate-200">
+              <thead class="bg-moe-light text-moe-dark font-extrabold">
+                <tr>
+                  <th class="border border-slate-200 p-2">الخطوات الإجرائية</th>
+                  <th class="border border-slate-200 p-2">المدة</th>
+                  <th class="border border-slate-200 p-2">الاحتياجات</th>
+                  <th class="border border-slate-200 p-2">المنفذ</th>
+                  <th class="border border-slate-200 p-2">الشركاء</th>
+                  <th class="border border-slate-200 p-2">مؤشر الأداء</th>
+                  <th class="border border-slate-200 p-2">شاهد الإنجاز</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${gp.rows.map((r, i) => `
+                  <tr>
+                    <td class="border border-slate-200 p-1"><input type="text" value="${escapeHtml(r.step)}" oninput="state.currentTeacher.gapPlan.rows[${i}].step=this.value;persistState();" class="w-full p-1" /></td>
+                    <td class="border border-slate-200 p-1"><input type="text" value="${escapeHtml(r.duration)}" oninput="state.currentTeacher.gapPlan.rows[${i}].duration=this.value;persistState();" class="w-20 p-1" /></td>
+                    <td class="border border-slate-200 p-1"><input type="text" value="${escapeHtml(r.needs)}" oninput="state.currentTeacher.gapPlan.rows[${i}].needs=this.value;persistState();" class="w-full p-1" /></td>
+                    <td class="border border-slate-200 p-1"><input type="text" value="${escapeHtml(r.owner)}" oninput="state.currentTeacher.gapPlan.rows[${i}].owner=this.value;persistState();" class="w-24 p-1" /></td>
+                    <td class="border border-slate-200 p-1"><input type="text" value="${escapeHtml(r.partners)}" oninput="state.currentTeacher.gapPlan.rows[${i}].partners=this.value;persistState();" class="w-24 p-1" /></td>
+                    <td class="border border-slate-200 p-1"><input type="text" value="${escapeHtml(r.kpi)}" oninput="state.currentTeacher.gapPlan.rows[${i}].kpi=this.value;persistState();" class="w-full p-1" /></td>
+                    <td class="border border-slate-200 p-1"><input type="text" value="${escapeHtml(r.evidence)}" oninput="state.currentTeacher.gapPlan.rows[${i}].evidence=this.value;persistState();" class="w-full p-1" /></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+          <button type="button" onclick="state.currentTeacher.gapPlan.rows.push({step:'',duration:'أسبوع',needs:'',owner:'المعلم',partners:'معلم خبير',kpi:'',evidence:'',status:'قيد التنفيذ'});renderGapTab();"
+            class="text-xs font-bold bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-xl cursor-pointer">
+            + إضافة خطوة إجرائية
+          </button>
+        </div>
+      `;
+    }
+
     async function aiGenerateGapPlan() {
       const gp = state.currentTeacher.gapPlan;
       const c = CRITERIA_BANK[gp.criterionId] || CRITERIA_BANK.strategies;
       const sc = state.currentTeacher.scores[gp.criterionId] || 2;
       const note = state.currentTeacher.notes[gp.criterionId] || '';
-
       const btn = document.getElementById('btnGenGap');
       const orig = btn.innerHTML;
       btn.disabled = true;
@@ -1156,7 +1497,7 @@
           contents: [{
             role: 'user',
             parts: [{
-              text: `أعد «خطة تحسين فجوة الأداء» وفق النموذج الرسمي في الدليل الإرشادي (ص 11) للمعلم (${state.currentTeacher.name || 'المعلم'}) في المعيار:\n- المعيار: ${c.title}\n- الدرجة الحالية: ${sc}/5\n- الوصف المستهدف للمستوى (4): ${c.rubric[4]}\n- ملاحظات الوكيل: ${note || 'حاجة لتطوير الممارسات الصفية'}\n- الفترة الزمنية: ${gp.timeframe}\n\nاقترح 3 إلى 4 خطوات إجرائية عملية تتضمن التعلم بالأقران ومجتمعات التعلم المهنية، مع تحديد مؤشرات الأداء وشواهد الإنجاز بوضوح.`
+              text: `أعد «خطة تحسين فجوة الأداء» وفق النموذج الرسمي في الدليل الإرشادي للمعلم (${state.currentTeacher.name || 'المعلم'}) في المعيار:\n- المعيار: ${c.title}\n- الدرجة الحالية: ${sc}/5\n- الوصف المستهدف للمستوى (4): ${c.rubric[4]}\n- ملاحظات الوكيل: ${note || 'حاجة لتطوير الممارسات الصفية'}\n- الفترة الزمنية: ${gp.timeframe}\n\nاقترح 3 إلى 4 خطوات إجرائية عملية تتضمن التعلم بالأقران ومجتمعات التعلم المهنية، مع تحديد مؤشرات الأداء وشواهد الإنجاز بوضوح.`
             }]
           }],
           responseSchema: schema
@@ -1167,11 +1508,10 @@
         gp.reasons = data.reasons || '';
         gp.strengths = data.strengths || '';
         gp.weaknesses = data.weaknesses || '';
-        if (Array.isArray(data.rows) && data.rows.length) {
-          gp.rows = data.rows;
-        }
+        if (Array.isArray(data.rows) && data.rows.length) gp.rows = data.rows;
+        persistState();
         renderGapTab();
-        showToast('تم توليد خطة تحسين فجوة الأداء بنجاح', 'success');
+        showToast('تم توليد خطة تحسين فجوة الأداء بنجاح.', 'success');
       } catch (err) {
         showToast('تعذر توليد خطة التحسين: ' + err.message, 'error');
       } finally {
@@ -1180,11 +1520,63 @@
       }
     }
 
+    /* =========================================================================
+       8. تبويب 4: خطة التطوير الفردية (IDP 70-20-10)
+       ========================================================================= */
+    function renderIdpTab() {
+      const container = document.getElementById('tab-idp');
+      const rows = state.currentTeacher.idp.rows;
+
+      container.innerHTML = `
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm sm:text-base font-extrabold text-slate-900">خطة التطوير المهني الفردية (IDP) وفق نموذج (70 - 20 - 10)</h3>
+              <p class="text-xs text-slate-500">70% ممارسة وتطبيق ميداني | 20% تعلم اجتماعي وأقران | 10% تدريب مباشر وقراءات موجهة</p>
+            </div>
+            <button type="button" id="btnGenIdp" onclick="aiGenerateIDP()"
+              class="bg-moe-dark hover:bg-moe-primary text-white text-xs font-bold px-4 py-2.5 rounded-xl cursor-pointer">
+              ✨ توليد خطة IDP بالذكاء الاصطناعي
+            </button>
+          </div>
+
+          <div class="space-y-3">
+            ${rows.map((r, idx) => `
+              <div class="border border-slate-200 rounded-2xl p-3 bg-slate-50/60 space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-extrabold text-moe-dark">الهدف التطويري #${idx + 1}</span>
+                  <button type="button" onclick="deleteIdpRow(${idx})" class="text-xs text-rose-600 font-bold cursor-pointer">حذف</button>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+                  <input type="text" placeholder="الهدف التطويري (مرتبط بالمعيار)" value="${escapeHtml(r.goal)}"
+                    oninput="state.currentTeacher.idp.rows[${idx}].goal=this.value;persistState();"
+                    class="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold" />
+                  <input type="text" placeholder="الجهة الداعمة / الميسر" value="${escapeHtml(r.supporter)}"
+                    oninput="state.currentTeacher.idp.rows[${idx}].supporter=this.value;persistState();"
+                    class="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs" />
+                  <input type="text" placeholder="مؤشر التحقق من النجاح" value="${escapeHtml(r.successCriteria)}"
+                    oninput="state.currentTeacher.idp.rows[${idx}].successCriteria=this.value;persistState();"
+                    class="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs" />
+                </div>
+                <textarea rows="3" placeholder="الأنشطة التطويرية مقسمة وفق (70% ممارسة، 20% أقران، 10% تدريب)..."
+                  oninput="state.currentTeacher.idp.rows[${idx}].activities=this.value;persistState();"
+                  class="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-xs leading-relaxed">${escapeHtml(r.activities)}</textarea>
+              </div>
+            `).join('')}
+          </div>
+
+          <button type="button" onclick="addIdpRow()" class="text-xs font-bold bg-slate-100 hover:bg-slate-200 px-3 py-2 rounded-xl cursor-pointer">
+            + إضافة هدف تطويري جديد
+          </button>
+        </div>
+      `;
+    }
+
     async function aiGenerateIDP() {
-      const btn = document.getElementById('btnGenIDP');
+      const btn = document.getElementById('btnGenIdp');
       const orig = btn.innerHTML;
       btn.disabled = true;
-      btn.innerHTML = '⏳ جاري تصميم خطة IDP...';
+      btn.innerHTML = '⏳ جاري تصميم خطة التطوير...';
 
       try {
         const schema = {
@@ -1203,7 +1595,7 @@
                   successCriteria: { type: 'STRING' },
                   details: { type: 'STRING' }
                 },
-                required: ['priority', 'goal', 'activities', 'supporter', 'endDate', 'successCriteria', 'details']
+                required: ['priority', 'goal', 'activities', 'supporter', 'endDate', 'successCriteria']
               }
             }
           },
@@ -1214,7 +1606,7 @@
           contents: [{
             role: 'user',
             parts: [{
-              text: `بناءً على ملف المعلم ونتائج تقييمه:\n${buildTeacherContextSummary()}\n\nصمّم «خطة التطوير الفردية (IDP)» وفق منهجية (70-20-10) المعتمدة في الدليل الإرشادي (ص 67-68) مكونة من 3 أهداف تطويرية مرتبة حسب الأولوية، بحيث يتضمن عمود الأنشطة تقسيمًا واضحًا لـ:\n- 70% تجارب وخبرات على رأس العمل\n- 20% التعلم من خلال الآخرين (أقران ومجتمعات تعلم)\n- 10% تعلم مباشر ونظامي.`
+              text: `صمّم خطة التطوير الفردية (IDP) وفق نموذج (70-20-10) المعتمدة في الدليل الإرشادي بناءً على حالة المعلم:\n\n${buildTeacherContextSummary()}\n\nأنشئ هدفين تطويريين ذكيين، وحدد في كل هدف الأنشطة مقسمة بوضوح إلى:\n- 70% ممارسة وتطبيق في الميدان\n- 20% تعلم من الأقران ومجتمعات التعلم المهنية\n- 10% تدريب مباشر وقراءات موجهة.`
             }]
           }],
           responseSchema: schema
@@ -1225,8 +1617,9 @@
         if (Array.isArray(data.rows) && data.rows.length) {
           state.currentTeacher.idp.rows = data.rows;
         }
+        persistState();
         renderIdpTab();
-        showToast('تم توليد خطة التطوير الفردية (70-20-10) بنجاح', 'success');
+        showToast('تم توليد خطة التطوير الفردية (IDP) بنجاح.', 'success');
       } catch (err) {
         showToast('تعذر توليد خطة التطوير: ' + err.message, 'error');
       } finally {
@@ -1235,11 +1628,16 @@
       }
     }
 
+    /* =========================================================================
+       9. تبويب 5: المستشار الذكي (المحادثة التفاعلية)
+       ========================================================================= */
     function initChatWelcome() {
-      state.chatHistory = [{
-        role: 'model',
-        text: 'مرحبًا بك سعادة وكيل المدرسة. أنا المستشار الذكي المبرمج وفق «الدليل الإرشادي لإدارة الأداء الوظيفي لشاغلي الوظائف التعليمية – الإصدار الثاني».\n\nيمكنك طرح استفساراتك حول تفسير المعايير الـ 11، أو إرفاق شواهد وصور من الزيارات الصفية لأساعدك في تحديد الدرجة المستحقة وصياغة التغذية الراجعة وخطط التطوير.'
-      }];
+      state.chatHistory = [
+        {
+          role: 'model',
+          text: 'مرحبًا بك زميلي وكيل المدرسة. أنا جاهز لمساعدتك في تفسير معايير الأداء الوظيفي، وتقدير الدرجات من الشواهد والصور وملفات PDF، وصياغة التغذية الراجعة وخطط التحسين وفق الدليل الإرشادي (الإصدار الثاني).'
+        }
+      ];
       renderChatMessages();
     }
 
@@ -1250,10 +1648,8 @@
         const isUser = m.role === 'user';
         return `
           <div class="flex ${isUser ? 'justify-start' : 'justify-end'}">
-            <div class="max-w-[85%] sm:max-w-[75%] rounded-2xl px-4 py-3 text-xs sm:text-sm leading-relaxed shadow-xs whitespace-pre-wrap ${
-              isUser
-                ? 'bg-moe-dark text-white rounded-tr-sm'
-                : 'bg-white border border-slate-200 text-slate-800 rounded-tl-sm'
+            <div class="max-w-[85%] rounded-2xl px-4 py-3 text-xs sm:text-sm leading-relaxed whitespace-pre-line shadow-2xs ${
+              isUser ? 'bg-moe-dark text-white' : 'bg-white border border-slate-200 text-slate-800'
             }">${escapeHtml(m.text)}</div>
           </div>
         `;
@@ -1261,28 +1657,24 @@
       box.scrollTop = box.scrollHeight;
     }
 
-    function useQuickPrompt(promptText) {
-      const input = document.getElementById('chatInput');
-      if (!input) return;
-      input.value = promptText;
+    function useQuickPrompt(text) {
+      document.getElementById('chatInput').value = text;
       sendChatMessage();
     }
 
     async function handleChatFileSelect(event) {
       const file = event.target.files?.[0];
       if (!file) return;
-      const reader = new FileReader();
-      reader.onload = async () => {
-        const processed = await compressImageIfNeeded(file, reader.result);
-        state.chatAttachment = {
-          name: file.name,
-          mimeType: processed.mimeType,
-          base64: processed.base64
-        };
-        document.getElementById('chatAttachmentPreview').classList.remove('hidden');
-        document.getElementById('chatAttachmentName').textContent = `📎 مرفق: ${file.name}`;
-      };
-      reader.readAsDataURL(file);
+      const dataUrl = await new Promise(resolve => {
+        const r = new FileReader();
+        r.onload = e => resolve(e.target.result);
+        r.readAsDataURL(file);
+      });
+      const processed = await compressImageIfNeeded(file, dataUrl);
+      state.chatAttachment = { name: file.name, mimeType: processed.mimeType, base64: processed.base64 };
+      document.getElementById('chatAttachmentName').textContent = `📎 مرفق: ${file.name}`;
+      document.getElementById('chatAttachmentPreview').classList.remove('hidden');
+      event.target.value = '';
     }
 
     function clearChatAttachment() {
@@ -1292,14 +1684,12 @@
 
     async function sendChatMessage() {
       const input = document.getElementById('chatInput');
-      const text = (input.value || '').trim();
-      const att = state.chatAttachment;
-      if (!text && !att) return;
+      const text = input.value.trim();
+      if (!text && !state.chatAttachment) return;
 
-      const userLabel = att ? `${text || 'تحليل الشاهد المرفق'}\n[مرفق: ${att.name}]` : text;
-      state.chatHistory.push({ role: 'user', text: userLabel });
+      const userDisplay = text + (state.chatAttachment ? `\n[مرفق: ${state.chatAttachment.name}]` : '');
+      state.chatHistory.push({ role: 'user', text: userDisplay });
       input.value = '';
-      clearChatAttachment();
       renderChatMessages();
 
       const btn = document.getElementById('btnSendChat');
@@ -1307,18 +1697,17 @@
       btn.textContent = '...';
 
       try {
-        const parts = [{
-          text: `سياق المعلم الحالي:\n${buildTeacherContextSummary()}\n\nسؤال/طلب الوكيل:\n${text || 'حلل هذا الشاهد المرفق وفق معايير الدليل الإرشادي.'}`
-        }];
-        if (att && att.base64) {
-          parts.push({ inlineData: { mimeType: att.mimeType, data: att.base64 } });
+        const parts = [{ text: `سياق المعلم الحالي:\n${buildTeacherContextSummary()}\n\nسؤال الوكيل:\n${text || 'حلل الشاهد المرفق واربطه بمعايير التقييم.'}` }];
+        if (state.chatAttachment) {
+          parts.push({ inlineData: { mimeType: state.chatAttachment.mimeType, data: state.chatAttachment.base64 } });
         }
+        clearChatAttachment();
 
         const reply = await callGeminiAPI({ contents: [{ role: 'user', parts }] });
         state.chatHistory.push({ role: 'model', text: reply });
         renderChatMessages();
       } catch (err) {
-        state.chatHistory.push({ role: 'model', text: `⚠️ تعذر الحصول على رد: ${err.message}` });
+        state.chatHistory.push({ role: 'model', text: '⚠️ تعذر إتمام الطلب: ' + err.message });
         renderChatMessages();
       } finally {
         btn.disabled = false;
@@ -1327,643 +1716,408 @@
     }
 
     /* =========================================================================
-       7. رسم واجهات التبويبات الستة
+       10. تبويب 6: السجل، النسخ الاحتياطي، وإعدادات الاتصال
        ========================================================================= */
-    function renderEvalTab() {
-      const container = document.getElementById('tab-eval');
-      const modelObj = MODELS[state.currentTeacher.model] || MODELS.teacher;
-      let currentGroup = '';
-
-      container.innerHTML = modelObj.items.map((item, idx) => {
-        const c = CRITERIA_BANK[item.id];
-        const sc = Number(state.currentTeacher.scores[item.id] || 0);
-        const note = state.currentTeacher.notes[item.id] || '';
-        const att = state.currentTeacher.attachments[item.id];
-        const rev = state.currentTeacher.aiReviews[item.id];
-
-        let groupHeader = '';
-        if (c.group !== currentGroup) {
-          currentGroup = c.group;
-          groupHeader = `
-            <div class="bg-moe-dark text-white px-4 py-2.5 rounded-xl font-extrabold text-xs sm:text-sm shadow-xs">
-              ${escapeHtml(currentGroup)}
-            </div>
-          `;
-        }
-
-        return `
-          ${groupHeader}
-          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
-            <div class="flex flex-wrap items-start justify-between gap-2">
-              <div>
-                <div class="flex items-center gap-2 flex-wrap">
-                  <span class="w-6 h-6 rounded-lg bg-moe-light text-moe-dark font-extrabold text-xs flex items-center justify-center border border-teal-200">${idx + 1}</span>
-                  <h3 class="text-sm sm:text-base font-extrabold text-slate-900">${escapeHtml(c.title)}</h3>
-                  <span class="text-[11px] font-extrabold bg-teal-50 text-moe-dark border border-teal-200 px-2.5 py-0.5 rounded-full">
-                    الوزن: ${item.weight}%
-                  </span>
-                </div>
-                <p class="text-xs text-slate-600 mt-1">${escapeHtml(c.interpretation)}</p>
-                <p class="text-[11px] text-teal-800 mt-0.5"><strong>الشواهد المقترحة:</strong> ${escapeHtml(c.evidences)}</p>
-            <!-- أزرار الدرجات 1-5 من اليمين إلى اليسار -->
-            <div class="grid grid-cols-5 gap-1.5 sm:gap-2.5">
-              ${[1, 2, 3, 4, 5].map(val => {
-                const labels = {
-                  1: '1 غير مرضٍ',
-                  2: '2 بحاجة لتطوير',
-                  3: '3 وافق التوقعات',
-                  4: '4 تخطى التوقعات',
-                  5: '5 مثالي'
-                };
-                const active = sc === val ? 'selected' : 'bg-slate-50 hover:bg-teal-50 text-slate-700 border-slate-200';
-                return `
-                  <button type="button" onclick="setCriterionScore('${c.id}', ${val})"
-                    class="score-pill border rounded-xl py-2 px-1 text-center text-[11px] sm:text-xs font-extrabold transition cursor-pointer ${active}">
-                    ${labels[val]}
-                  </button>
-                `;
-              }).join('')}
-            </div>
-
-            ${sc ? `
-              <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs text-slate-700">
-                <strong class="text-moe-dark">وصف المستوى (${sc}):</strong> ${escapeHtml(c.rubric[sc])}
-              </div>
-            ` : ''}
-
-            <div class="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-start">
-              <div class="lg:col-span-7">
-                <textarea rows="2" placeholder="دوّن ملاحظات الزيارة الصفية أو الشواهد المتوفرة لهذا العنصر..."
-                  oninput="setCriterionNote('${c.id}', this.value)"
-                  class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:border-moe-primary">${escapeHtml(note)}</textarea>
-              </div>
-              <div class="lg:col-span-5 flex flex-wrap items-center gap-2">
-                <label class="text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-2 rounded-xl cursor-pointer">
-                  📎 إرفاق شاهد
-                  <input type="file" accept="image/*,.pdf" onchange="handleEvidenceFile('${c.id}', event)" class="hidden" />
-                </label>
-                <button type="button" id="btnAnalyze_${c.id}" onclick="aiAnalyzeCriterion('${c.id}')"
-                  class="bg-moe-primary hover:bg-moe-dark text-white text-xs font-bold px-3.5 py-2 rounded-xl shadow-xs transition cursor-pointer">
-                  ✨ تحليل الشواهد واقتراح الدرجة
-                </button>
-              </div>
-            </div>
-
-            ${att ? `
-              <div class="flex items-center justify-between bg-sky-50 border border-sky-200 rounded-xl px-3 py-1.5 text-xs">
-                <span class="font-bold text-sky-900">📎 شاهد مرفق: ${escapeHtml(att.name)}</span>
-                <button type="button" onclick="removeEvidenceFile('${c.id}')" class="text-rose-600 font-bold cursor-pointer">✕ حذف</button>
-              </div>
-            ` : ''}
-
-            ${rev ? `
-              <div class="bg-emerald-50/90 border border-emerald-200 rounded-xl p-3 space-y-2 text-xs">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <span class="font-extrabold text-emerald-900">
-                    🤖 اقتراح المساعد الذكي: الدرجة (${rev.suggestedScore} / 5)
-                  </span>
-                  <div class="flex items-center gap-2">
-                    <button type="button" onclick="acceptAiScore('${c.id}')"
-                      class="bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-3 py-1 rounded-lg cursor-pointer">
-                      ✓ اعتماد الدرجة
-                    </button>
-                    <button type="button" onclick="discussCriterionInChat('${c.id}')"
-                      class="bg-white border border-emerald-300 hover:bg-emerald-100 text-emerald-900 font-bold px-3 py-1 rounded-lg cursor-pointer">
-                      💬 مناقشة في المستشار الذكي
-                    </button>
-                  </div>
-                </div>
-                <p class="text-slate-700 leading-relaxed"><strong>التبرير النظامي:</strong> ${escapeHtml(rev.justification)}</p>
-                <p class="text-teal-900 leading-relaxed"><strong>التغذية الراجعة المقترحة:</strong> ${escapeHtml(rev.feedback)}</p>
-              </div>
-            ` : ''}
-          </div>
-        `;
-      }).join('');
-    }
-
-    function renderMidyearTab() {
-      const container = document.getElementById('tab-midyear');
-      const modelObj = MODELS[state.currentTeacher.model] || MODELS.teacher;
-      const pos = [], neu = [], neg = [];
-
-      modelObj.items.forEach(it => {
-        const c = CRITERIA_BANK[it.id];
-        const sc = Number(state.currentTeacher.scores[it.id] || 0);
-        if (sc >= 4) pos.push(`${c.title} (${sc}/5)`);
-        else if (sc === 3) neu.push(`${c.title} (3/5)`);
-        else if (sc >= 1) neg.push(`${c.title} (${sc}/5)`);
-      });
-
-      const d = state.currentTeacher.dialogue;
-      container.innerHTML = `
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-4">
-            <h3 class="text-xs font-extrabold text-emerald-900 mb-2">🌟 فجوة إيجابية / نقاط تميز (4–5)</h3>
-            <ul class="text-xs text-emerald-800 space-y-1 list-disc pr-4">
-              ${pos.length ? pos.map(x => `<li>${escapeHtml(x)}</li>`).join('') : '<li>لم تُسجل درجات 4 أو 5 بعد</li>'}
-            </ul>
-          </div>
-          <div class="bg-sky-50 border border-sky-200 rounded-2xl p-4">
-            <h3 class="text-xs font-extrabold text-sky-900 mb-2">✅ أداء محايد / متوقع (3)</h3>
-            <ul class="text-xs text-sky-800 space-y-1 list-disc pr-4">
-              ${neu.length ? neu.map(x => `<li>${escapeHtml(x)}</li>`).join('') : '<li>لا يوجد</li>'}
-            </ul>
-          </div>
-          <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4">
-            <h3 class="text-xs font-extrabold text-amber-900 mb-2">⚠️ فجوة سلبية / أولوية تحسين (1–2)</h3>
-            <ul class="text-xs text-amber-900 space-y-1 list-disc pr-4">
-              ${neg.length ? neg.map(x => `<li>${escapeHtml(x)}</li>`).join('') : '<li>لا توجد فجوات سلبية مسجلة</li>'}
-            </ul>
-          </div>
-        </div>
-
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 class="text-sm sm:text-base font-extrabold text-moe-dark">بطاقة حوار المراجعة نصف السنوية</h3>
-              <p class="text-xs text-slate-500">تجهيز الحوار التطويري وفق سمات التغذية الراجعة الأربع في الدليل الإرشادي</p>
-            </div>
-            <button type="button" id="btnGenDialogue" onclick="aiGenerateDialogue()"
-              class="bg-moe-dark hover:bg-moe-primary text-white text-xs font-bold px-4 py-2 rounded-xl cursor-pointer">
-              ✨ توليد بطاقة حوار المراجعة بالذكاء الاصطناعي
-            </button>
-          </div>
-
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-            <div>
-              <label class="font-bold text-slate-700 block mb-1">1. افتتاحية اللقاء وتعزيز الثقة</label>
-              <textarea rows="3" oninput="state.currentTeacher.dialogue.opening=this.value;persistState()"
-                class="w-full rounded-xl border border-slate-300 p-2.5">${escapeHtml(d.opening)}</textarea>
-            </div>
-            <div>
-              <label class="font-bold text-slate-700 block mb-1">2. التغذية الراجعة المحددة والشاملة</label>
-              <textarea rows="3" oninput="state.currentTeacher.dialogue.feedback=this.value;persistState()"
-                class="w-full rounded-xl border border-slate-300 p-2.5">${escapeHtml(d.feedback)}</textarea>
-            </div>
-            <div>
-              <label class="font-bold text-slate-700 block mb-1">3. أسئلة الحوار التطويري والتأمل الذاتي</label>
-              <textarea rows="3" oninput="state.currentTeacher.dialogue.questions=this.value;persistState()"
-                class="w-full rounded-xl border border-slate-300 p-2.5">${escapeHtml(d.questions)}</textarea>
-            </div>
-            <div>
-              <label class="font-bold text-slate-700 block mb-1">4. تفعيل التعلم بالأقران والدعم المدرسي</label>
-              <textarea rows="3" oninput="state.currentTeacher.dialogue.peerSupport=this.value;persistState()"
-                class="w-full rounded-xl border border-slate-300 p-2.5">${escapeHtml(d.peerSupport)}</textarea>
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    function renderGapTab() {
-      const container = document.getElementById('tab-gap');
-      const gp = state.currentTeacher.gapPlan;
-      const modelObj = MODELS[state.currentTeacher.model] || MODELS.teacher;
-
-      container.innerHTML = `
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 class="text-sm sm:text-base font-extrabold text-moe-dark">خطة تحسين فجوة الأداء (نموذج الدليل ص 11)</h3>
-              <p class="text-xs text-slate-500">تُعد للمعايير الحاصلة على درجة أقل من المتوقع (1 أو 2)</p>
-            </div>
-            <button type="button" id="btnGenGap" onclick="aiGenerateGapPlan()"
-              class="bg-moe-dark hover:bg-moe-primary text-white text-xs font-bold px-4 py-2 rounded-xl cursor-pointer">
-              ✨ توليد خطة التحسين بالذكاء الاصطناعي
-            </button>
-          </div>
-
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-            <div>
-              <label class="font-bold text-slate-700 block mb-1">المعيار المستهدف بالتحسين</label>
-              <select onchange="state.currentTeacher.gapPlan.criterionId=this.value;persistState()"
-                class="w-full rounded-xl border border-slate-300 p-2 font-bold bg-slate-50">
-                ${modelObj.items.map(it => `
-                  <option value="${it.id}" ${gp.criterionId === it.id ? 'selected' : ''}>
-                    ${escapeHtml(CRITERIA_BANK[it.id].title)} (${state.currentTeacher.scores[it.id] || 'غير مقيم'}/5)
-                  </option>
-                `).join('')}
-              </select>
-            </div>
-            <div>
-              <label class="font-bold text-slate-700 block mb-1">المدة الزمنية للتنفيذ</label>
-              <input type="text" value="${escapeHtml(gp.timeframe)}"
-                oninput="state.currentTeacher.gapPlan.timeframe=this.value;persistState()"
-                class="w-full rounded-xl border border-slate-300 p-2" />
-            </div>
-          </div>
-
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-            <div>
-              <label class="font-bold text-slate-700 block mb-1">أسباب الفجوة</label>
-              <textarea rows="2" oninput="state.currentTeacher.gapPlan.reasons=this.value;persistState()"
-                class="w-full rounded-xl border border-slate-300 p-2">${escapeHtml(gp.reasons)}</textarea>
-            </div>
-            <div>
-              <label class="font-bold text-slate-700 block mb-1">نقاط القوة المساندة</label>
-              <textarea rows="2" oninput="state.currentTeacher.gapPlan.strengths=this.value;persistState()"
-                class="w-full rounded-xl border border-slate-300 p-2">${escapeHtml(gp.strengths)}</textarea>
-            </div>
-            <div>
-              <label class="font-bold text-slate-700 block mb-1">جوانب الضعف المطلوب معالجتها</label>
-              <textarea rows="2" oninput="state.currentTeacher.gapPlan.weaknesses=this.value;persistState()"
-                class="w-full rounded-xl border border-slate-300 p-2">${escapeHtml(gp.weaknesses)}</textarea>
-            </div>
-          </div>
-
-          <div class="overflow-x-auto">
-            <table class="w-full text-xs border-collapse border border-slate-200">
-              <thead class="bg-slate-100 text-slate-800">
-                <tr>
-                  <th class="border border-slate-200 p-2">الخطوة الإجرائية</th>
-                  <th class="border border-slate-200 p-2">المدة</th>
-                  <th class="border border-slate-200 p-2">الشركاء (أقران)</th>
-                  <th class="border border-slate-200 p-2">مؤشر الأداء</th>
-                  <th class="border border-slate-200 p-2">شاهد الإنجاز</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${gp.rows.map((r, i) => `
-                  <tr>
-                    <td class="border border-slate-200 p-1.5"><input value="${escapeHtml(r.step)}" oninput="state.currentTeacher.gapPlan.rows[${i}].step=this.value;persistState()" class="w-full p-1" /></td>
-                    <td class="border border-slate-200 p-1.5"><input value="${escapeHtml(r.duration)}" oninput="state.currentTeacher.gapPlan.rows[${i}].duration=this.value;persistState()" class="w-full p-1" /></td>
-                    <td class="border border-slate-200 p-1.5"><input value="${escapeHtml(r.partners)}" oninput="state.currentTeacher.gapPlan.rows[${i}].partners=this.value;persistState()" class="w-full p-1" /></td>
-                    <td class="border border-slate-200 p-1.5"><input value="${escapeHtml(r.kpi)}" oninput="state.currentTeacher.gapPlan.rows[${i}].kpi=this.value;persistState()" class="w-full p-1" /></td>
-                    <td class="border border-slate-200 p-1.5"><input value="${escapeHtml(r.evidence)}" oninput="state.currentTeacher.gapPlan.rows[${i}].evidence=this.value;persistState()" class="w-full p-1" /></td>
-                  </tr>
-                `).join('')}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      `;
-    }
-
-    function renderIdpTab() {
-      const container = document.getElementById('tab-idp');
-      const rows = state.currentTeacher.idp.rows;
-
-      container.innerHTML = `
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 class="text-sm sm:text-base font-extrabold text-moe-dark">خطة التطوير الفردية (IDP — نموذج 70-20-10)</h3>
-              <p class="text-xs text-slate-500">70% خبرات عملية على رأس العمل • 20% تعلم من الأقران • 10% تدريب مباشر</p>
-            </div>
-            <div class="flex items-center gap-2">
-              <button type="button" onclick="addIdpRow()" class="bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold px-3 py-2 rounded-xl cursor-pointer">
-                + إضافة هدف
-              </button>
-              <button type="button" id="btnGenIDP" onclick="aiGenerateIDP()"
-                class="bg-moe-dark hover:bg-moe-primary text-white text-xs font-bold px-4 py-2 rounded-xl cursor-pointer">
-                ✨ توليد خطة IDP بالذكاء الاصطناعي
-              </button>
-            </div>
-          </div>
-
-          <div class="space-y-3">
-            ${rows.map((r, idx) => `
-              <div class="border border-slate-200 rounded-xl p-3 bg-slate-50/70 space-y-2 text-xs">
-                <div class="flex items-center justify-between">
-                  <span class="font-extrabold text-moe-dark">الهدف التطويري رقم (${idx + 1})</span>
-                  <button type="button" onclick="deleteIdpRow(${idx})" class="text-rose-600 font-bold cursor-pointer">حذف</button>
-                </div>
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
-                  <div>
-                    <label class="font-bold text-slate-600 block mb-0.5">الهدف التطويري</label>
-                    <input value="${escapeHtml(r.goal)}" oninput="state.currentTeacher.idp.rows[${idx}].goal=this.value;persistState()"
-                      class="w-full rounded-lg border border-slate-300 bg-white p-2" />
-                  </div>
-                  <div>
-                    <label class="font-bold text-slate-600 block mb-0.5">معيار النجاح والشواهد</label>
-                    <input value="${escapeHtml(r.successCriteria)}" oninput="state.currentTeacher.idp.rows[${idx}].successCriteria=this.value;persistState()"
-                      class="w-full rounded-lg border border-slate-300 bg-white p-2" />
-                  </div>
-                </div>
-                <div>
-                  <label class="font-bold text-slate-600 block mb-0.5">الأنشطة التطويرية (70% ممارسة — 20% أقران — 10% تدريب)</label>
-                  <textarea rows="3" oninput="state.currentTeacher.idp.rows[${idx}].activities=this.value;persistState()"
-                    class="w-full rounded-lg border border-slate-300 bg-white p-2">${escapeHtml(r.activities)}</textarea>
-                </div>
-              </div>
-            `).join('')}
-          </div>
-        </div>
-      `;
-    }
-
     function renderSettingsTab() {
       const container = document.getElementById('tab-settings');
-      const ai = state.aiConfig;
-      const si = state.schoolInfo;
+      const cfg = state.aiConfig;
+      const sch = state.schoolInfo;
 
       container.innerHTML = `
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
-          <div>
-            <h3 class="text-sm sm:text-base font-extrabold text-moe-dark">إعدادات الاتصال بالذكاء الاصطناعي</h3>
-            <p class="text-xs text-slate-500">اختر «خادم وسيط للمدرسة» وأدخل رمز المدرسة الموحد ليتمكن الوكلاء والمعلمون من استخدام التحليل بأمان</p>
-          </div>
-
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
-            <button type="button" onclick="state.aiConfig.mode='proxy';persistState();updateAiStatusBadge();renderSettingsTab()"
-              class="p-3 rounded-xl border font-extrabold text-right cursor-pointer ${ai.mode === 'proxy' ? 'bg-teal-50 border-moe-primary text-moe-dark' : 'bg-slate-50 border-slate-200'}">
-              🏫 خادم وسيط للمدرسة (موصى به)
-              <span class="block font-normal text-[11px] text-slate-500 mt-0.5">يعمل برمز المدرسة دون كشف مفتاح API</span>
-            </button>
-            <button type="button" onclick="state.aiConfig.mode='direct';persistState();updateAiStatusBadge();renderSettingsTab()"
-              class="p-3 rounded-xl border font-extrabold text-right cursor-pointer ${ai.mode === 'direct' ? 'bg-teal-50 border-moe-primary text-moe-dark' : 'bg-slate-50 border-slate-200'}">
-              🔑 مفتاح API مباشر
-              <span class="block font-normal text-[11px] text-slate-500 mt-0.5">للاستخدام الشخصي بمفتاح Google AI</span>
-            </button>
-            <button type="button" onclick="state.aiConfig.mode='platform';persistState();updateAiStatusBadge();renderSettingsTab()"
-              class="p-3 rounded-xl border font-extrabold text-right cursor-pointer ${ai.mode === 'platform' ? 'bg-teal-50 border-moe-primary text-moe-dark' : 'bg-slate-50 border-slate-200'}">
-              🧪 وضع المعاينة التلقائي
-              <span class="block font-normal text-[11px] text-slate-500 mt-0.5">يعمل داخل بيئة المحرر فقط</span>
+        <!-- بطاقة إعدادات الاتصال بالذكاء الاصطناعي -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm sm:text-base font-extrabold text-slate-900">إعدادات الاتصال بالمستشار الذكي</h3>
+              <p class="text-xs text-slate-500">مضبوط افتراضيًا على «خادم وسيط للمدرسة» ليعمل للوكلاء والمعلمين بإدخال رمز المدرسة فقط دون كشف مفتاح API</p>
+            </div>
+            <button type="button" onclick="showVercelGuideModal()"
+              class="text-xs font-bold bg-teal-50 hover:bg-teal-100 text-moe-dark border border-teal-200 px-3 py-2 rounded-xl cursor-pointer">
+              📘 دليل وكود خادم المدرسة (api/gemini.js)
             </button>
           </div>
 
-          ${ai.mode === 'proxy' ? `
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs bg-slate-50 p-3 rounded-xl border border-slate-200">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <button type="button" onclick="state.aiConfig.mode='proxy';renderSettingsTab();"
+              class="p-3 rounded-xl border text-right cursor-pointer ${cfg.mode === 'proxy' ? 'border-moe-dark bg-teal-50 font-extrabold text-moe-dark' : 'border-slate-200 text-slate-700'}">
+              <div class="text-xs sm:text-sm">🏫 خادم وسيط للمدرسة (موصى به)</div>
+              <div class="text-[11px] font-normal text-slate-500 mt-0.5">يعمل عبر Vercel برمز دخول مشترك للمدرسة</div>
+            </button>
+            <button type="button" onclick="state.aiConfig.mode='direct';renderSettingsTab();"
+              class="p-3 rounded-xl border text-right cursor-pointer ${cfg.mode === 'direct' ? 'border-moe-dark bg-teal-50 font-extrabold text-moe-dark' : 'border-slate-200 text-slate-700'}">
+              <div class="text-xs sm:text-sm">🔑 مفتاح Gemini API مباشر</div>
+              <div class="text-[11px] font-normal text-slate-500 mt-0.5">للاستخدام الفردي بمفتاح شخصي</div>
+            </button>
+            <button type="button" onclick="state.aiConfig.mode='platform';renderSettingsTab();"
+              class="p-3 rounded-xl border text-right cursor-pointer ${cfg.mode === 'platform' ? 'border-moe-dark bg-teal-50 font-extrabold text-moe-dark' : 'border-slate-200 text-slate-700'}">
+              <div class="text-xs sm:text-sm">🖥️ وضع معاينة المنصة</div>
+              <div class="text-[11px] font-normal text-slate-500 mt-0.5">للتشغيل داخل بيئة المحرر فقط</div>
+            </button>
+          </div>
+
+          ${cfg.mode === 'proxy' ? `
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
               <div>
-                <label class="font-bold text-slate-700 block mb-1">رمز دخول المدرسة (SCHOOL_CODE)</label>
-                <input id="inputSchoolCode" type="password" value="${escapeHtml(ai.schoolCode)}" placeholder="أدخل رمز المدرسة المتفق عليه"
-                  class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2" />
+                <label class="block text-xs font-bold text-slate-700 mb-1">رمز دخول المدرسة (SCHOOL_CODE)</label>
+                <input id="inpSchoolCode" type="password" value="${escapeHtml(cfg.schoolCode)}" placeholder="أدخل رمز المدرسة المتفق عليه"
+                  class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm font-bold" />
               </div>
               <div>
-                <label class="font-bold text-slate-700 block mb-1">رابط الخادم (اتركه فارغًا إذا كنت على رابط Vercel نفسه)</label>
-                <input id="inputProxyUrl" type="text" value="${escapeHtml(ai.proxyUrl)}" placeholder="/api/gemini"
-                  class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2" />
+                <label class="block text-xs font-bold text-slate-700 mb-1">رابط الخادم (اتركه فارغًا عند الفتح من رابط Vercel مباشرة)</label>
+                <input id="inpProxyUrl" type="text" value="${escapeHtml(cfg.proxyUrl)}" placeholder="/api/gemini (تلقائي)"
+                  class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm" />
               </div>
             </div>
-          ` : ''}
-
-          ${ai.mode === 'direct' ? `
-            <div class="text-xs bg-slate-50 p-3 rounded-xl border border-slate-200">
-              <label class="font-bold text-slate-700 block mb-1">مفتاح Gemini API الخاص بك</label>
-              <input id="inputDirectKey" type="password" value="${escapeHtml(ai.apiKey)}" placeholder="AIzaSy..."
-                class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2" />
+          ` : cfg.mode === 'direct' ? `
+            <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+              <label class="block text-xs font-bold text-slate-700 mb-1">مفتاح Gemini API الخاص بك</label>
+              <input id="inpApiKey" type="password" value="${escapeHtml(cfg.apiKey)}" placeholder="AIzaSy..."
+                class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm" />
             </div>
           ` : ''}
 
           <div class="flex flex-wrap items-center gap-2">
-            <button type="button" onclick="saveAiSettings()" class="bg-moe-dark hover:bg-moe-primary text-white text-xs font-bold px-4 py-2 rounded-xl cursor-pointer">
+            <button type="button" onclick="saveAiConnectionSettings()"
+              class="bg-moe-dark hover:bg-moe-primary text-white text-xs font-bold px-4 py-2.5 rounded-xl cursor-pointer">
               💾 حفظ إعدادات الاتصال
             </button>
-            <button type="button" onclick="testAiConnection()" class="bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold px-4 py-2 rounded-xl cursor-pointer">
+            <button type="button" id="btnTestConn" onclick="testAiConnection()"
+              class="bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl cursor-pointer">
               🔌 اختبار الاتصال الآن
             </button>
-            <span id="aiTestResult" class="text-xs font-bold"></span>
           </div>
         </div>
 
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-3 text-xs">
-          <h3 class="text-sm sm:text-base font-extrabold text-moe-dark">بيانات المدرسة والتوقيعات للتقارير المطبوعة (A4)</h3>
+        <!-- بيانات الترويسة الرسمية للطباعة -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3">
+          <h3 class="text-sm sm:text-base font-extrabold text-slate-900">بيانات المدرسة والتوقيعات للتقارير المطبوعة (A4)</h3>
           <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
             <div>
-              <label class="font-bold text-slate-600 block mb-1">اسم المدرسة</label>
-              <input value="${escapeHtml(si.schoolName)}" oninput="state.schoolInfo.schoolName=this.value;persistState()" class="w-full rounded-xl border border-slate-300 p-2" />
+              <label class="block text-xs font-bold text-slate-600 mb-1">اسم المدرسة</label>
+              <input type="text" value="${escapeHtml(sch.schoolName)}" oninput="state.schoolInfo.schoolName=this.value;persistState();"
+                class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm" />
             </div>
             <div>
-              <label class="font-bold text-slate-600 block mb-1">اسم وكيل المدرسة</label>
-              <input value="${escapeHtml(si.vicePrincipal)}" oninput="state.schoolInfo.vicePrincipal=this.value;persistState()" class="w-full rounded-xl border border-slate-300 p-2" />
+              <label class="block text-xs font-bold text-slate-600 mb-1">اسم المقيم (وكيل المدرسة)</label>
+              <input type="text" value="${escapeHtml(sch.vicePrincipal)}" oninput="state.schoolInfo.vicePrincipal=this.value;persistState();"
+                class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm" />
             </div>
             <div>
-              <label class="font-bold text-slate-600 block mb-1">اسم مدير المدرسة</label>
-              <input value="${escapeHtml(si.principalName)}" oninput="state.schoolInfo.principalName=this.value;persistState()" class="w-full rounded-xl border border-slate-300 p-2" />
+              <label class="block text-xs font-bold text-slate-600 mb-1">اسم مدير المدرسة (المعتمد)</label>
+              <input type="text" value="${escapeHtml(sch.principalName)}" oninput="state.schoolInfo.principalName=this.value;persistState();"
+                class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm" />
             </div>
             <div>
-              <label class="font-bold text-slate-600 block mb-1">العام الدراسي</label>
-              <input value="${escapeHtml(si.academicYear)}" oninput="state.schoolInfo.academicYear=this.value;persistState()" class="w-full rounded-xl border border-slate-300 p-2" />
+              <label class="block text-xs font-bold text-slate-600 mb-1">العام الدراسي</label>
+              <input type="text" value="${escapeHtml(sch.academicYear)}" oninput="state.schoolInfo.academicYear=this.value;persistState();"
+                class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm" />
             </div>
           </div>
         </div>
 
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-3 text-xs">
-          <div class="flex items-center justify-between">
-            <h3 class="text-sm sm:text-base font-extrabold text-moe-dark">سجل المعلمين المحفوظين (${state.savedTeachers.length})</h3>
-            <button type="button" onclick="startNewTeacher()" class="bg-moe-primary text-white font-bold px-3 py-1.5 rounded-xl cursor-pointer">
-              + معلم جديد
-            </button>
-          </div>
-          ${state.savedTeachers.length ? `
-            <div class="divide-y divide-slate-200">
-              ${state.savedTeachers.map(t => `
-                <div class="py-2.5 flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <strong class="text-slate-900 text-sm">${escapeHtml(t.name || 'معلم بدون اسم')}</strong>
-                    <span class="text-slate-500 mr-2">${escapeHtml(t.subject || '')} — ${escapeHtml(t.updatedAt || '')}</span>
-                  </div>
-                  <div class="flex items-center gap-2">
-                    <button type="button" onclick="loadTeacherById('${t.id}')" class="bg-teal-50 text-moe-dark font-bold px-3 py-1 rounded-lg cursor-pointer">فتح</button>
-                    <button type="button" onclick="deleteTeacherById('${t.id}')" class="bg-rose-50 text-rose-700 font-bold px-3 py-1 rounded-lg cursor-pointer">حذف</button>
-                  </div>
-                </div>
-              `).join('')}
+        <!-- سجل المعلمين المحفوظين -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm sm:text-base font-extrabold text-slate-900">سجل تقييم المعلمين المحفوظ على هذا الجهاز (${state.savedTeachers.length})</h3>
+              <p class="text-xs text-slate-500">يمكنك التبديل بين المعلمين أو تصدير نسخة احتياطية JSON ومشاركتها</p>
             </div>
-          ` : '<p class="text-slate-500">لا توجد سجلات محفوظة بعد. اضغط «💾 حفظ السجل» في الأعلى لحفظ تقييم المعلم الحالي.</p>'}
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" onclick="startNewTeacherRecord()" class="bg-moe-primary text-white text-xs font-bold px-3 py-2 rounded-xl cursor-pointer">
+                + معلم جديد
+              </button>
+              <button type="button" onclick="exportBackupJson()" class="bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold px-3 py-2 rounded-xl cursor-pointer">
+                ⬇️ تصدير JSON
+              </button>
+              <label class="bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold px-3 py-2 rounded-xl cursor-pointer">
+                ⬆️ استيراد JSON
+                <input type="file" accept=".json" onchange="importBackupJson(event)" class="hidden" />
+              </label>
+            </div>
+          </div>
+
+          <div class="divide-y divide-slate-100">
+            ${state.savedTeachers.length ? state.savedTeachers.map((t, idx) => `
+              <div class="py-2.5 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span class="text-xs sm:text-sm font-extrabold text-slate-900">${escapeHtml(t.name || 'معلم بدون اسم')}</span>
+                  <span class="text-xs text-slate-500 mr-2">(${escapeHtml(t.subject || '—')}) • تحديث: ${escapeHtml(t.updatedAt || '')}</span>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button type="button" onclick="loadSavedTeacher(${idx})" class="text-xs font-bold bg-teal-50 text-moe-dark px-3 py-1.5 rounded-lg border border-teal-200 cursor-pointer">فتح</button>
+                  <button type="button" onclick="deleteSavedTeacher(${idx})" class="text-xs font-bold bg-rose-50 text-rose-700 px-3 py-1.5 rounded-lg border border-rose-200 cursor-pointer">حذف</button>
+                </div>
+              </div>
+            `).join('') : '<p class="text-xs text-slate-500 py-3">لا توجد سجلات محفوظة بعد. اضغط «💾 حفظ السجل» في الشريط العلوي لحفظ بيانات المعلم الحالي.</p>'}
+          </div>
         </div>
       `;
     }
 
-    function saveAiSettings() {
-      const codeEl = document.getElementById('inputSchoolCode');
-      const urlEl = document.getElementById('inputProxyUrl');
-      const keyEl = document.getElementById('inputDirectKey');
-      if (codeEl) state.aiConfig.schoolCode = codeEl.value.trim();
-      if (urlEl) state.aiConfig.proxyUrl = urlEl.value.trim();
-      if (keyEl) state.aiConfig.apiKey = keyEl.value.trim();
+    function saveAiConnectionSettings() {
+      if (state.aiConfig.mode === 'proxy') {
+        state.aiConfig.schoolCode = (document.getElementById('inpSchoolCode')?.value || '').trim();
+        state.aiConfig.proxyUrl = (document.getElementById('inpProxyUrl')?.value || '').trim();
+      } else if (state.aiConfig.mode === 'direct') {
+        state.aiConfig.apiKey = (document.getElementById('inpApiKey')?.value || '').trim();
+      }
       persistState();
       updateAiStatusBadge();
-      showToast('تم حفظ إعدادات الاتصال بنجاح', 'success');
+      showToast('تم حفظ إعدادات الاتصال بنجاح.', 'success');
     }
 
     async function testAiConnection() {
-      saveAiSettings();
-      const resEl = document.getElementById('aiTestResult');
-      resEl.textContent = '⏳ جاري الاختبار...';
-      resEl.className = 'text-xs font-bold text-slate-600';
+      saveAiConnectionSettings();
+      const btn = document.getElementById('btnTestConn');
+      const orig = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = '⏳ جاري الاختبار...';
       try {
-        const reply = await callGeminiAPI({
-          contents: [{ role: 'user', parts: [{ text: 'أجب بكلمة واحدة فقط: متصل' }] }]
+        const res = await callGeminiAPI({
+          contents: [{ role: 'user', parts: [{ text: 'أجب بعبارة واحدة فقط: الاتصال بخادم المدرسة يعمل بنجاح.' }] }]
         });
-        resEl.textContent = `✅ نجح الاتصال (${reply.trim()})`;
-        resEl.className = 'text-xs font-bold text-emerald-700';
+        showToast('✅ ' + res, 'success');
       } catch (err) {
-        resEl.textContent = `❌ ${err.message}`;
-        resEl.className = 'text-xs font-bold text-rose-700';
+        showToast('❌ فشل الاختبار: ' + err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = orig;
       }
     }
 
+    function showVercelGuideModal() {
+      const code = `export const config = { api: { bodyParser: { sizeLimit: '10mb' } }, maxDuration: 60 };
+
+export default async function handler(req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-School-Code');
+  if (req.method === 'OPTIONS') return res.status(200).end();
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method Not Allowed' });
+
+  const expectedCode = (process.env.SCHOOL_CODE || '').trim();
+  const providedCode = (req.headers['x-school-code'] || '').trim();
+  if (expectedCode && providedCode !== expectedCode) {
+    return res.status(401).json({ error: 'رمز دخول المدرسة غير صحيح' });
+  }
+
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  if (!apiKey) return res.status(500).json({ error: 'مفتاح GEMINI_API_KEY غير مضاف في Vercel' });
+
+  const body = req.body?.payload || req.body || {};
+  const geminiBody = {
+    contents: body.contents,
+    ...(body.systemInstruction ? { systemInstruction: body.systemInstruction } : {}),
+    ...(body.generationConfig ? { generationConfig: body.generationConfig } : {})
+  };
+
+  try {
+    const r = await fetch(
+      \`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=\${apiKey}\`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(geminiBody) }
+    );
+    const data = await r.json();
+    return res.status(r.status).json(data);
+  } catch (e) {
+    return res.status(500).json({ error: e.message });
+  }
+}`;
+
+      document.getElementById('modalTitle').textContent = 'كود ملف الخادم الوسيط (api/gemini.js)';
+      document.getElementById('modalBody').innerHTML = `
+        <div class="space-y-3">
+          <p class="text-xs text-slate-600">يُوضع هذا الكود في مستودع GitHub داخل المسار <code class="bg-slate-100 px-1.5 py-0.5 rounded font-bold">api/gemini.js</code> مع إضافة المتغيرين <code class="bg-slate-100 px-1.5 py-0.5 rounded font-bold">GEMINI_API_KEY</code> و <code class="bg-slate-100 px-1.5 py-0.5 rounded font-bold">SCHOOL_CODE</code> في Vercel:</p>
+          <textarea id="proxyCodeBox" readonly rows="14" class="w-full font-mono text-xs bg-slate-900 text-emerald-300 p-3 rounded-xl" dir="ltr">${escapeHtml(code)}</textarea>
+        </div>
+      `;
+      document.getElementById('modalFooter').innerHTML = `
+        <button type="button" onclick="copyProxyCode()" class="bg-emerald-600 text-white text-xs font-bold px-4 py-2 rounded-xl cursor-pointer">📋 نسخ الكود</button>
+        <button type="button" onclick="closeModal()" class="bg-slate-200 text-slate-800 text-xs font-bold px-4 py-2 rounded-xl cursor-pointer">إغلاق</button>
+      `;
+      const m = document.getElementById('appModal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function copyProxyCode() {
+      const box = document.getElementById('proxyCodeBox');
+      box.select();
+      document.execCommand('copy');
+      showToast('تم نسخ كود الخادم الوسيط.', 'success');
+    }
+
     /* =========================================================================
-       8. الحفظ والنوافذ المنبثقة والطباعة الرسمية
+       11. إدارة السجلات والطباعة A4
        ========================================================================= */
     function saveCurrentTeacher() {
       const t = state.currentTeacher;
       if (!t.name.trim()) {
-        showToast('أدخل اسم المعلم أولًا قبل الحفظ.', 'info');
+        showToast('اكتب اسم المعلم في الأعلى قبل الحفظ.', 'error');
         return;
       }
       t.updatedAt = new Date().toLocaleDateString('ar-SA');
-      const copy = JSON.parse(JSON.stringify({ ...t, attachments: {} }));
+      const slimCopy = JSON.parse(JSON.stringify({ ...t, attachments: {} }));
       const idx = state.savedTeachers.findIndex(x => x.id === t.id);
-      if (idx >= 0) state.savedTeachers[idx] = copy;
-      else state.savedTeachers.unshift(copy);
+      if (idx >= 0) state.savedTeachers[idx] = slimCopy;
+      else state.savedTeachers.unshift(slimCopy);
       persistState();
-      showToast(`تم حفظ سجل (${t.name}) بنجاح`, 'success');
+      showToast(`تم حفظ سجل المعلم «${t.name}» بنجاح.`, 'success');
     }
 
-    function startNewTeacher() {
+    function startNewTeacherRecord() {
       state.currentTeacher = createBlankTeacher();
       syncHeaderInputs();
       refreshLiveSummary();
       switchTab('eval');
-      showToast('تم فتح بطاقة تقييم معلم جديد', 'info');
+      showToast('تم فتح بطاقة تقييم جديدة.', 'info');
     }
 
-    function loadTeacherById(id) {
-      const found = state.savedTeachers.find(x => x.id === id);
-      if (!found) return;
-      state.currentTeacher = { ...createBlankTeacher(), ...JSON.parse(JSON.stringify(found)) };
+    function loadSavedTeacher(idx) {
+      const item = state.savedTeachers[idx];
+      if (!item) return;
+      state.currentTeacher = { ...createBlankTeacher(), ...JSON.parse(JSON.stringify(item)) };
       syncHeaderInputs();
       refreshLiveSummary();
       switchTab('eval');
-      showToast(`تم تحميل سجل: ${state.currentTeacher.name}`, 'success');
+      showToast(`تم تحميل سجل «${item.name}».`, 'success');
     }
 
-    function deleteTeacherById(id) {
-      state.savedTeachers = state.savedTeachers.filter(x => x.id !== id);
+    function deleteSavedTeacher(idx) {
+      state.savedTeachers.splice(idx, 1);
       persistState();
       renderSettingsTab();
-      showToast('تم حذف السجل', 'info');
+      showToast('تم حذف السجل.', 'info');
     }
 
-    function syncHeaderInputs() {
-      document.getElementById('teacherName').value = state.currentTeacher.name || '';
-      document.getElementById('teacherSubject').value = state.currentTeacher.subject || '';
-      document.getElementById('teacherModel').value = state.currentTeacher.model || 'teacher';
-      document.getElementById('evalCycle').value = state.currentTeacher.cycle || 'المراجعة نصف السنوية (التكويني)';
+    function exportBackupJson() {
+      const blob = new Blob([JSON.stringify({
+        schoolInfo: state.schoolInfo,
+        currentTeacher: { ...state.currentTeacher, attachments: {} },
+        savedTeachers: state.savedTeachers
+      }, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `تقييم_الأداء_${state.currentTeacher.name || 'المدرسة'}.json`;
+      a.click();
     }
 
-    function openModal(title, bodyHtml, footerHtml) {
-      document.getElementById('modalTitle').textContent = title;
-      document.getElementById('modalBody').innerHTML = bodyHtml;
-      document.getElementById('modalFooter').innerHTML = footerHtml;
-      const modal = document.getElementById('appModal');
-      modal.classList.remove('hidden');
-      modal.classList.add('flex');
-    }
-
-    function closeModal() {
-      const modal = document.getElementById('appModal');
-      modal.classList.add('hidden');
-      modal.classList.remove('flex');
-    }
-
-    function showInterpretationModal(criterionId) {
-      const c = CRITERIA_BANK[criterionId];
-      if (!c) return;
-      const body = `
-        <div class="space-y-3 text-xs leading-relaxed">
-          <div class="bg-teal-50 border border-teal-200 rounded-xl p-3 text-moe-dark font-bold">
-            ${escapeHtml(c.group)}
-          </div>
-          <p class="text-slate-700">${escapeHtml(c.interpretation)}</p>
-          <p class="text-teal-800"><strong>الشواهد المعتمدة:</strong> ${escapeHtml(c.evidences)}</p>
-          <div class="border-t border-slate-200 pt-2.5 space-y-1.5">
-            <div class="font-extrabold text-slate-800">سلم التقدير الخماسي:</div>
-            ${[5, 4, 3, 2, 1].map(lv => `
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-2">
-                <strong class="text-moe-dark">المستوى (${lv}):</strong> ${escapeHtml(c.rubric[lv])}
-              </div>
-            `).join('')}
-          </div>
-        </div>
-      `;
-      const footer = `<button type="button" onclick="closeModal()" class="bg-moe-dark text-white text-xs font-bold px-4 py-2 rounded-xl cursor-pointer">إغلاق</button>`;
-      openModal(`التفسير النظامي: ${c.title}`, body, footer);
+    function importBackupJson(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const r = new FileReader();
+      r.onload = e => {
+        try {
+          const data = JSON.parse(e.target.result);
+          if (data.schoolInfo) state.schoolInfo = { ...state.schoolInfo, ...data.schoolInfo };
+          if (Array.isArray(data.savedTeachers)) state.savedTeachers = data.savedTeachers;
+          if (data.currentTeacher) state.currentTeacher = { ...createBlankTeacher(), ...data.currentTeacher };
+          persistState();
+          syncHeaderInputs();
+          refreshLiveSummary();
+          renderSettingsTab();
+          showToast('تم استيراد البيانات بنجاح.', 'success');
+        } catch (err) {
+          showToast('ملف JSON غير صالح.', 'error');
+        }
+      };
+      r.readAsText(file);
     }
 
     function openPrintPreview() {
       const t = state.currentTeacher;
-      const si = state.schoolInfo;
+      const s = state.schoolInfo;
+      const sum = computeEvaluationSummary();
       const modelObj = MODELS[t.model] || MODELS.teacher;
-      const summary = computeEvaluationSummary();
 
-      const reportHtml = `
-        <div dir="rtl" class="p-4 text-slate-900 text-xs space-y-4">
-          <div class="border-b-2 border-moe-dark pb-3 flex items-center justify-between">
+      const htmlReport = `
+        <div dir="rtl" style="font-family:'Cairo',sans-serif; color:#111; padding:16px;">
+          <div style="display:flex; justify-content:space-between; border-bottom:2px solid #0f4c3a; padding-bottom:10px; margin-bottom:14px;">
             <div>
-              <div class="font-bold">المملكة العربية السعودية — وزارة التعليم</div>
-              <div class="font-extrabold text-sm text-moe-dark">${escapeHtml(si.schoolName)}</div>
+              <div style="font-weight:800; font-size:14px;">المملكة العربية السعودية — وزارة التعليم</div>
+              <div style="font-weight:700; font-size:13px; color:#0f4c3a;">${escapeHtml(s.schoolName)}</div>
             </div>
-            <div class="text-left">
-              <div class="font-extrabold text-sm">استمارة تقييم الأداء الوظيفي للمعلمين</div>
-              <div>العام الدراسي: ${escapeHtml(si.academicYear)}</div>
+            <div style="text-align:left; font-size:12px;">
+              <div><strong>العام الدراسي:</strong> ${escapeHtml(s.academicYear)}</div>
+              <div><strong>المرحلة:</strong> ${escapeHtml(t.cycle)}</div>
             </div>
           </div>
 
-          <table class="w-full border-collapse border border-slate-400">
+          <h2 style="text-align:center; font-size:16px; font-weight:800; margin:10px 0;">بطاقة تقييم الأداء الوظيفي لشاغلي الوظائف التعليمية</h2>
+
+          <table style="width:100%; border-collapse:collapse; font-size:12px; margin-bottom:12px;">
             <tr>
-              <td class="border border-slate-400 p-2 bg-slate-100 font-bold">اسم المعلم</td>
-              <td class="border border-slate-400 p-2 font-bold">${escapeHtml(t.name || '—')}</td>
-              <td class="border border-slate-400 p-2 bg-slate-100 font-bold">التخصص</td>
-              <td class="border border-slate-400 p-2">${escapeHtml(t.subject || '—')}</td>
+              <td style="border:1px solid #999; padding:6px;"><strong>اسم المعلم:</strong> ${escapeHtml(t.name || '........................')}</td>
+              <td style="border:1px solid #999; padding:6px;"><strong>التخصص:</strong> ${escapeHtml(t.subject || '................')}</td>
+              <td style="border:1px solid #999; padding:6px;"><strong>النموذج:</strong> ${escapeHtml(modelObj.label)}</td>
             </tr>
             <tr>
-              <td class="border border-slate-400 p-2 bg-slate-100 font-bold">نوع التقييم</td>
-              <td class="border border-slate-400 p-2">${escapeHtml(t.cycle)}</td>
-              <td class="border border-slate-400 p-2 bg-slate-100 font-bold">النتيجة الموزونة</td>
-              <td class="border border-slate-400 p-2 font-extrabold">${summary.weightedSum.toFixed(2)} / 5.00 (${summary.label})</td>
+              <td style="border:1px solid #999; padding:6px;"><strong>المجموع الموزون:</strong> ${sum.weightedSum.toFixed(2)} / 5.00</td>
+              <td style="border:1px solid #999; padding:6px;" colspan="2"><strong>التقدير العام:</strong> ${escapeHtml(sum.label)}</td>
             </tr>
           </table>
 
-          <table class="w-full border-collapse border border-slate-400">
-            <thead class="bg-slate-200">
-              <tr>
-                <th class="border border-slate-400 p-1.5 text-right">عنصر التقييم</th>
-                <th class="border border-slate-400 p-1.5">الوزن</th>
-                <th class="border border-slate-400 p-1.5">الدرجة</th>
-                <th class="border border-slate-400 p-1.5">الناتج الموزون</th>
-                <th class="border border-slate-400 p-1.5 text-right">الملاحظات والشواهد</th>
+          <table style="width:100%; border-collapse:collapse; font-size:11px; margin-bottom:14px;">
+            <thead>
+              <tr style="background:#e6f2ee;">
+                <th style="border:1px solid #999; padding:6px;">م</th>
+                <th style="border:1px solid #999; padding:6px;">عنصر التقييم</th>
+                <th style="border:1px solid #999; padding:6px;">الوزن</th>
+                <th style="border:1px solid #999; padding:6px;">الدرجة</th>
+                <th style="border:1px solid #999; padding:6px;">الدرجة الموزونة</th>
+                <th style="border:1px solid #999; padding:6px;">الشواهد والملاحظات</th>
               </tr>
             </thead>
             <tbody>
-              ${modelObj.items.map(it => {
+              ${modelObj.items.map((it, i) => {
                 const c = CRITERIA_BANK[it.id];
                 const sc = Number(t.scores[it.id] || 0);
-                const wVal = sc ? (sc * (it.weight / 100)).toFixed(2) : '—';
+                const wVal = sc ? (sc * it.weight / 100).toFixed(2) : '—';
                 return `
                   <tr>
-                    <td class="border border-slate-400 p-1.5 font-bold">${escapeHtml(c.title)}</td>
-                    <td class="border border-slate-400 p-1.5 text-center">${it.weight}%</td>
-                    <td class="border border-slate-400 p-1.5 text-center font-bold">${sc || '—'}</td>
-                    <td class="border border-slate-400 p-1.5 text-center">${wVal}</td>
-                    <td class="border border-slate-400 p-1.5">${escapeHtml(t.notes[it.id] || '')}</td>
+                    <td style="border:1px solid #999; padding:5px; text-align:center;">${i + 1}</td>
+                    <td style="border:1px solid #999; padding:5px; font-weight:700;">${escapeHtml(c.title)}</td>
+                    <td style="border:1px solid #999; padding:5px; text-align:center;">${it.weight}%</td>
+                    <td style="border:1px solid #999; padding:5px; text-align:center; font-weight:700;">${sc || '—'}</td>
+                    <td style="border:1px solid #999; padding:5px; text-align:center;">${wVal}</td>
+                    <td style="border:1px solid #999; padding:5px;">${escapeHtml(t.notes[it.id] || '')}</td>
                   </tr>
                 `;
               }).join('')}
             </tbody>
           </table>
 
-          <div class="grid grid-cols-3 gap-4 pt-6 text-center font-bold">
-            <div>توقيع المعلم<br/><br/>.........................</div>
-            <div>${escapeHtml(si.vicePrincipal)}<br/><br/>.........................</div>
-            <div>${escapeHtml(si.principalName)}<br/><br/>.........................</div>
+          <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-top:24px; text-align:center; font-size:12px;">
+            <div><strong>المعلم</strong><br/>${escapeHtml(t.name || '....................')}<br/><br/>التوقيع: ....................</div>
+            <div><strong>المقيم (وكيل المدرسة)</strong><br/>${escapeHtml(s.vicePrincipal)}<br/><br/>التوقيع: ....................</div>
+            <div><strong>المعتمد (مدير المدرسة)</strong><br/>${escapeHtml(s.principalName)}<br/><br/>التوقيع: ....................</div>
           </div>
         </div>
       `;
 
-      document.getElementById('printArea').innerHTML = reportHtml;
-      const footer = `
-        <button type="button" onclick="window.print()" class="bg-moe-dark text-white text-xs font-bold px-4 py-2 rounded-xl cursor-pointer">
-          🖨️ طباعة / حفظ PDF
-        </button>
-        <button type="button" onclick="closeModal()" class="bg-slate-200 text-slate-800 text-xs font-bold px-4 py-2 rounded-xl cursor-pointer">
-          إغلاق
-        </button>
+      document.getElementById('printArea').innerHTML = htmlReport;
+      document.getElementById('modalTitle').textContent = 'معاينة التقرير الرسمي للطباعة (A4)';
+      document.getElementById('modalBody').innerHTML = htmlReport;
+      document.getElementById('modalFooter').innerHTML = `
+        <button type="button" onclick="window.print()" class="bg-moe-dark text-white text-xs font-bold px-4 py-2 rounded-xl cursor-pointer">🖨️ طباعة / حفظ PDF</button>
+        <button type="button" onclick="closeModal()" class="bg-slate-200 text-slate-800 text-xs font-bold px-4 py-2 rounded-xl cursor-pointer">إغلاق</button>
       `;
-      openModal('معاينة التقرير الرسمي للطباعة (A4)', reportHtml, footer);
+      const m = document.getElementById('appModal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeModal() {
+      const m = document.getElementById('appModal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    function syncHeaderInputs() {
+      const t = state.currentTeacher;
+      document.getElementById('teacherName').value = t.name || '';
+      document.getElementById('teacherSubject').value = t.subject || '';
+      document.getElementById('teacherModel').value = t.model || 'teacher';
+      document.getElementById('evalCycle').value = t.cycle || 'المراجعة نصف السنوية (التكويني)';
     }
 
     function initApp() {
