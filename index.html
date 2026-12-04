@@ -768,27 +768,40 @@
       }
 
       let lastErr = null;
-      for (let attempt = 0; attempt < 3; attempt++) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 25000);
         try {
           const res = await fetch(url, {
             method: 'POST',
             headers,
-            body: JSON.stringify(bodyObj)
+            body: JSON.stringify(bodyObj),
+            signal: controller.signal
           });
-          const data = await res.json().catch(() => ({}));
+          clearTimeout(timer);
+          const rawText = await res.text();
+          let data = {};
+          try { data = JSON.parse(rawText); } catch (_) {}
+
           if (!res.ok) {
+            if (res.status === 404) {
+              throw new Error('ملف الخادم (api/gemini.js) غير موجود في مستودع GitHub أو لم يُنشر بعد على Vercel (خطأ 404).');
+            }
             const errMsg = data?.error?.message || data?.error || `رمز الخطأ (${res.status})`;
             throw new Error(errMsg);
           }
           const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || data?.text;
           if (!text) {
-            throw new Error('لم يُرجع النموذج نصًا صالحًا، أعد المحاولة.');
+            throw new Error('لم يُرجع النموذج نصًا صالحًا، تأكد من صلاحية GEMINI_API_KEY في Vercel.');
           }
           return text;
         } catch (err) {
-          lastErr = err;
-          if (attempt < 2) {
-            await new Promise(r => setTimeout(r, 1000 * Math.pow(2, attempt)));
+          clearTimeout(timer);
+          lastErr = err.name === 'AbortError'
+            ? new Error('انتهت مهلة الاتصال بالخادم (25 ثانية). تحقق من اتصال الإنترنت أو من إعدادات Vercel.')
+            : err;
+          if (attempt < 1) {
+            await new Promise(r => setTimeout(r, 800));
           }
         }
       }
