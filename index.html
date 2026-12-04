@@ -2790,10 +2790,10 @@ ${summary}
                   `).join('')}
                 </tbody>
               </table>
-              ${buildSignaturesBlockHtml(t.name, sch.principalName, true)}
             </div>
           `;
         });
+        html += buildSignaturesBlockHtml(t.name, sch.principalName, true);
       }
 
       if (opts.includeIdp) {
