@@ -69,12 +69,11 @@ export default async function handler(req, res) {
     ...(body.generationConfig ? { generationConfig: body.generationConfig } : {})
   };
 
-  // قائمة النماذج الفعّالة والمتاحة على الطبقة المجانية مع التبديل التلقائي عند الضغط أو عدم التوفر
+  // قائمة النماذج الفعّالة والمتاحة مع التبديل التلقائي عند الضغط أو عدم التوفر
   const models = [
-    'gemini-3.5-flash-lite',
-    'gemini-3.6-flash',
-    'gemini-3.8-flash',
-    'gemini-2.5-flash'
+    'gemini-2.5-flash',
+    'gemini-2.5-flash-lite',
+    'gemini-2.0-flash'
   ];
 
   let lastStatus = 500;
