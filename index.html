@@ -1398,6 +1398,15 @@
       return '/api/gemini';
     }
 
+    function extractGeminiText(data) {
+      const parts = data?.candidates?.[0]?.content?.parts;
+      if (!Array.isArray(parts)) return '';
+      const answerPart =
+        parts.find(p => p && typeof p.text === 'string' && !p.thought) ||
+        parts.find(p => p && typeof p.text === 'string');
+      return answerPart?.text || '';
+    }
+
     async function callGeminiAPI({ contents, responseSchema = null }) {
       const generationConfig = responseSchema
         ? { responseMimeType: 'application/json', responseSchema }
@@ -1430,7 +1439,7 @@
 
         const url = resolveProxyEndpoint();
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 30000);
+        const timer = setTimeout(() => controller.abort(), 60000);
 
         try {
           const res = await fetch(url, {
@@ -1459,13 +1468,13 @@
             throw new Error(msg);
           }
 
-          const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+          const text = extractGeminiText(data);
           if (!text) throw new Error('لم يرد نص من المستشار الذكي، يرجى المحاولة مجددًا.');
           return text;
         } catch (err) {
           clearTimeout(timer);
           if (err.name === 'AbortError') {
-            throw new Error('انتهت مهلة الاتصال بالخادم (30 ثانية). تحقق من الإنترنت أو أعد المحاولة.');
+            throw new Error('انتهت مهلة الاتصال بالخادم (60 ثانية). تحقق من الإنترنت أو أعد المحاولة.');
           }
           throw err;
         }
@@ -1476,11 +1485,11 @@
         throw new Error('يرجى إدخال مفتاح Gemini API في تبويب الإعدادات.');
       }
 
-      const models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
+      const models = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-4-hydrogen'];
       let lastErr = null;
       for (const modelName of models) {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 30000);
+        const timer = setTimeout(() => controller.abort(), 60000);
         try {
           const directUrl = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(key)}`;
           const res = await fetch(directUrl, {
@@ -1491,8 +1500,9 @@
           });
           clearTimeout(timer);
           const data = await res.json().catch(() => ({}));
-          if (res.ok && data?.candidates?.[0]?.content?.parts?.[0]?.text) {
-            return data.candidates[0].content.parts[0].text;
+          const replyText = extractGeminiText(data);
+          if (res.ok && replyText) {
+            return replyText;
           }
           lastErr = new Error(data?.error?.message || `خطأ (${res.status})`);
         } catch (err) {
@@ -2713,6 +2723,12 @@ ${summary}
 
     function showVercelGuideModal() {
       const code = [
+        "function extractReplyText(data) {",
+        "  const parts = data?.candidates?.[0]?.content?.parts;",
+        "  if (!Array.isArray(parts)) return '';",
+        "  const answerPart = parts.find(p => p && typeof p.text === 'string' && !p.thought) || parts.find(p => p && typeof p.text === 'string');",
+        "  return answerPart?.text || '';",
+        "}",
         "export default async function handler(req, res) {",
         "  res.setHeader('Access-Control-Allow-Origin', '*');",
         "  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');",
@@ -2752,7 +2768,7 @@ ${summary}
         "    ...(body.generationConfig ? { generationConfig: body.generationConfig } : {})",
         "  };",
         "",
-        "  const models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];",
+        "  const models = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-4-hydrogen'];",
         "  let lastStatus = 500;",
         "  let lastMsg = 'فشل الاتصال بنماذج Gemini';",
         "  for (const model of models) {",
@@ -2762,7 +2778,7 @@ ${summary}
         "      body: JSON.stringify(geminiBody)",
         "    });",
         "    const d = await r.json().catch(() => ({}));",
-        "    if (r.ok && d?.candidates?.[0]?.content?.parts?.[0]?.text) {",
+        "    if (r.ok && extractReplyText(d)) {",
         "      return res.status(200).json({ ...d, proxyReached: true, usedModel: model });",
         "    }",
         "    lastStatus = r.status;",
