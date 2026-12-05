@@ -2,6 +2,15 @@
  * خادم المدرسة الوسيط على Vercel (Serverless Function)
  * يحمي مفتاح GEMINI_API_KEY على الخادم ويتحقق من رمز المدرسة المشترك SCHOOL_CODE
  */
+function extractReplyText(data) {
+  const parts = data?.candidates?.[0]?.content?.parts;
+  if (!Array.isArray(parts)) return '';
+  const answerPart =
+    parts.find(p => p && typeof p.text === 'string' && !p.thought) ||
+    parts.find(p => p && typeof p.text === 'string');
+  return answerPart?.text || '';
+}
+
 export default async function handler(req, res) {
   // ترويسات السماح بالاتصال وتعريف مصدر الخادم للتشخيص الدقيق
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -69,11 +78,12 @@ export default async function handler(req, res) {
     ...(body.generationConfig ? { generationConfig: body.generationConfig } : {})
   };
 
-  // قائمة النماذج الفعّالة والمتاحة مع التبديل التلقائي عند الضغط أو عدم التوفر
+  // قائمة النماذج الفعّالة والمعتمدة في Gemini API مع التبديل التلقائي عند الضغط أو عدم التوفر
   const models = [
-    'gemini-2.5-flash',
-    'gemini-2.5-flash-lite',
-    'gemini-2.0-flash'
+    'gemini-3.8-flash',
+    'gemini-3.6-flash',
+    'gemini-3.5-flash-lite',
+    'gemini-4-hydrogen'
   ];
 
   let lastStatus = 500;
@@ -91,8 +101,9 @@ export default async function handler(req, res) {
       );
 
       const data = await response.json().catch(() => ({}));
+      const replyText = extractReplyText(data);
 
-      if (response.ok && data?.candidates?.[0]?.content?.parts?.[0]?.text) {
+      if (response.ok && replyText) {
         return res.status(200).json({ ...data, proxyReached: true, usedModel: model });
       }
 
