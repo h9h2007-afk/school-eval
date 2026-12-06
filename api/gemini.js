@@ -1,10 +1,11 @@
 /**
  * خادم المدرسة الوسيط على Vercel (Serverless Function)
  * يحمي مفتاح GEMINI_API_KEY على الخادم ويتحقق من رمز المدرسة المشترك SCHOOL_CODE
- * مزوّد بمهلة سريعة لكل نموذج (18 ثانية) وتبديل فوري للنموذج الأسرع لتفادي التأخير
+ * مضبوط على أسرع نماذج الجيل الثالث (3.5 Flash-Lite ← 3.6 Flash ← 3.8 Flash)
+ * مع تقليل مستوى التفكير (minimal/low) لإتمام تحليل الشواهد خلال ثوانٍ دون بلوغ مهلة الانتظار
  */
 
-const PER_MODEL_TIMEOUT_MS = 18000;
+export const maxDuration = 60;
 
 function extractReplyText(data) {
   const parts = data?.candidates?.[0]?.content?.parts;
@@ -13,6 +14,26 @@ function extractReplyText(data) {
     parts.find(p => p && typeof p.text === 'string' && !p.thought) ||
     parts.find(p => p && typeof p.text === 'string');
   return answerPart?.text || '';
+}
+
+async function callSingleGeminiModel(apiKey, modelName, bodyObj, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(bodyObj),
+        signal: controller.signal
+      }
+    );
+    const data = await response.json().catch(() => ({}));
+    return { response, data };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export default async function handler(req, res) {
@@ -77,37 +98,57 @@ export default async function handler(req, res) {
     });
   }
 
-  // قائمة النماذج الفعّالة مرتبة حسب التوازن بين الدقة والسرعة مع التبديل الفوري عند البطء أو الضغط
+  // ترتيب النماذج من الأسرع والأكثر استقرارًا مع ضبط مستوى التفكير السريع لتفادي التأخير
   const models = [
-    'gemini-3.8-flash',
-    'gemini-3.5-flash-lite',
-    'gemini-3.6-flash',
-    'gemini-4-hydrogen'
+    { name: 'gemini-3.5-flash-lite', thinkingLevel: 'minimal', timeoutMs: 14000 },
+    { name: 'gemini-3.6-flash', thinkingLevel: 'low', timeoutMs: 15000 },
+    { name: 'gemini-3.8-flash', thinkingLevel: 'low', timeoutMs: 16000 },
+    { name: 'gemini-3.1-flash-lite', thinkingLevel: 'minimal', timeoutMs: 12000 }
   ];
 
   let lastStatus = 500;
   let lastErrorMsg = 'فشل الاتصال بنماذج الذكاء الاصطناعي';
 
   for (const model of models) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), PER_MODEL_TIMEOUT_MS);
+    const baseGenConfig = {
+      ...(geminiBody.generationConfig || {}),
+      // رفع حد المخرجات لئلا تستهلك رموز التفكير السقف وتقطع JSON
+      maxOutputTokens: Math.max(Number(geminiBody.generationConfig?.maxOutputTokens || 0), 1400)
+    };
+
+    const bodyWithThinking = {
+      ...geminiBody,
+      generationConfig: {
+        ...baseGenConfig,
+        thinkingConfig: { thinkingLevel: model.thinkingLevel }
+      }
+    };
+
     try {
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(geminiBody),
-          signal: controller.signal
-        }
+      let { response, data } = await callSingleGeminiModel(
+        apiKey,
+        model.name,
+        bodyWithThinking,
+        model.timeoutMs
       );
-      clearTimeout(timer);
 
-      const data = await response.json().catch(() => ({}));
+      // في حال رفض نموذج معامل thinkingConfig لأي سبب نعيد المحاولة بدونه مباشرة
+      if (
+        response.status === 400 &&
+        /thinking/i.test(data?.error?.message || '')
+      ) {
+        const retryBody = { ...geminiBody, generationConfig: baseGenConfig };
+        ({ response, data } = await callSingleGeminiModel(
+          apiKey,
+          model.name,
+          retryBody,
+          model.timeoutMs
+        ));
+      }
+
       const replyText = extractReplyText(data);
-
       if (response.ok && replyText) {
-        return res.status(200).json({ ...data, proxyReached: true, usedModel: model });
+        return res.status(200).json({ ...data, proxyReached: true, usedModel: model.name });
       }
 
       lastStatus = response.status;
@@ -115,7 +156,7 @@ export default async function handler(req, res) {
 
       const shouldFallback =
         [404, 429, 500, 502, 503, 504].includes(response.status) ||
-        /high demand|overloaded|unavailable|not found|no longer available|deprecated/i.test(lastErrorMsg);
+        /high demand|overloaded|unavailable|not found|no longer available|deprecated|quota/i.test(lastErrorMsg);
 
       if (!shouldFallback) {
         return res.status(response.status).json({
@@ -124,11 +165,11 @@ export default async function handler(req, res) {
         });
       }
     } catch (err) {
-      clearTimeout(timer);
       lastStatus = err.name === 'AbortError' ? 504 : 500;
-      lastErrorMsg = err.name === 'AbortError'
-        ? `تجاوز النموذج (${model}) مهلة الاستجابة السريعة`
-        : (err.message || 'خطأ في الاتصال بخوادم Google');
+      lastErrorMsg =
+        err.name === 'AbortError'
+          ? `تجاوز النموذج (${model.name}) مهلة الاستجابة السريعة`
+          : err.message || 'خطأ في الاتصال بخوادم Google';
     }
   }
 
