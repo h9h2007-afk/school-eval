@@ -1,7 +1,11 @@
 /**
  * خادم المدرسة الوسيط على Vercel (Serverless Function)
  * يحمي مفتاح GEMINI_API_KEY على الخادم ويتحقق من رمز المدرسة المشترك SCHOOL_CODE
+ * مزوّد بمهلة سريعة لكل نموذج (18 ثانية) وتبديل فوري للنموذج الأسرع لتفادي التأخير
  */
+
+const PER_MODEL_TIMEOUT_MS = 18000;
+
 function extractReplyText(data) {
   const parts = data?.candidates?.[0]?.content?.parts;
   if (!Array.isArray(parts)) return '';
@@ -12,7 +16,6 @@ function extractReplyText(data) {
 }
 
 export default async function handler(req, res) {
-  // ترويسات السماح بالاتصال وتعريف مصدر الخادم للتشخيص الدقيق
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-School-Code');
@@ -23,66 +26,62 @@ export default async function handler(req, res) {
     return res.status(200).end();
   }
 
-  // استجابة فحص سريع عند فتح الرابط /api/gemini مباشرة من المتصفح
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  const expectedCode = (process.env.SCHOOL_CODE || '').trim();
+
   if (req.method === 'GET') {
     return res.status(200).json({
       ok: true,
       proxyReached: true,
       service: 'school-eval-gemini-proxy',
-      hasApiKey: Boolean((process.env.GEMINI_API_KEY || '').trim()),
-      hasSchoolCode: Boolean((process.env.SCHOOL_CODE || '').trim())
+      hasApiKey: Boolean(apiKey),
+      requiresSchoolCode: Boolean(expectedCode)
     });
   }
 
   if (req.method !== 'POST') {
-    return res.status(405).json({ proxyReached: true, error: 'Method Not Allowed' });
+    return res.status(405).json({ proxyReached: true, error: { message: 'Method Not Allowed' } });
   }
 
-  // التحقق من رمز دخول المدرسة المشترك
-  const expectedCode = (process.env.SCHOOL_CODE || '').trim();
   const providedCode = (req.headers['x-school-code'] || '').trim();
   if (expectedCode && providedCode !== expectedCode) {
     return res.status(401).json({
       proxyReached: true,
-      error: 'رمز دخول المدرسة غير صحيح، تأكد من مطابقته لمتغير SCHOOL_CODE في Vercel.'
+      error: { message: 'رمز دخول المدرسة (SCHOOL_CODE) غير صحيح أو غير مُدخل في تبويب الإعدادات.' }
     });
   }
 
-  // التحقق من وجود مفتاح Gemini API في متغيرات Vercel
-  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
   if (!apiKey) {
     return res.status(500).json({
       proxyReached: true,
-      error: 'مفتاح GEMINI_API_KEY غير مضاف في إعدادات Environment Variables في Vercel.'
+      error: { message: 'مفتاح GEMINI_API_KEY غير مضاف في إعدادات Environment Variables في Vercel.' }
     });
   }
 
-  // تحليل جسم الطلب بأمان سواء وصل ككائن JSON أو كنص
-  let parsedBody = req.body || {};
-  if (typeof parsedBody === 'string') {
+  let geminiBody = req.body || {};
+  if (typeof geminiBody === 'string') {
     try {
-      parsedBody = JSON.parse(parsedBody);
+      geminiBody = JSON.parse(geminiBody);
     } catch (_) {
-      return res.status(400).json({ proxyReached: true, error: 'صيغة الطلب غير صالحة (JSON).' });
+      return res.status(400).json({
+        proxyReached: true,
+        error: { message: 'صيغة الطلب المرسل للخادم غير صالحة (JSON).' }
+      });
     }
   }
 
-  const body = parsedBody?.payload || parsedBody || {};
-  if (!Array.isArray(body.contents) || !body.contents.length) {
-    return res.status(400).json({ proxyReached: true, error: 'محتوى الطلب (contents) فارغ أو غير صالح.' });
+  if (!Array.isArray(geminiBody.contents) || !geminiBody.contents.length) {
+    return res.status(400).json({
+      proxyReached: true,
+      error: { message: 'محتوى الطلب (contents) مفقود.' }
+    });
   }
 
-  const geminiBody = {
-    contents: body.contents,
-    ...(body.systemInstruction ? { systemInstruction: body.systemInstruction } : {}),
-    ...(body.generationConfig ? { generationConfig: body.generationConfig } : {})
-  };
-
-  // قائمة النماذج الفعّالة والمعتمدة في Gemini API مع التبديل التلقائي عند الضغط أو عدم التوفر
+  // قائمة النماذج الفعّالة مرتبة حسب التوازن بين الدقة والسرعة مع التبديل الفوري عند البطء أو الضغط
   const models = [
     'gemini-3.8-flash',
-    'gemini-3.6-flash',
     'gemini-3.5-flash-lite',
+    'gemini-3.6-flash',
     'gemini-4-hydrogen'
   ];
 
@@ -90,15 +89,19 @@ export default async function handler(req, res) {
   let lastErrorMsg = 'فشل الاتصال بنماذج الذكاء الاصطناعي';
 
   for (const model of models) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), PER_MODEL_TIMEOUT_MS);
     try {
       const response = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(geminiBody)
+          body: JSON.stringify(geminiBody),
+          signal: controller.signal
         }
       );
+      clearTimeout(timer);
 
       const data = await response.json().catch(() => ({}));
       const replyText = extractReplyText(data);
@@ -121,8 +124,11 @@ export default async function handler(req, res) {
         });
       }
     } catch (err) {
-      lastStatus = 500;
-      lastErrorMsg = err.message || 'خطأ في الاتصال بخوادم Google';
+      clearTimeout(timer);
+      lastStatus = err.name === 'AbortError' ? 504 : 500;
+      lastErrorMsg = err.name === 'AbortError'
+        ? `تجاوز النموذج (${model}) مهلة الاستجابة السريعة`
+        : (err.message || 'خطأ في الاتصال بخوادم Google');
     }
   }
 
