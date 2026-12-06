@@ -673,8 +673,8 @@
           const img = new Image();
           img.onerror = () => reject(new Error('ملف الصورة غير صالح أو تالف.'));
           img.onload = () => {
-            // تقليص الأبعاد إلى 960 بكسل وجودة 0.62 يحافظ على وضوح النص العربي ويسرّع التحليل لأكثر من الضعف
-            const maxDim = 960;
+            // تقليص الأبعاد إلى 820 بكسل وجودة 0.58 يحافظ على وضوح النص العربي ويضاعف سرعة التحليل
+            const maxDim = 820;
             let w = img.width;
             let h = img.height;
             if (w > maxDim || h > maxDim) {
@@ -694,7 +694,7 @@
             ctx.fillRect(0, 0, w, h);
             ctx.drawImage(img, 0, 0, w, h);
 
-            const dataUrl = canvas.toDataURL('image/jpeg', 0.62);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.58);
             const base64 = dataUrl.split(',')[1] || '';
             const approxBytes = Math.round((base64.length * 3) / 4);
             resolve({
@@ -722,7 +722,7 @@
       const textScanPages = Math.min(pdf.numPages, 5);
       let combinedText = '';
 
-      // استخراج النص أولًا من حتى 5 صفحات ليكون التحليل دقيقًا وسريعًا
+      // استخراج النص أولًا من حتى 5 صفحات ليكون التحليل دقيقًا وفوريًا
       for (let p = 1; p <= textScanPages; p++) {
         try {
           const page = await pdf.getPage(p);
@@ -732,20 +732,20 @@
         } catch (_) {}
       }
 
-      // إذا احتوى الملف نصًا غنيًا نكتفي بتصوير أول صفحتين فقط، وإلا نصوّر حتى 3 صفحات بدقة خفيفة وسريعة
-      const maxRenderPages = Math.min(pdf.numPages, combinedText.length >= 350 ? 2 : 3);
+      // إذا كان النص المستخرج غنيًا نكتفي بصورة واحدة للمعاينة البصرية، وإلا نصوّر صفحتين بدقة خفيفة
+      const maxRenderPages = Math.min(pdf.numPages, combinedText.length >= 250 ? 1 : 2);
       const outputs = [];
 
       for (let p = 1; p <= maxRenderPages; p++) {
         const page = await pdf.getPage(p);
-        const viewport = page.getViewport({ scale: 1.05 });
+        const viewport = page.getViewport({ scale: 0.95 });
         const canvas = document.createElement('canvas');
         canvas.width = viewport.width;
         canvas.height = viewport.height;
         const ctx = canvas.getContext('2d');
         await page.render({ canvasContext: ctx, viewport }).promise;
 
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.6);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.56);
         const base64 = dataUrl.split(',')[1] || '';
         const approxBytes = Math.round((base64.length * 3) / 4);
         outputs.push({
@@ -755,7 +755,7 @@
           base64,
           sizeBytes: approxBytes,
           compressed: true,
-          extractedText: p === 1 ? combinedText.slice(0, 4000) : ''
+          extractedText: p === 1 ? combinedText.slice(0, 4500) : ''
         });
       }
       return outputs;
@@ -848,7 +848,7 @@
         },
         generationConfig: {
           temperature: options.temperature ?? 0.2,
-          maxOutputTokens: options.maxOutputTokens ?? 750,
+          maxOutputTokens: options.maxOutputTokens ?? 1400,
           ...(options.responseMimeType ? { responseMimeType: options.responseMimeType } : {}),
           ...(options.responseSchema ? { responseSchema: options.responseSchema } : {})
         }
@@ -864,7 +864,7 @@
       const directKey = (state.aiConfig.directApiKey || '').trim();
 
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 50000);
+      const timer = setTimeout(() => controller.abort(), 55000);
 
       try {
         if (proxyUrl && !directKey) {
@@ -893,19 +893,31 @@
 
           const reply = extractGeminiText(data);
           if (!reply) throw new Error('لم يرد نص من نموذج الذكاء الاصطناعي.');
-          return { text: reply, usedModel: data.usedModel || 'gemini-3.8-flash' };
+          return { text: reply, usedModel: data.usedModel || 'gemini-3.5-flash-lite' };
         }
 
         if (directKey) {
-          const fallbackModels = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-4-hydrogen'];
+          const fallbackModels = [
+            { name: 'gemini-3.5-flash-lite', thinkingLevel: 'minimal' },
+            { name: 'gemini-3.6-flash', thinkingLevel: 'low' },
+            { name: 'gemini-3.8-flash', thinkingLevel: 'low' },
+            { name: 'gemini-3.1-flash-lite', thinkingLevel: 'minimal' }
+          ];
           let lastErr = 'تعذر الاتصال بنماذج Gemini.';
           for (const m of fallbackModels) {
+            const directPayload = {
+              ...payload,
+              generationConfig: {
+                ...payload.generationConfig,
+                thinkingConfig: { thinkingLevel: m.thinkingLevel }
+              }
+            };
             const res = await fetch(
-              `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(directKey)}`,
+              `https://generativelanguage.googleapis.com/v1beta/models/${m.name}:generateContent?key=${encodeURIComponent(directKey)}`,
               {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: serialized,
+                body: JSON.stringify(directPayload),
                 signal: controller.signal
               }
             );
@@ -913,7 +925,7 @@
             const reply = extractGeminiText(data);
             if (res.ok && reply) {
               clearTimeout(timer);
-              return { text: reply, usedModel: m };
+              return { text: reply, usedModel: m.name };
             }
             lastErr = data?.error?.message || `خطأ (${res.status})`;
             if (![404, 429, 500, 502, 503, 504].includes(res.status)) break;
@@ -927,92 +939,147 @@
       } catch (err) {
         clearTimeout(timer);
         if (err.name === 'AbortError') {
-          throw new Error('انتهت مهلة الانتظار (50 ثانية). جرّب تقليل عدد الشواهد المرفقة أو أعد المحاولة الآن.');
+          throw new Error('انتهت مهلة الانتظار (55 ثانية) بسبب بطء خوادم Google أو كبر حجم الملفات. أعد المحاولة الآن.');
         }
         throw err;
       }
     }
-
-    // =========================================================================
-    // 6. وحدة الربط والمزامنة الآمنة مع بوابة «واعد» عبر خادم Vercel (/api/waed)
-    // =========================================================================
-
-    function resolveWaedEndpoint() {
-      const customGemini = (state.aiConfig.proxyUrl || '').trim();
-      if (customGemini && customGemini.includes('/api/gemini')) {
-        return customGemini.replace('/api/gemini', '/api/waed');
-      }
-      return '/api/waed';
-    }
-
-    function normalizeArabicForMatch(text) {
-      return String(text || '')
-        .replace(/[\u064B-\u065F\u0670]/g, '')
-        .replace(/[أإآ]/g, 'ا')
-        .replace(/ة/g, 'ه')
-        .replace(/ى/g, 'ي')
-        .replace(/[^\u0621-\u064A0-9a-zA-Z\s]/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim()
-        .toLowerCase();
-    }
-
-    function matchWaedCriterionId(rawKey, rawTitle, rawIndex) {
-      const criteria = MODELS.teacher.criteria;
-      const keyStr = String(rawKey ?? '').trim().toLowerCase();
-
-      if (criteria.some(c => c.id === keyStr)) return keyStr;
-
-      const numCandidate = Number(rawIndex || (keyStr.match(/\d+/)?.[0] || 0));
-      if (numCandidate >= 1 && numCandidate <= criteria.length) {
-        return criteria[numCandidate - 1].id;
-      }
-
-      const normTitle = normalizeArabicForMatch(rawTitle || rawKey);
-      if (!normTitle) return null;
-
-      for (const c of criteria) {
-        const normC = normalizeArabicForMatch(c.title);
-        if (normC === normTitle || normC.includes(normTitle) || normTitle.includes(normC)) {
-          return c.id;
+    function selectRepresentativeImagesForAi(files, maxImages = 4) {
+      const valid = (files || []).filter(f => f && f.base64);
+      if (valid.length <= maxImages) return valid;
+      const picked = [];
+      const seenDocs = new Set();
+      // أولًا نأخذ صورة ممثّلة من كل مستند مستقل ليشمل التقييم جميع الشواهد
+      for (const f of valid) {
+        const docKey = String(f.sourceDocName || f.name).replace(/\s*\(ص\s*\d+\/\d+\)\s*$/, '').trim();
+        if (!seenDocs.has(docKey)) {
+          seenDocs.add(docKey);
+          picked.push(f);
+          if (picked.length >= maxImages) return picked;
         }
       }
-
-      const titleTokens = normTitle.split(' ').filter(w => w.length > 2);
-      let bestId = null;
-      let bestRatio = 0;
-      for (const c of criteria) {
-        const cTokens = normalizeArabicForMatch(c.title).split(' ').filter(w => w.length > 2);
-        if (!cTokens.length || !titleTokens.length) continue;
-        const hits = titleTokens.filter(t => cTokens.includes(t)).length;
-        const ratio = hits / Math.min(cTokens.length, titleTokens.length);
-        if (ratio > bestRatio) {
-          bestRatio = ratio;
-          bestId = c.id;
+      // ثم نكمل المتبقي حتى الحد الأقصى السريع (4 صور)
+      for (const f of valid) {
+        if (!picked.includes(f)) {
+          picked.push(f);
+          if (picked.length >= maxImages) break;
         }
       }
-      return bestRatio >= 0.5 ? bestId : null;
+      return picked;
     }
 
-    async function callWaedProxy(payload) {
-      const code = (state.aiConfig.schoolCode || '').trim();
-      if (!code) {
-        throw new Error('يرجى إدخال «رمز دخول المدرسة (SCHOOL_CODE)» أولًا في الإعدادات أو داخل نافذة الاستيراد.');
+    async function analyzeCriterionEvidence(criterionId) {
+      const model = getCurrentModel();
+      const c = model.criteria.find(x => x.id === criterionId);
+      if (!c) return;
+
+      const files = state.currentTeacher.attachments[criterionId] || [];
+      const note = (state.currentTeacher.notes[criterionId] || '').trim();
+      if (!files.length && !note) {
+        showToast('أرفق شاهدًا واحدًا على الأقل أو اكتب ملاحظاتك قبل التحليل.', 'warning');
+        return;
       }
 
-      const url = resolveWaedEndpoint();
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 30000);
+      const btn = document.getElementById(`analyzeBtn_${criterionId}`);
+      const startedAt = Date.now();
+      let phaseLabel = 'جاري تجهيز الشواهد...';
+      let tickTimer = null;
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = `<span>⏳</span><span>${phaseLabel} (0ث)</span>`;
+        tickTimer = setInterval(() => {
+          const sec = Math.floor((Date.now() - startedAt) / 1000);
+          const curBtn = document.getElementById(`analyzeBtn_${criterionId}`);
+          if (curBtn) curBtn.innerHTML = `<span>⏳</span><span>${phaseLabel} (${sec}ث)</span>`;
+        }, 1000);
+      }
 
       try {
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-School-Code': code
+        // سحب الملفات غير المحضّرة بالتوازي إذا كانت قادمة من بوابة واعد
+        const preparedChunks = await Promise.all(
+          files.map(async f => {
+            if (f.base64) return [f];
+            if (f.waedSynced && f.signedUrl) {
+              try {
+                return await downloadAndPrepareWaedFile(f);
+              } catch (dlErr) {
+                showToast(`تعذر تجهيز «${f.name}» للتحليل: ${dlErr.message}`, 'warning');
+                return [];
+              }
+            }
+            return [];
+          })
+        );
+        const filesForAi = preparedChunks.flat();
+        if (filesForAi.length) {
+          state.currentTeacher.attachments[criterionId] = filesForAi;
+        }
+
+        phaseLabel = 'جاري التحليل الذكي...';
+        const distinctDocCount = countDistinctUploadedDocs(filesForAi);
+        const allDocNames = Array.from(
+          new Set(
+            filesForAi.map(f => String(f.sourceDocName || f.name).replace(/\s*\(ص\s*\d+\/\d+\)\s*$/, '').trim())
+          )
+        );
+        const visualFilesToSend = selectRepresentativeImagesForAi(filesForAi, 4);
+        const extractedTexts = filesForAi
+          .map((f, i) => (f.extractedText ? `نص مستخرج من المرفق (${i + 1} - ${f.name}):\n${f.extractedText}` : ''))
+          .filter(Boolean)
+          .join('\n\n');
+
+        const promptText = `قيّم الشواهد والملاحظات التالية بصرامة وعدالة تامة وفق «ميزان التقييم العادل» وضابط منع المجاملة:
+- النموذج الوظيفي: ${model.label}
+- اسم شاغل الوظيفة: ${state.currentTeacher.name || 'غير محدد'}
+- المعيار المقيَّم: ${c.title} (الوزن: ${c.weight}%)
+- وصف المعيار: ${c.desc}
+- الشواهد المقترحة في الدليل: ${c.evidence}
+- عدد المستندات/الملفات المستقلة المرفقة: ${distinctDocCount} مستند (${allDocNames.join('، ') || 'بدون ملفات'})
+- ملاحظات الوكيل / المقيم: ${note || 'لا توجد ملاحظات مكتوبة'}
+${extractedTexts ? `\n${extractedTexts}` : ''}
+
+قاعدة حاسمة: إذا كان المعروض شاهدًا فرديًا واحدًا أو ممارسة واحدة فقط، فيُمنع منح (4) أو (5) نهائيًا ويكون السقف الأعلى (3) إن كان متقنًا وشاملًا، أو (2) إن كان جزئيًا، أو (1) إن كان صورة صامتة/غير مرتبطة.
+أعد JSON موجزًا ودقيقًا مطابقًا للمخطط فقط.`;
+
+        const parts = [{ text: promptText }];
+        visualFilesToSend.forEach(f => {
+          parts.push({
+            inlineData: {
+              mimeType: f.mimeType,
+              data: f.base64
+            }
+          });
+        });
+
+        const schema = {
+          type: 'OBJECT',
+          properties: {
+            suggestedScore: { type: 'INTEGER' },
+            evidenceCountReal: { type: 'INTEGER' },
+            hasValueAdded: { type: 'BOOLEAN' },
+            hasMeasuredImpact: { type: 'BOOLEAN' },
+            justification: { type: 'STRING' },
+            strengths: { type: 'STRING' },
+            gapsOrNeeded: { type: 'STRING' },
+            conciseNote: { type: 'STRING' }
           },
-          body: JSON.stringify(payload),
-          signal: controller.signal
+          required: [
+            'suggestedScore',
+            'evidenceCountReal',
+            'hasValueAdded',
+            'hasMeasuredImpact',
+            'justification',
+            'strengths',
+            'gapsOrNeeded',
+            'conciseNote'
+          ]
+        };
+
+        const { text, usedModel } = await callGeminiApi([{ role: 'user', parts }], {
+          responseMimeType: 'application/json',
+          responseSchema: schema,
+          temperature: 0.15,
+          maxOutputTokens: 1400
         });
         clearTimeout(timer);
 
@@ -2877,7 +2944,7 @@ ${summaryLines}
         <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 class="text-sm sm:text-base font-black text-slate-900">🤖 إعدادات خادم الذكاء الاصطناعي (Vercel + Gemini 3.8 Flash)</h3>
+              <h3 class="text-sm sm:text-base font-black text-slate-900">🤖 إعدادات خادم الذكاء الاصطناعي (Vercel + Gemini 3.5 Flash-Lite / 3.8 Flash)</h3>
               <p class="text-xs text-slate-500">يتم الاتصال الآمن عبر <span dir="ltr" class="font-mono">/api/gemini</span> دون كشف مفتاح API في المتصفح</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
