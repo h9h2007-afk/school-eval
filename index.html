@@ -496,11 +496,11 @@
 
     function stripHeavyAttachmentsForStorage(teacher) {
       const clone = JSON.parse(JSON.stringify(teacher));
-      // لا نخزن صور base64 الضخمة في localStorage لتجنب امتلاء الحصة التخزينية، مع حفظ البيانات النصية بالكامل
       Object.keys(clone.attachments || {}).forEach(cid => {
         if (Array.isArray(clone.attachments[cid])) {
           clone.attachments[cid] = clone.attachments[cid].map(f => ({
             name: f.name,
+            sourceDocName: f.sourceDocName || f.name,
             mimeType: f.mimeType,
             sizeBytes: f.sizeBytes,
             compressed: Boolean(f.compressed),
@@ -662,7 +662,7 @@
     }
 
     // =========================================================================
-    // 4. ضغط الصور ومعالجة ملفات PDF قبل التحليل
+    // 4. ضغط الصور ومعالجة ملفات PDF بسرعة عالية قبل التحليل
     // =========================================================================
 
     async function compressImageFile(file) {
@@ -673,7 +673,8 @@
           const img = new Image();
           img.onerror = () => reject(new Error('ملف الصورة غير صالح أو تالف.'));
           img.onload = () => {
-            const maxDim = 1280;
+            // تقليص الأبعاد إلى 960 بكسل وجودة 0.62 يحافظ على وضوح النص العربي ويسرّع التحليل لأكثر من الضعف
+            const maxDim = 960;
             let w = img.width;
             let h = img.height;
             if (w > maxDim || h > maxDim) {
@@ -693,11 +694,12 @@
             ctx.fillRect(0, 0, w, h);
             ctx.drawImage(img, 0, 0, w, h);
 
-            const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.62);
             const base64 = dataUrl.split(',')[1] || '';
             const approxBytes = Math.round((base64.length * 3) / 4);
             resolve({
               name: file.name,
+              sourceDocName: file.name,
               mimeType: 'image/jpeg',
               base64,
               sizeBytes: approxBytes,
@@ -717,35 +719,43 @@
       }
       const arrayBuffer = await file.arrayBuffer();
       const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-      const maxPages = Math.min(pdf.numPages, 4);
-      const outputs = [];
+      const textScanPages = Math.min(pdf.numPages, 5);
       let combinedText = '';
 
-      for (let p = 1; p <= maxPages; p++) {
-        const page = await pdf.getPage(p);
+      // استخراج النص أولًا من حتى 5 صفحات ليكون التحليل دقيقًا وسريعًا
+      for (let p = 1; p <= textScanPages; p++) {
         try {
+          const page = await pdf.getPage(p);
           const tc = await page.getTextContent();
           const pageTxt = tc.items.map(it => it.str).join(' ').trim();
           if (pageTxt) combinedText += `[صفحة ${p}] ${pageTxt}\n`;
         } catch (_) {}
+      }
 
-        const viewport = page.getViewport({ scale: 1.25 });
+      // إذا احتوى الملف نصًا غنيًا نكتفي بتصوير أول صفحتين فقط، وإلا نصوّر حتى 3 صفحات بدقة خفيفة وسريعة
+      const maxRenderPages = Math.min(pdf.numPages, combinedText.length >= 350 ? 2 : 3);
+      const outputs = [];
+
+      for (let p = 1; p <= maxRenderPages; p++) {
+        const page = await pdf.getPage(p);
+        const viewport = page.getViewport({ scale: 1.05 });
         const canvas = document.createElement('canvas');
         canvas.width = viewport.width;
         canvas.height = viewport.height;
         const ctx = canvas.getContext('2d');
         await page.render({ canvasContext: ctx, viewport }).promise;
 
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.68);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.6);
         const base64 = dataUrl.split(',')[1] || '';
         const approxBytes = Math.round((base64.length * 3) / 4);
         outputs.push({
           name: `${file.name} (ص ${p}/${pdf.numPages})`,
+          sourceDocName: file.name,
           mimeType: 'image/jpeg',
           base64,
           sizeBytes: approxBytes,
           compressed: true,
-          extractedText: p === 1 ? combinedText.slice(0, 3500) : ''
+          extractedText: p === 1 ? combinedText.slice(0, 4000) : ''
         });
       }
       return outputs;
@@ -791,7 +801,7 @@
     }
 
     // =========================================================================
-    // 5. الاتصال بالذكاء الاصطناعي عبر خادم Vercel (/api/gemini)
+    // 5. الاتصال بالذكاء الاصطناعي عبر خادم Vercel (/api/gemini) وميزان التقييم الصارم
     // =========================================================================
 
     function extractGeminiText(data) {
@@ -821,13 +831,14 @@
       }
     }
 
-    const SYSTEM_PROMPT_EVALUATOR = `أنت خبير تربوي ومستشار معتمد في «الدليل الإرشادي لإدارة الأداء الوظيفي لشاغلي الوظائف التعليمية (الإصدار الثاني)» بوزارة التعليم السعودية.
-التزم التزامًا صارمًا بـ «ميزان التقييم العادل»:
-1. الدرجة (3 - وافق التوقعات) هي الأصل العادل لمن أدى المطلوب منه بانضباط وتقارير منظمة دون مجاملة.
-2. الدرجة (4 - تخطى التوقعات) تتطلب قيمة مضافة واضحة وارتباطًا بصميم المعيار وتوثيقًا مقنعًا.
-3. الدرجة (5 - مثالي) لا تُمنح إلا عند وجود مبادرة نوعية/إبداعية مرتبطة بصميم المعيار + قياس أثر ميسّر موثق (قبلي/بعدي أو استبانة أو مؤشر تحسن) + استدامة أو أثر ممتد.
-4. الصور الصامتة دون وصف أو الشواهد غير المرتبطة بالمعيار لا ترفع الدرجة فوق (2 أو 3).
-5. اكتب بلغة عربية تربوية مهنية موجزة ومباشرة تراعي المسمى الوظيفي الفعلي لشاغل الوظيفة.`;
+    const SYSTEM_PROMPT_EVALUATOR = `أنت خبير تربوي صارم وموضوعي ومعتمد في «الدليل الإرشادي لإدارة الأداء الوظيفي لشاغلي الوظائف التعليمية (الإصدار الثاني)» بوزارة التعليم السعودية.
+مهمتك منع المجاملة وتطبيق «ميزان التقييم العادل» بدقة وحزم:
+1. الدرجة (1 - غير مرضٍ): تُمنح إذا كان الشاهد غير مرتبط بصميم المعيار، أو صورة صامتة بلا سياق ولا قيمة توثيقية، أو غاب الإنجاز.
+2. الدرجة (2 - بحاجة إلى تطوير): تُمنح إذا كان هناك شاهد فردي واحد جزئي أو روتيني محدود لا يغطي كامل المعيار، أو يثبت تنفيذًا لمرة واحدة فقط دون انتظام.
+3. الدرجة (3 - وافق التوقعات): هي الأصل العادل لمن أدى الواجب الوظيفي بانضباط وتقارير منظمة تغطي المعيار دون تقصير. تنبيه صارم: الدرجة (3) هي السقف الأعلى المطلق لأي شاهد فردي واحد أو ممارسة واحدة مهما كان تصميم الشاهد جميلًا أو مرتبًا.
+4. الدرجة (4 - تخطى التوقعات): يُمنع منعًا باتًا منحها لشاهد فردي واحد أو لممارسة روتينية واحدة. ولا تُمنح إلا إذا أثبتت الشواهد تعددًا وتنوعًا واستمرارية (ممارستان موثقتان فأكثر) + تغطية شاملة للمعيار + قيمة مضافة واضحة تتجاوز الواجب الوظيفي المعتاد.
+5. الدرجة (5 - مثالي): لا تُمنح إلا نادرًا وعند توافر شواهد متعددة ومستدامة (ممارستان فأكثر) + مبادرة إبداعية في صميم المعيار + قياس أثر فعلي موثق (نتائج قبلية وبعدية، أو تحسن موثق للطلاب، أو استبانة أثر).
+6. كن موجزًا ومباشرًا جدًا في الصياغة العربية لسرعة الاستجابة، وراعِ المسمى الوظيفي الفعلي لشاغل الوظيفة.`;
 
     async function callGeminiApi(contents, options = {}) {
       const payload = {
@@ -836,7 +847,8 @@
           parts: [{ text: options.systemInstruction || SYSTEM_PROMPT_EVALUATOR }]
         },
         generationConfig: {
-          temperature: options.temperature ?? 0.3,
+          temperature: options.temperature ?? 0.2,
+          maxOutputTokens: options.maxOutputTokens ?? 750,
           ...(options.responseMimeType ? { responseMimeType: options.responseMimeType } : {}),
           ...(options.responseSchema ? { responseSchema: options.responseSchema } : {})
         }
@@ -852,10 +864,9 @@
       const directKey = (state.aiConfig.directApiKey || '').trim();
 
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 60000);
+      const timer = setTimeout(() => controller.abort(), 50000);
 
       try {
-        // المسار الافتراضي الآمن: خادم المدرسة على Vercel
         if (proxyUrl && !directKey) {
           const res = await fetch(proxyUrl, {
             method: 'POST',
@@ -885,9 +896,8 @@
           return { text: reply, usedModel: data.usedModel || 'gemini-3.8-flash' };
         }
 
-        // مسار بديل للمفتاح المباشر (للتجربة المحلية فقط)
         if (directKey) {
-          const fallbackModels = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-4-hydrogen'];
+          const fallbackModels = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-4-hydrogen'];
           let lastErr = 'تعذر الاتصال بنماذج Gemini.';
           for (const m of fallbackModels) {
             const res = await fetch(
@@ -917,7 +927,7 @@
       } catch (err) {
         clearTimeout(timer);
         if (err.name === 'AbortError') {
-          throw new Error('انتهت مهلة الانتظار (60 ثانية). جرّب تقليل عدد الشواهد المرفقة في الطلب الواحد.');
+          throw new Error('انتهت مهلة الانتظار (50 ثانية). جرّب تقليل عدد الشواهد المرفقة أو أعد المحاولة الآن.');
         }
         throw err;
       }
@@ -1114,6 +1124,7 @@
           );
           return {
             name: fileName,
+            sourceDocName: fileName,
             mimeType: mime || (fileName.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg'),
             signedUrl: url,
             sizeBytes: Number(f.sizeBytes || f.size_bytes || f.size || 0),
@@ -1163,6 +1174,7 @@
 
       return processed.map(p => ({
         ...p,
+        sourceDocName: item.sourceDocName || item.name,
         waedSynced: true,
         signedUrl: item.signedUrl
       }));
@@ -1235,26 +1247,36 @@
           }
         });
 
+        // سحب وضغط ملفات الشواهد على دفعات متوازية (3 ملفات في وقت واحد) لسرعة الاستيراد
         let downloadedCount = 0;
         let failedCount = 0;
         if (ws.autoDownloadFiles && matchedItems.length) {
           const total = matchedItems.length;
-          for (let i = 0; i < total; i++) {
-            const { criterionId, item } = matchedItems[i];
-            ws.importProgress = `جاري سحب وضغط الشواهد لتحليل الذكاء الاصطناعي (${i + 1} / ${total}): ${item.name}`;
+          let completed = 0;
+          const batchSize = 3;
+          for (let start = 0; start < total; start += batchSize) {
+            const batch = matchedItems.slice(start, start + batchSize);
+            ws.importProgress = `جاري سحب وضغط الشواهد بالتوازي (${Math.min(start + batchSize, total)} / ${total})...`;
             renderWaedImportModal();
-            try {
-              const preparedList = await downloadAndPrepareWaedFile(item);
-              const arr = newRecord.attachments[criterionId] || [];
-              const pos = arr.indexOf(item);
-              if (pos >= 0) {
-                arr.splice(pos, 1, ...preparedList);
-              }
-              downloadedCount++;
-            } catch (_) {
-              item.downloadFailed = true;
-              failedCount++;
-            }
+
+            await Promise.all(
+              batch.map(async ({ criterionId, item }) => {
+                try {
+                  const preparedList = await downloadAndPrepareWaedFile(item);
+                  const arr = newRecord.attachments[criterionId] || [];
+                  const pos = arr.indexOf(item);
+                  if (pos >= 0) {
+                    arr.splice(pos, 1, ...preparedList);
+                  }
+                  downloadedCount++;
+                } catch (_) {
+                  item.downloadFailed = true;
+                  failedCount++;
+                } finally {
+                  completed++;
+                }
+              })
+            );
           }
         }
 
@@ -1435,8 +1457,48 @@
     }
 
     // =========================================================================
-    // 7. التحليل الذكي للشواهد وتوليد المحاضر وخطط التحسين و IDP
+    // 7. التحليل الذكي للشواهد (مع الحارس البرمجي الصارم) وتوليد المحاضر والخطط
     // =========================================================================
+
+    function countDistinctUploadedDocs(files) {
+      const uniqueDocs = new Set();
+      (files || []).forEach((f, idx) => {
+        const key = String(f.sourceDocName || f.name || `doc_${idx}`).replace(/\s*\(ص\s*\d+\/\d+\)\s*$/, '').trim();
+        uniqueDocs.add(key);
+      });
+      return uniqueDocs.size;
+    }
+
+    function enforceFairEvidenceCap(parsed, distinctDocCount, hasNote) {
+      let score = Math.max(1, Math.min(5, Math.round(Number(parsed.suggestedScore || 3))));
+      const realPractices = Math.max(0, Math.round(Number(parsed.evidenceCountReal ?? distinctDocCount)));
+      const hasValueAdded = Boolean(parsed.hasValueAdded);
+      const hasMeasuredImpact = Boolean(parsed.hasMeasuredImpact);
+      let guardrailNote = '';
+
+      // 1) حارس الشاهد الفردي الواحد: يمنع منعًا باتًا منح (4 أو 5) لشاهد واحد فقط أو ممارسة يتيمة
+      if (score >= 4 && distinctDocCount <= 1 && realPractices <= 1) {
+        score = 3;
+        guardrailNote = 'تم تطبيق ضابط كفاية الشواهد: الشاهد الفردي الواحد أو الممارسة الواحدة سقفها الأعلى (3 - وافق التوقعات) مهما كانت جودة التصميم؛ وللارتقاء إلى (4) يلزم تعدد الشواهد الموثقة وتنوعها مع قيمة مضافة.';
+      }
+      // 2) حارس القيمة المضافة للدرجة 4
+      else if (score >= 4 && !hasValueAdded) {
+        score = 3;
+        guardrailNote = 'تم تطبيق ضابط القيمة المضافة: الشواهد تثبت أداء الواجب المنضبط (3 - وافق التوقعات) دون قيمة مضافة موثقة تتجاوز الروتين.';
+      }
+      // 3) حارس المبادرة وقياس الأثر الميسّر للدرجة 5
+      else if (score === 5 && (!hasMeasuredImpact || realPractices < 2)) {
+        score = 4;
+        guardrailNote = 'تم تطبيق ضابط الدرجة (5 - مثالي): يتطلب التميّز المثالي تعدد الشواهد (ممارستان فأكثر) مع مبادرة نوعية وقياس أثر موثق (قبلي/بعدي أو مؤشر تحسن).';
+      }
+      // 4) في حال لم يجد النموذج أي ممارسة فعلية مرتبطة بالمعيار
+      else if (score >= 3 && realPractices === 0 && !hasNote) {
+        score = 2;
+        guardrailNote = 'تم تطبيق ضابط الارتباط بالمعيار: لم تُرصد ممارسة توثيقية مكتملة مرتبطة بصميم المعيار.';
+      }
+
+      return { score, guardrailNote, realPractices, distinctDocCount };
+    }
 
     async function analyzeCriterionEvidence(criterionId) {
       const model = getCurrentModel();
@@ -1451,48 +1513,57 @@
       }
 
       const btn = document.getElementById(`analyzeBtn_${criterionId}`);
+      const startedAt = Date.now();
+      let tickTimer = null;
       if (btn) {
         btn.disabled = true;
-        btn.innerHTML = '<span>⏳</span><span>جاري تحليل الشواهد...</span>';
+        btn.innerHTML = '<span>⏳</span><span>جاري التحليل... (0ث)</span>';
+        tickTimer = setInterval(() => {
+          const sec = Math.floor((Date.now() - startedAt) / 1000);
+          const curBtn = document.getElementById(`analyzeBtn_${criterionId}`);
+          if (curBtn) curBtn.innerHTML = `<span>⏳</span><span>جاري التحليل... (${sec}ث)</span>`;
+        }, 1000);
       }
 
       try {
-        const readyFiles = [];
-        for (let i = 0; i < files.length; i++) {
-          const f = files[i];
-          if (f.base64) {
-            readyFiles.push(f);
-          } else if (f.waedSynced && f.signedUrl) {
-            try {
-              const prepared = await downloadAndPrepareWaedFile(f);
-              readyFiles.push(...prepared);
-            } catch (dlErr) {
-              showToast(`تعذر تجهيز «${f.name}» للتحليل: ${dlErr.message}`, 'warning');
+        // سحب الملفات غير المحضّرة بالتوازي إذا كانت قادمة من بوابة واعد
+        const preparedChunks = await Promise.all(
+          files.map(async f => {
+            if (f.base64) return [f];
+            if (f.waedSynced && f.signedUrl) {
+              try {
+                return await downloadAndPrepareWaedFile(f);
+              } catch (dlErr) {
+                showToast(`تعذر تجهيز «${f.name}» للتحليل: ${dlErr.message}`, 'warning');
+                return [];
+              }
             }
-          }
+            return [];
+          })
+        );
+        const filesForAi = preparedChunks.flat();
+        if (filesForAi.length) {
+          state.currentTeacher.attachments[criterionId] = filesForAi;
         }
-        if (readyFiles.length) {
-          state.currentTeacher.attachments[criterionId] = readyFiles;
-        }
-        const filesForAi = readyFiles;
 
+        const distinctDocCount = countDistinctUploadedDocs(filesForAi);
         const extractedTexts = filesForAi
           .map((f, i) => (f.extractedText ? `نص مستخرج من المرفق (${i + 1} - ${f.name}):\n${f.extractedText}` : ''))
           .filter(Boolean)
           .join('\n\n');
 
-        const promptText = `حلل الشواهد والملاحظات التالية بدقة وعدالة وفق «ميزان التقييم العادل» (نقطة الارتكاز 3 لمن أدى المطلوب بتقارير منظمة، و4 للقيمة المضافة وارتباط صميم المعيار، و5 للإبداع والقيادة المستدامة والأثر الموثق) وضابط المبادرة المدرسية الميسّرة وقياس الأثر الميسّر:
-
+        const promptText = `قيّم الشواهد والملاحظات التالية بصرامة وعدالة تامة وفق «ميزان التقييم العادل» وضابط منع المجاملة:
 - النموذج الوظيفي: ${model.label}
 - اسم شاغل الوظيفة: ${state.currentTeacher.name || 'غير محدد'}
 - المعيار المقيَّم: ${c.title} (الوزن: ${c.weight}%)
 - وصف المعيار: ${c.desc}
 - الشواهد المقترحة في الدليل: ${c.evidence}
-- عدد الملفات المرفقة: ${filesForAi.length} (${filesForAi.map(f => f.name).join('، ') || 'لا يوجد'})
+- عدد المستندات/الملفات المستقلة المرفقة: ${distinctDocCount} مستند (${filesForAi.length} صفحة/صورة)
 - ملاحظات الوكيل / المقيم: ${note || 'لا توجد ملاحظات مكتوبة'}
 ${extractedTexts ? `\n${extractedTexts}` : ''}
 
-أعد النتيجة بصيغة JSON مطابقة للمخطط فقط.`;
+قاعدة حاسمة: إذا كان المعروض شاهدًا فرديًا واحدًا أو ممارسة واحدة فقط، فيُمنع منح (4) أو (5) نهائيًا ويكون السقف الأعلى (3) إن كان متقنًا وشاملًا، أو (2) إن كان جزئيًا، أو (1) إن كان صورة صامتة/غير مرتبطة.
+أعد JSON موجزًا ودقيقًا مطابقًا للمخطط فقط.`;
 
         const parts = [{ text: promptText }];
         filesForAi.forEach(f => {
@@ -1508,24 +1579,44 @@ ${extractedTexts ? `\n${extractedTexts}` : ''}
           type: 'OBJECT',
           properties: {
             suggestedScore: { type: 'INTEGER' },
+            evidenceCountReal: { type: 'INTEGER' },
+            hasValueAdded: { type: 'BOOLEAN' },
+            hasMeasuredImpact: { type: 'BOOLEAN' },
             justification: { type: 'STRING' },
             strengths: { type: 'STRING' },
             gapsOrNeeded: { type: 'STRING' },
             conciseNote: { type: 'STRING' }
           },
-          required: ['suggestedScore', 'justification', 'strengths', 'gapsOrNeeded', 'conciseNote']
+          required: [
+            'suggestedScore',
+            'evidenceCountReal',
+            'hasValueAdded',
+            'hasMeasuredImpact',
+            'justification',
+            'strengths',
+            'gapsOrNeeded',
+            'conciseNote'
+          ]
         };
 
-        const { text } = await callGeminiApi([{ role: 'user', parts }], {
+        const { text, usedModel } = await callGeminiApi([{ role: 'user', parts }], {
           responseMimeType: 'application/json',
           responseSchema: schema,
-          temperature: 0.25
+          temperature: 0.15,
+          maxOutputTokens: 650
         });
 
         const parsed = parseJsonSafely(text);
-        const clampedScore = Math.max(1, Math.min(5, Math.round(Number(parsed.suggestedScore || 3))));
+        const capped = enforceFairEvidenceCap(parsed, distinctDocCount, Boolean(note));
+        const elapsedSec = ((Date.now() - startedAt) / 1000).toFixed(1);
+
         state.currentTeacher.aiInsights[criterionId] = {
-          suggestedScore: clampedScore,
+          suggestedScore: capped.score,
+          evidenceCountReal: capped.realPractices,
+          distinctDocCount: capped.distinctDocCount,
+          guardrailNote: capped.guardrailNote,
+          usedModel,
+          elapsedSec,
           justification: parsed.justification || '',
           strengths: parsed.strengths || '',
           gapsOrNeeded: parsed.gapsOrNeeded || '',
@@ -1533,10 +1624,14 @@ ${extractedTexts ? `\n${extractedTexts}` : ''}
         };
         persistState();
         renderEvalTab();
-        showToast(`تم تحليل شواهد «${c.title}» — الدرجة المقترحة: (${clampedScore}/5).`, 'success');
+        showToast(
+          `تم تحليل «${c.title}» خلال ${elapsedSec}ث — الدرجة المقترحة: (${capped.score}/5).`,
+          capped.guardrailNote ? 'warning' : 'success'
+        );
       } catch (err) {
         showToast(`تعذر تحليل الشواهد: ${err.message}`, 'error');
       } finally {
+        if (tickTimer) clearInterval(tickTimer);
         const b = document.getElementById(`analyzeBtn_${criterionId}`);
         if (b) {
           b.disabled = false;
@@ -1631,7 +1726,8 @@ ${summaryLines}
         const { text } = await callGeminiApi([{ role: 'user', parts: [{ text: prompt }] }], {
           responseMimeType: 'application/json',
           responseSchema: schema,
-          temperature: 0.35
+          temperature: 0.3,
+          maxOutputTokens: 900
         });
 
         const parsed = parseJsonSafely(text);
@@ -1736,7 +1832,8 @@ ${summaryLines}
         const { text } = await callGeminiApi([{ role: 'user', parts: [{ text: prompt }] }], {
           responseMimeType: 'application/json',
           responseSchema: schema,
-          temperature: 0.35
+          temperature: 0.3,
+          maxOutputTokens: 1000
         });
 
         const parsed = parseJsonSafely(text);
@@ -1825,7 +1922,8 @@ ${summaryLines}
         const { text } = await callGeminiApi([{ role: 'user', parts: [{ text: prompt }] }], {
           responseMimeType: 'application/json',
           responseSchema: schema,
-          temperature: 0.35
+          temperature: 0.3,
+          maxOutputTokens: 1000
         });
 
         const parsed = parseJsonSafely(text);
@@ -1862,7 +1960,8 @@ ${summaryLines}
 سؤال المستخدم: ${question}`;
 
         const { text } = await callGeminiApi([{ role: 'user', parts: [{ text: context }] }], {
-          temperature: 0.4
+          temperature: 0.35,
+          maxOutputTokens: 900
         });
         state.advisorChat.push({ role: 'assistant', text });
       } catch (err) {
@@ -1914,7 +2013,6 @@ ${summaryLines}
         ? `<img src="${state.school.customLogoDataUrl}" style="max-height:66px; max-width:110px; object-fit:contain;" />`
         : `<div style="width:96px; height:64px; margin:0 auto;">${DEFAULT_MOE_LOGO_SVG}</div>`;
 
-      // 1) ترويسة الصفحة الرسمية المتوسطة والمنسّقة
       let html = `
         <div class="print-section">
           <table style="width:100%; border-collapse:collapse; border-bottom:2px solid #0b4646; padding-bottom:8px; margin-bottom:10px;">
@@ -2027,7 +2125,6 @@ ${summaryLines}
         </div>
       `;
 
-      // 2) ملاحق خطط تحسين فجوة الأداء — توقيع واحد فقط في نهاية كامل ملاحق خطط التحسين
       if (state.printOptions.includeGap) {
         const validIds = new Set(model.criteria.map(c => c.id));
         const gapEntries = model.criteria
@@ -2070,13 +2167,11 @@ ${summaryLines}
               </div>
             `;
           });
-          // التوقيع مرة واحدة فقط في نهاية كامل ملاحق خطط تحسين الفجوة
           html += buildSignatureBlockHtml(model.roleTitle, t.name);
           html += `</div>`;
         }
       }
 
-      // 3) ملحق خطة التطوير الفردية (IDP) — وتوقيع واحد في نهايتها
       if (state.printOptions.includeIdp && Array.isArray(t.idpGoals) && t.idpGoals.length) {
         html += `
           <div class="print-section print-page-break">
@@ -2201,24 +2296,24 @@ ${summaryLines}
     }
 
     function showFairCriteriaModal() {
-      document.getElementById('modalTitle').textContent = '📋 ميزان التقييم العادل وضوابط المبادرة وقياس الأثر الميسّر';
+      document.getElementById('modalTitle').textContent = '📋 ميزان التقييم العادل وضوابط كفاية الشواهد وقياس الأثر';
       document.getElementById('modalBody').innerHTML = `
         <div class="space-y-3 text-xs leading-relaxed text-slate-700">
           <div class="bg-teal-50 border border-teal-200 rounded-xl p-3.5">
-            <div class="font-black text-moe-dark mb-1">1. نقطة الارتكاز العادلة (الدرجة 3 — وافق التوقعات)</div>
-            <p>تمثل الأداء المهني المنضبط والمكتمل دون تقصير. لا تعني نقصًا، بل تعكس الوفاء بمتطلبات المعيار بانتظام وتقارير مرتبة.</p>
+            <div class="font-black text-moe-dark mb-1">1. ضابط الشاهد الفردي ونقطة الارتكاز (3 — وافق التوقعات)</div>
+            <p>الدرجة (3) هي الأصل العادل للأداء المنضبط والمكتمل. <strong>والشاهد الفردي الواحد أو الممارسة الواحدة سقفها الأعلى المطلق (3)</strong> مهما كان التصميم منسقًا، أو (2) إذا كان جزئيًا لا يغطي المعيار.</p>
           </div>
           <div class="bg-sky-50 border border-sky-200 rounded-xl p-3.5">
             <div class="font-black text-sky-900 mb-1">2. ضابط الدرجة (4 — تخطى التوقعات)</div>
-            <p>تتطلب قيمة مضافة ملموسة ترتبط بصميم المعيار نفسه وتجاوز التنفيذ الروتيني، مع وجود شواهد واضحة وموثقة.</p>
+            <p>تتطلب <strong>تعددًا وتنوعًا في الشواهد (ممارستان موثقتان فأكثر)</strong> + قيمة مضافة ملموسة تتجاوز الواجب الروتيني وترتبط بصميم المعيار.</p>
           </div>
           <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5">
             <div class="font-black text-emerald-900 mb-1">3. ضابط الدرجة (5 — مثالي) والمبادرة وقياس الأثر الميسّر</div>
-            <p>يتطلب وجود مبادرة مدرسية نوعية أو تطبيق إبداعي مستدام داخل صميم المعيار، مقترنًا بـ <strong>قياس أثر ميسّر</strong> (مقارنة قبلية/بعدية مبسطة، أو تحسن موثق في درجات/تفاعل الطلاب، أو استبانة قصيرة) يثبت الأثر الفعلي.</p>
+            <p>يتطلب شواهد متعددة ومستدامة + مبادرة نوعية/إبداعية في صميم المعيار + <strong>قياس أثر ميسّر موثق</strong> (مقارنة قبلية/بعدية، أو تحسن موثق للطلاب، أو استبانة أثر).</p>
           </div>
           <div class="bg-rose-50 border border-rose-200 rounded-xl p-3.5">
-            <div class="font-black text-rose-900 mb-1">4. الشواهد غير المعتمدة للتميّز</div>
-            <p>الصور الصامتة بلا سياق، أو الشواهد المكررة بين عدة معايير بلا ارتباط مباشر، أو غياب الشاهد الفعلي؛ تُحجب عن رفع التقييم فوق مستوى الواقع الميداني.</p>
+            <div class="font-black text-rose-900 mb-1">4. الشواهد المرفوضة (1 — غير مرضٍ)</div>
+            <p>الصور الصامتة بلا سياق، أو الشواهد غير المرتبطة بصميم المعيار، أو غياب الإنجاز الفعلي.</p>
           </div>
         </div>
       `;
@@ -2238,10 +2333,10 @@ ${summaryLines}
         <div class="bg-gradient-to-l from-teal-50 to-white border border-teal-200 rounded-2xl p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
           <div class="space-y-1">
             <div class="text-xs sm:text-sm font-black text-moe-dark">
-              ⚖️ ميزان التقييم العادل: الدرجة (3 وافق التوقعات) هي الأصل للملتزم • (4 و 5) للقيمة المضافة والإبداع والأثر الموثق
+              ⚖️ ميزان التقييم العادل: الشاهد الفردي الواحد سقفه الأعلى (3 وافق التوقعات) • (4 و 5) لتعدد الشواهد والقيمة المضافة وقياس الأثر
             </div>
             <p class="text-[11px] sm:text-xs text-slate-600">
-              ارفق شواهد كل عنصر (صور أو PDF حتى 35 م.ب مع ضغط تلقائي) أو استوردها مباشرة من بوابة «واعد»، ثم اضغط «تحليل الشواهد».
+              ارفق شواهد كل عنصر (صور أو PDF حتى 35 م.ب مع ضغط تلقائي سريع) أو استوردها مباشرة من بوابة «واعد»، ثم اضغط «تحليل الشواهد».
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
@@ -2251,7 +2346,7 @@ ${summaryLines}
             </button>
             <button type="button" onclick="showFairCriteriaModal()"
               class="bg-white hover:bg-teal-50 text-moe-dark border border-teal-300 text-xs font-extrabold px-3.5 py-2 rounded-xl cursor-pointer shrink-0">
-              📋 ضوابط المبادرة وقياس الأثر الميسّر
+              📋 ضوابط التقييم وقياس الأثر
             </button>
           </div>
         </div>
@@ -2356,14 +2451,22 @@ ${summaryLines}
                 ${ai ? `
                   <div class="bg-slate-50 border border-teal-200 rounded-xl p-3.5 space-y-2 text-xs">
                     <div class="flex flex-wrap items-center justify-between gap-2">
-                      <div class="font-black text-moe-dark">
-                        🤖 نتيجة التحليل الذكي — الدرجة المقترحة: (${ai.suggestedScore} / 5 • ${escapeHtml(getLevelMeta(ai.suggestedScore).label)})
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span class="font-black text-moe-dark">
+                          🤖 نتيجة التحليل الذكي — الدرجة المقترحة: (${ai.suggestedScore} / 5 • ${escapeHtml(getLevelMeta(ai.suggestedScore).label)})
+                        </span>
+                        ${ai.elapsedSec ? `<span class="text-[10px] font-bold bg-white border border-slate-200 text-slate-600 px-2 py-0.5 rounded-lg">⚡ ${escapeHtml(ai.elapsedSec)}ث${ai.usedModel ? ` • ${escapeHtml(ai.usedModel)}` : ''}</span>` : ''}
                       </div>
                       <button type="button" onclick="applyAiSuggestion('${c.id}')"
                         class="bg-moe-dark hover:bg-teal-900 text-white text-[11px] font-extrabold px-3 py-1.5 rounded-lg cursor-pointer">
                         ✓ اعتماد الدرجة والملاحظة
                       </button>
                     </div>
+                    ${ai.guardrailNote ? `
+                      <div class="bg-amber-100/80 border border-amber-300 text-amber-950 rounded-lg px-2.5 py-2 font-bold text-[11px]">
+                        ⚖️ ${escapeHtml(ai.guardrailNote)}
+                      </div>
+                    ` : ''}
                     <p class="text-slate-700"><strong>التبرير العادل:</strong> ${escapeHtml(ai.justification)}</p>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                       <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-2 text-emerald-950">
@@ -3000,7 +3103,8 @@ ${summaryLines}
       }
       try {
         const res = await callGeminiApi([{ role: 'user', parts: [{ text: 'أجب بكلمة واحدة: جاهز' }] }], {
-          temperature: 0
+          temperature: 0,
+          maxOutputTokens: 32
         });
         if (box) {
           box.className = 'text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-xl p-3';
