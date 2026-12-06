@@ -5,7 +5,7 @@
  */
 
 const REQUEST_TIMEOUT_MS = 25000;
-const MAX_PROXY_FILE_BYTES = 4.1 * 1024 * 1024; // حد آمن أقل من سقف Vercel البالغ 4.5 ميجابايت
+const MAX_PROXY_FILE_BYTES = 4.1 * 1024 * 1024;
 
 async function fetchWithTimeout(url, options = {}, timeoutMs = REQUEST_TIMEOUT_MS) {
   const controller = new AbortController();
