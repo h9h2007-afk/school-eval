@@ -7,9 +7,6 @@
 const REQUEST_TIMEOUT_MS = 25000;
 const MAX_PROXY_FILE_BYTES = 4.1 * 1024 * 1024; // حد آمن أقل من سقف Vercel البالغ 4.5 ميجابايت
 
-/**
- * تنفيذ طلب fetch مع مهلة زمنية محددة لمنع تعليق الخادم
- */
 async function fetchWithTimeout(url, options = {}, timeoutMs = REQUEST_TIMEOUT_MS) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -20,9 +17,6 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = REQUEST_TIMEOUT_M
   }
 }
 
-/**
- * التحقق من أن رابط الملف المطلوب جلبه ينتمي لنفس نطاق جسر واعد (حماية ضد SSRF)
- */
 function isAllowedWaedFileUrl(fileUrl, bridgeUrl) {
   try {
     const parsedFile = new URL(fileUrl);
@@ -38,7 +32,6 @@ function isAllowedWaedFileUrl(fileUrl, bridgeUrl) {
 }
 
 export default async function handler(req, res) {
-  // ترويسات السماح لصفحة منصتنا وتعريف مصدر الخادم للتشخيص الدقيق
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-School-Code');
@@ -54,7 +47,6 @@ export default async function handler(req, res) {
   const bridgeUrl = (process.env.WAED_BRIDGE_URL || '').trim();
   const syncSecret = (process.env.WAED_SYNC_SECRET || '').trim();
 
-  // فحص سريع عند فتح الرابط /api/waed عبر GET
   if (req.method === 'GET') {
     const authorized = !expectedCode || providedCode === expectedCode;
     if (!authorized) {
@@ -105,7 +97,6 @@ export default async function handler(req, res) {
     return res.status(405).json({ proxyReached: true, error: 'Method Not Allowed' });
   }
 
-  // التحقق الصارم من رمز دخول المدرسة المشترك
   if (expectedCode && providedCode !== expectedCode) {
     return res.status(401).json({
       proxyReached: true,
@@ -113,7 +104,6 @@ export default async function handler(req, res) {
     });
   }
 
-  // التحقق من توفر متغيرات ربط بوابة واعد في Vercel
   if (!bridgeUrl) {
     return res.status(500).json({
       proxyReached: true,
@@ -127,7 +117,6 @@ export default async function handler(req, res) {
     });
   }
 
-  // تحليل جسم الطلب بأمان
   let body = req.body || {};
   if (typeof body === 'string') {
     try {
@@ -139,7 +128,6 @@ export default async function handler(req, res) {
 
   const action = String(body.action || '').trim();
 
-  // 1) إجراء فحص الجسر
   if (action === 'health') {
     try {
       const bridgeRes = await fetchWithTimeout(bridgeUrl, {
@@ -169,7 +157,6 @@ export default async function handler(req, res) {
     }
   }
 
-  // 2) إجراء جلب قائمة المعلمين أو شواهد معلم محدد من جسر eval-sync
   if (action === 'list_teachers' || action === 'get_teacher_evidence') {
     const forwardPayload = { action };
     if (action === 'get_teacher_evidence') {
@@ -226,7 +213,6 @@ export default async function handler(req, res) {
     }
   }
 
-  // 3) إجراء سحب ملف شاهد واحد عبر الرابط المؤقت (لضمان عمله دون مشاكل CORS في المتصفح)
   if (action === 'fetch_file') {
     const fileUrl = String(body.url || '').trim();
     if (!fileUrl || !isAllowedWaedFileUrl(fileUrl, bridgeUrl)) {
