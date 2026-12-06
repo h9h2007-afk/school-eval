@@ -110,7 +110,6 @@ export default async function handler(req, res) {
       lastStatus = response.status;
       lastErrorMsg = data?.error?.message || `رمز الخطأ من Google (${response.status})`;
 
-      // التبديل للنموذج التالي عند عدم توفر النموذج (404) أو الضغط المؤقت (429/500/503)
       const shouldFallback =
         [404, 429, 500, 502, 503, 504].includes(response.status) ||
         /high demand|overloaded|unavailable|not found|no longer available|deprecated/i.test(lastErrorMsg);
@@ -127,7 +126,6 @@ export default async function handler(req, res) {
     }
   }
 
-  // إرجاع خطأ واضح مع تأكيد وصول الطلب للخادم (تجنب إرجاع 404 مضلل للواجهة)
   return res.status(lastStatus === 404 ? 502 : lastStatus).json({
     proxyReached: true,
     error: { message: `تعذر الاستجابة من نماذج Gemini: ${lastErrorMsg}` }
