@@ -1,12 +1,48 @@
 /**
  * خادم المدرسة الوسيط على Vercel (Serverless Function)
  * يحمي مفتاح GEMINI_API_KEY على الخادم ويتحقق من رمز المدرسة المشترك SCHOOL_CODE
- * مضبوط على أسرع نماذج الجيل الثالث (3.5 Flash-Lite ← 3.6 Flash ← 3.8 Flash ← 3.1 Flash-Lite)
- * مع إعدادات Gemini 3.x المثلى (درجة حرارة افتراضية ومهلة كافية تمنع إعادة المحاولة المبكرة)
+ * النسخة المحدّثة (fast-v5):
+ * - إعادة محاولة ذكية تلقائية عند ضغط الخدمة المؤقت (503 High Demand)
+ * - مهلة كافية (22–28ث) للنماذج البديلة لمنع إجهاض التحليل المبكر مع الصور
+ * - إضافة gemini-3-flash-preview كخيار احتياطي إضافي بحصة مستقلة
+ * - تفعيل دقة الصور السريعة (MEDIA_RESOLUTION_LOW) لخفض زمن معالجة الصور إلى النصف
+ * - تخطي فوري للنماذج المستنفدة يوميًا + دعم مفاتيح احتياطية (GEMINI_API_KEY_2 / 3)
  */
 
 export const maxDuration = 60;
-const PROXY_VERSION = 'fast-v4';
+const PROXY_VERSION = 'fast-v5';
+
+// ذاكرة مؤقتة داخل الحاوية لتخطي النماذج التي استنفدت حصتها اليومية (429 Daily) فورًا
+const dailyQuotaCooldown = new Map();
+
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+function getConfiguredApiKeys() {
+  const rawSources = [
+    process.env.GEMINI_API_KEY || '',
+    process.env.GEMINI_API_KEY_2 || '',
+    process.env.GEMINI_API_KEY_3 || ''
+  ];
+  const keys = [];
+  for (const src of rawSources) {
+    for (const part of String(src).split(/[\n,;]+/)) {
+      const cleaned = part.trim();
+      if (cleaned && !keys.includes(cleaned)) {
+        keys.push(cleaned);
+      }
+    }
+  }
+  return keys;
+}
+
+function hasInlineImages(contents) {
+  if (!Array.isArray(contents)) return false;
+  return contents.some(
+    turn => Array.isArray(turn?.parts) && turn.parts.some(p => Boolean(p?.inlineData?.data))
+  );
+}
 
 function extractReplyText(data) {
   const parts = data?.candidates?.[0]?.content?.parts;
@@ -53,7 +89,7 @@ export default async function handler(req, res) {
     return res.status(200).end();
   }
 
-  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  const apiKeys = getConfiguredApiKeys();
   const expectedCode = (process.env.SCHOOL_CODE || '').trim();
 
   // فحص فوري لحالة الخادم دون استهلاك حصة Gemini
@@ -63,13 +99,18 @@ export default async function handler(req, res) {
       proxyReached: true,
       version: PROXY_VERSION,
       service: 'school-eval-gemini-proxy',
-      hasApiKey: Boolean(apiKey),
+      hasApiKey: apiKeys.length > 0,
+      keysCount: apiKeys.length,
       requiresSchoolCode: Boolean(expectedCode)
     });
   }
 
   if (req.method !== 'POST') {
-    return res.status(405).json({ proxyReached: true, version: PROXY_VERSION, error: { message: 'Method Not Allowed' } });
+    return res.status(405).json({
+      proxyReached: true,
+      version: PROXY_VERSION,
+      error: { message: 'Method Not Allowed' }
+    });
   }
 
   const providedCode = (req.headers['x-school-code'] || '').trim();
@@ -81,7 +122,7 @@ export default async function handler(req, res) {
     });
   }
 
-  if (!apiKey) {
+  if (!apiKeys.length) {
     return res.status(500).json({
       proxyReached: true,
       version: PROXY_VERSION,
@@ -111,108 +152,176 @@ export default async function handler(req, res) {
   }
 
   const requestStart = Date.now();
-  const totalBudgetMs = 42000;
+  const totalBudgetMs = 52000;
+  const containsImages = hasInlineImages(geminiBody.contents);
 
+  // ترتيب النماذج حسب السرعة وتوفر الحصص المستقلة، مع مهلة واقعية للصور والنصوص
   const models = [
-    { name: 'gemini-3.5-flash-lite', thinkingLevel: 'minimal', timeoutMs: 18000 },
-    { name: 'gemini-3.6-flash', thinkingLevel: 'minimal', timeoutMs: 14000 },
-    { name: 'gemini-3.8-flash', thinkingLevel: 'low', timeoutMs: 12000 },
-    { name: 'gemini-3.1-flash-lite', thinkingLevel: 'minimal', timeoutMs: 10000 }
+    { name: 'gemini-3.5-flash-lite', thinkingLevel: 'minimal', timeoutMs: 22000, retryOn503: true },
+    { name: 'gemini-3.1-flash-lite', thinkingLevel: 'minimal', timeoutMs: 22000, retryOn503: false },
+    { name: 'gemini-3-flash-preview', thinkingLevel: 'minimal', timeoutMs: 22000, retryOn503: false },
+    { name: 'gemini-3.6-flash', thinkingLevel: 'minimal', timeoutMs: 22000, retryOn503: false },
+    { name: 'gemini-3.8-flash', thinkingLevel: 'low', timeoutMs: 28000, retryOn503: false }
   ];
 
   const attempts = [];
   let lastStatus = 500;
   let lastErrorMsg = 'فشل الاتصال بنماذج الذكاء الاصطناعي';
+  let sawDailyQuotaLimit = false;
 
-  for (const model of models) {
-    const remainingMs = totalBudgetMs - (Date.now() - requestStart);
-    if (remainingMs < 4000) break;
+  for (let keyIdx = 0; keyIdx < apiKeys.length; keyIdx++) {
+    const apiKey = apiKeys[keyIdx];
+    const keyTag = apiKeys.length > 1 ? ` [مفتاح ${keyIdx + 1}]` : '';
 
-    const perModelTimeout = Math.min(model.timeoutMs, remainingMs);
-    const baseGenConfig = {
-      ...(geminiBody.generationConfig || {}),
-      maxOutputTokens: Math.max(Number(geminiBody.generationConfig?.maxOutputTokens || 0), 2048)
-    };
-    // وفق إرشادات Google الرسمية لجيل Gemini 3.x: تجنب فرض temperature منخفضة لتفادي بطء التوليد أو اضطراب JSON
-    if (typeof baseGenConfig.temperature === 'number' && baseGenConfig.temperature < 0.5) {
-      delete baseGenConfig.temperature;
-    }
+    for (const model of models) {
+      const remainingMs = totalBudgetMs - (Date.now() - requestStart);
+      if (remainingMs < 5000) break;
 
-    const bodyWithThinking = {
-      ...geminiBody,
-      generationConfig: {
-        ...baseGenConfig,
-        thinkingConfig: { thinkingLevel: model.thinkingLevel }
-      }
-    };
-
-    try {
-      let { response, data, elapsedMs } = await callSingleGeminiModel(
-        apiKey,
-        model.name,
-        bodyWithThinking,
-        perModelTimeout
-      );
-
-      if (response.status === 400 && /thinking/i.test(data?.error?.message || '')) {
-        const retryTimeout = Math.max(4000, totalBudgetMs - (Date.now() - requestStart));
-        const retryBody = { ...geminiBody, generationConfig: baseGenConfig };
-        ({ response, data, elapsedMs } = await callSingleGeminiModel(
-          apiKey,
-          model.name,
-          retryBody,
-          Math.min(perModelTimeout, retryTimeout)
-        ));
+      // تخطي فوري للنموذج إذا استنفد حصته اليومية مؤخرًا على نفس المفتاح
+      const cooldownKey = `${keyIdx}:${model.name}`;
+      const cooldownUntil = dailyQuotaCooldown.get(cooldownKey) || 0;
+      if (cooldownUntil > Date.now()) {
+        sawDailyQuotaLimit = true;
+        attempts.push(`${model.name}${keyTag}: تخطي تلقائي (نفدت الحصة اليومية)`);
+        continue;
       }
 
-      const replyText = extractReplyText(data);
-      if (response.ok && replyText) {
-        return res.status(200).json({
-          ...data,
-          proxyReached: true,
-          version: PROXY_VERSION,
-          usedModel: model.name,
-          elapsedMs,
-          attempts
-        });
+      const maxTries = model.retryOn503 ? 2 : 1;
+
+      for (let tryNum = 1; tryNum <= maxTries; tryNum++) {
+        const tryRemainingMs = totalBudgetMs - (Date.now() - requestStart);
+        if (tryRemainingMs < 5000) break;
+
+        const perModelTimeout = Math.min(model.timeoutMs, tryRemainingMs);
+        const baseGenConfig = {
+          ...(geminiBody.generationConfig || {}),
+          maxOutputTokens: Math.max(Number(geminiBody.generationConfig?.maxOutputTokens || 0), 2048)
+        };
+
+        // وفق إرشادات Google لجيل Gemini 3.5+ / 3.6+ / 3.8: معاملات temperature/topP/topK مهملة ويجب حذفها
+        delete baseGenConfig.temperature;
+        delete baseGenConfig.topP;
+        delete baseGenConfig.topK;
+
+        // تسريع معالجة الصور في جيل Gemini 3.x بتفعيل دقة القراءة المنخفضة الموفّرة للتوكنات
+        if (containsImages && !baseGenConfig.mediaResolution) {
+          baseGenConfig.mediaResolution = 'MEDIA_RESOLUTION_LOW';
+        }
+
+        const bodyWithThinking = {
+          ...geminiBody,
+          generationConfig: {
+            ...baseGenConfig,
+            thinkingConfig: { thinkingLevel: model.thinkingLevel }
+          }
+        };
+
+        try {
+          let { response, data, elapsedMs } = await callSingleGeminiModel(
+            apiKey,
+            model.name,
+            bodyWithThinking,
+            perModelTimeout
+          );
+
+          // إذا رفض النموذج thinkingConfig أو mediaResolution برمز 400 نعيد الطلب بدونهما
+          if (
+            response.status === 400 &&
+            /thinking|mediaResolution|media_resolution/i.test(data?.error?.message || '')
+          ) {
+            const cleanConfig = { ...baseGenConfig };
+            delete cleanConfig.mediaResolution;
+            const retryTimeout = Math.max(5000, totalBudgetMs - (Date.now() - requestStart));
+            ({ response, data, elapsedMs } = await callSingleGeminiModel(
+              apiKey,
+              model.name,
+              { ...geminiBody, generationConfig: cleanConfig },
+              Math.min(perModelTimeout, retryTimeout)
+            ));
+          }
+
+          const replyText = extractReplyText(data);
+          if (response.ok && replyText) {
+            return res.status(200).json({
+              ...data,
+              proxyReached: true,
+              version: PROXY_VERSION,
+              usedModel: model.name,
+              elapsedMs,
+              attempts
+            });
+          }
+
+          lastStatus = response.ok ? 502 : response.status;
+          const rawErr =
+            data?.error?.message ||
+            (response.ok
+              ? `رد فارغ (${data?.candidates?.[0]?.finishReason || 'EMPTY'})`
+              : `رمز الخطأ (${response.status})`);
+
+          const isDailyLimit =
+            response.status === 429 &&
+            /per day|free_tier_requests|limit:\s*20|daily/i.test(rawErr);
+          const isTransientSpike =
+            response.status === 503 ||
+            /high demand|overloaded|unavailable/i.test(rawErr);
+
+          if (isDailyLimit) {
+            sawDailyQuotaLimit = true;
+            dailyQuotaCooldown.set(cooldownKey, Date.now() + 15 * 60 * 1000);
+            lastErrorMsg = 'نفدت الحصة اليومية المجانية للنموذج';
+          } else if (isTransientSpike) {
+            lastErrorMsg = 'ضغط مؤقت على خوادم النموذج (503)';
+          } else {
+            lastErrorMsg = rawErr.slice(0, 160);
+          }
+
+          attempts.push(`${model.name}${keyTag}: ${lastErrorMsg} (${(elapsedMs / 1000).toFixed(1)}ث)`);
+
+          // إعادة محاولة سريعة لمرة واحدة عند ضغط 503 المؤقت إذا تبقّى وقت كافٍ
+          if (isTransientSpike && tryNum < maxTries && (totalBudgetMs - (Date.now() - requestStart)) > 16000) {
+            await sleep(1200);
+            continue;
+          }
+
+          const shouldFallback =
+            response.ok ||
+            [404, 429, 500, 502, 503, 504].includes(response.status) ||
+            /high demand|overloaded|unavailable|not found|no longer available|deprecated|quota|resource_exhausted/i.test(rawErr);
+
+          if (!shouldFallback) {
+            return res.status(response.status).json({
+              proxyReached: true,
+              version: PROXY_VERSION,
+              attempts,
+              error: { message: lastErrorMsg }
+            });
+          }
+
+          break;
+        } catch (err) {
+          const isAbort = err.name === 'AbortError';
+          lastStatus = isAbort ? 504 : 500;
+          lastErrorMsg = isAbort
+            ? `تجاوز المهلة (${Math.round(perModelTimeout / 1000)}ث)`
+            : err.message || 'خطأ شبكة مع خوادم Google';
+          attempts.push(`${model.name}${keyTag}: ${lastErrorMsg}`);
+          break;
+        }
       }
-
-      lastStatus = response.ok ? 502 : response.status;
-      lastErrorMsg =
-        data?.error?.message ||
-        (response.ok ? `رد النموذج (${model.name}) بمحتوى فارغ (${data?.candidates?.[0]?.finishReason || 'EMPTY'})` : `رمز الخطأ (${response.status})`);
-
-      attempts.push(`${model.name}: ${lastErrorMsg} (${(elapsedMs / 1000).toFixed(1)}ث)`);
-
-      const shouldFallback =
-        response.ok ||
-        [404, 429, 500, 502, 503, 504].includes(response.status) ||
-        /high demand|overloaded|unavailable|not found|no longer available|deprecated|quota|resource_exhausted/i.test(lastErrorMsg);
-
-      if (!shouldFallback) {
-        return res.status(response.status).json({
-          proxyReached: true,
-          version: PROXY_VERSION,
-          attempts,
-          error: { message: lastErrorMsg }
-        });
-      }
-    } catch (err) {
-      const isAbort = err.name === 'AbortError';
-      lastStatus = isAbort ? 504 : 500;
-      lastErrorMsg = isAbort
-        ? `تجاوز المهلة (${Math.round(perModelTimeout / 1000)}ث)`
-        : err.message || 'خطأ شبكة مع خوادم Google';
-      attempts.push(`${model.name}: ${lastErrorMsg}`);
     }
   }
+
+  const quotaHint = sawDailyQuotaLimit
+    ? ' 💡 ملاحظة: الباقة المجانية في Google AI Studio محدودة بـ 20 طلبًا يوميًا لبعض النماذج؛ للعمل المستقر بلا انقطاع يُنصح بتفعيل الفوترة (Tier 1) أو إضافة مفتاح ثانٍ في Vercel باسم GEMINI_API_KEY_2.'
+    : '';
 
   return res.status(lastStatus === 404 ? 502 : lastStatus).json({
     proxyReached: true,
     version: PROXY_VERSION,
     attempts,
     error: {
-      message: `تعذر الاستجابة من نماذج Gemini — التفاصيل: ${attempts.join(' | ') || lastErrorMsg}`
+      message: `تعذر الاستجابة من نماذج Gemini — التفاصيل: ${attempts.join(' | ') || lastErrorMsg}.${quotaHint}`
     }
   });
 }
