@@ -2,11 +2,11 @@
  * خادم المدرسة الوسيط على Vercel (Serverless Function)
  * يحمي مفتاح GEMINI_API_KEY على الخادم ويتحقق من رمز المدرسة المشترك SCHOOL_CODE
  * مضبوط على أسرع نماذج الجيل الثالث (3.5 Flash-Lite ← 3.6 Flash ← 3.8 Flash ← 3.1 Flash-Lite)
- * مع سقف زمني ذكي وتقارير تشخيص دقيقة تمنع تعليق الطلب حتى 60 ثانية
+ * مع إعدادات Gemini 3.x المثلى (درجة حرارة افتراضية ومهلة كافية تمنع إعادة المحاولة المبكرة)
  */
 
 export const maxDuration = 60;
-const PROXY_VERSION = 'fast-v3';
+const PROXY_VERSION = 'fast-v4';
 
 function extractReplyText(data) {
   const parts = data?.candidates?.[0]?.content?.parts;
@@ -111,13 +111,13 @@ export default async function handler(req, res) {
   }
 
   const requestStart = Date.now();
-  const totalBudgetMs = 32000;
+  const totalBudgetMs = 42000;
 
   const models = [
-    { name: 'gemini-3.5-flash-lite', thinkingLevel: 'minimal', timeoutMs: 11000 },
-    { name: 'gemini-3.6-flash', thinkingLevel: 'minimal', timeoutMs: 10000 },
-    { name: 'gemini-3.8-flash', thinkingLevel: 'low', timeoutMs: 10000 },
-    { name: 'gemini-3.1-flash-lite', thinkingLevel: 'minimal', timeoutMs: 8000 }
+    { name: 'gemini-3.5-flash-lite', thinkingLevel: 'minimal', timeoutMs: 18000 },
+    { name: 'gemini-3.6-flash', thinkingLevel: 'minimal', timeoutMs: 14000 },
+    { name: 'gemini-3.8-flash', thinkingLevel: 'low', timeoutMs: 12000 },
+    { name: 'gemini-3.1-flash-lite', thinkingLevel: 'minimal', timeoutMs: 10000 }
   ];
 
   const attempts = [];
@@ -126,13 +126,17 @@ export default async function handler(req, res) {
 
   for (const model of models) {
     const remainingMs = totalBudgetMs - (Date.now() - requestStart);
-    if (remainingMs < 3500) break;
+    if (remainingMs < 4000) break;
 
     const perModelTimeout = Math.min(model.timeoutMs, remainingMs);
     const baseGenConfig = {
       ...(geminiBody.generationConfig || {}),
       maxOutputTokens: Math.max(Number(geminiBody.generationConfig?.maxOutputTokens || 0), 2048)
     };
+    // وفق إرشادات Google الرسمية لجيل Gemini 3.x: تجنب فرض temperature منخفضة لتفادي بطء التوليد أو اضطراب JSON
+    if (typeof baseGenConfig.temperature === 'number' && baseGenConfig.temperature < 0.5) {
+      delete baseGenConfig.temperature;
+    }
 
     const bodyWithThinking = {
       ...geminiBody,
