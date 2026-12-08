@@ -1078,7 +1078,6 @@
   const DEFAULT_MOE_SVG = `
     <svg viewBox="0 0 180 78" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="شعار وزارة التعليم">
       <g fill="none" fill-rule="evenodd">
-        <!-- رمز النخلة والكتاب الهندسي المستوحى من الهوية البصرية للتعليم -->
         <g transform="translate(56, 2)">
           <circle cx="34" cy="7" r="3.2" fill="#0f766e"/>
           <circle cx="24" cy="11" r="2.8" fill="#14b8a6"/>
@@ -1258,12 +1257,12 @@
       evaluatorName: ''
     }),
     branding: loadJsonStorage(STORAGE_KEYS.branding, {
-      moeLogoDataUrl: '',      // شعار وزارة التعليم المرفوع (إن رُفع يُستبدل بالمدمج)
-      schoolLogoDataUrl: '',   // شعار المدرسة المرفوع
+      moeLogoDataUrl: '',
+      schoolLogoDataUrl: '',
       showLogosInHeader: true
     }),
     printOptions: {
-      reportType: 'full',      // full | midyear | final | gaps_only | idp_only
+      reportType: 'full',
       includeChart: true,
       includeGap: true,
       includeIdp: true,
@@ -1321,7 +1320,6 @@
     reader.onerror = () => showToast('تعذر قراءة ملف الشعار.', 'error');
     reader.onload = e => {
       const dataUrl = e.target.result;
-      // إذا كان SVG نحفظه مباشرة إن كان صغيرًا، وإلا نضغط الصورة بدقة عالية مع حفظ الشفافية (PNG)
       if (file.type === 'image/svg+xml' && dataUrl.length < 180000) {
         saveBrandLogo(targetField, dataUrl);
         return;
@@ -1992,6 +1990,7 @@ ${extractedTexts ? `\nالنصوص المستخرجة من ملفات PDF:\n${ex
   function normalizeArabicForMatch(text) {
     return String(text || '')
       .replace(/[\u064B-\u065F\u0670]/g, '')
+      .replace(/^\s*\d+\s*[\.\-\–\:\)\/]\s*/g, '')
       .replace(/[أإآ]/g, 'ا')
       .replace(/ة/g, 'ه')
       .replace(/ى/g, 'ي')
@@ -2001,37 +2000,85 @@ ${extractedTexts ? `\nالنصوص المستخرجة من ملفات PDF:\n${ex
       .toLowerCase();
   }
 
-  function matchWaedCriterionId(rawKey, rawTitle, rawIndex) {
+  function matchArabicTitleToCriterionId(titleText) {
     const criteria = MODELS.teacher.criteria;
-    const keyStr = String(rawKey ?? '').trim().toLowerCase();
-    if (criteria.some(c => c.id === keyStr)) return keyStr;
+    const normTitle = normalizeArabicForMatch(titleText);
+    if (!normTitle || !/[\u0621-\u064A]/.test(normTitle)) return null;
 
-    const numMatch = keyStr.match(/(\d+)/);
-    const numCandidate = Number(rawIndex || (numMatch ? numMatch[1] : 0));
-    if (numCandidate >= 1 && numCandidate <= criteria.length) {
-      return criteria[numCandidate - 1].id;
+    // 1. مطابقة تامة بعد التطبيع (الأعلى أولوية)
+    for (const c of criteria) {
+      if (normalizeArabicForMatch(c.title) === normTitle) return c.id;
     }
 
-    const normTitle = normalizeArabicForMatch(rawTitle || rawKey);
-    if (!normTitle) return null;
+    // 2. مطابقة احتواء نصي أو تشابه كلمات مفتاحية (اختيار أعلى نسبة تطابق لتجنب التداخل بين 5 و 10)
+    const titleTokens = normTitle.split(' ').filter(w => w.length > 2);
+    let bestId = null;
+    let bestScore = 0;
+
     for (const c of criteria) {
       const normC = normalizeArabicForMatch(c.title);
-      if (normC === normTitle || normC.includes(normTitle) || normTitle.includes(normC)) {
-        return c.id;
+      if (normC.includes(normTitle) || normTitle.includes(normC)) {
+        const lenRatio = Math.min(normC.length, normTitle.length) / Math.max(normC.length, normTitle.length);
+        const containmentScore = 0.75 + 0.25 * lenRatio;
+        if (containmentScore > bestScore) {
+          bestScore = containmentScore;
+          bestId = c.id;
+        }
+      }
+      const cTokens = normC.split(' ').filter(w => w.length > 2);
+      if (cTokens.length && titleTokens.length) {
+        const hits = titleTokens.filter(t => cTokens.includes(t)).length;
+        const tokenScore = hits / Math.max(cTokens.length, titleTokens.length);
+        if (tokenScore > bestScore) {
+          bestScore = tokenScore;
+          bestId = c.id;
+        }
       }
     }
 
-    const titleTokens = normTitle.split(' ').filter(w => w.length > 2);
-    let bestId = null;
-    let bestRatio = 0;
-    for (const c of criteria) {
-      const cTokens = normalizeArabicForMatch(c.title).split(' ').filter(w => w.length > 2);
-      if (!cTokens.length || !titleTokens.length) continue;
-      const hits = titleTokens.filter(t => cTokens.includes(t)).length;
-      const ratio = hits / Math.min(cTokens.length, titleTokens.length);
-      if (ratio > bestRatio) { bestRatio = ratio; bestId = c.id; }
+    return bestScore >= 0.6 ? bestId : null;
+  }
+
+  function matchWaedCriterionId(rawKey, rawTitle, rawIndex, storagePath = '') {
+    const criteria = MODELS.teacher.criteria;
+
+    // 1. مطابقة العنوان العربي أولًا (يمنع أي التباس مع أرقام UUID في قاعدة البيانات)
+    const byTitle = matchArabicTitleToCriterionId(rawTitle);
+    if (byTitle) return byTitle;
+
+    // 2. إذا كان rawKey نفسه نصًا عربيًا (مثل اسم العنصر كمفتاح في كائن JSON)
+    const byKeyTitle = matchArabicTitleToCriterionId(rawKey);
+    if (byKeyTitle) return byKeyTitle;
+
+    // 3. مطابقة المعرّفات الصريحة فقط (t1..t11 أو criterion_1..11 أو رقم مستقل 1..11) — بدون استخراج أرقام عشوائية من UUID
+    const keyStr = String(rawKey ?? '').trim().toLowerCase();
+    if (criteria.some(c => c.id === keyStr)) return keyStr;
+
+    const strictKeyMatch = keyStr.match(/^(?:t|c|v|a|h|criterion|element|item|standard|indicator|goal)?[_\-\s]?([1-9]|1[01])$/i);
+    if (strictKeyMatch) {
+      const idxNum = Number(strictKeyMatch[1]);
+      if (idxNum >= 1 && idxNum <= criteria.length) return criteria[idxNum - 1].id;
     }
-    return bestRatio >= 0.5 ? bestId : null;
+
+    // 4. مطابقة الفهرس الرقمي الصريح (1..11)
+    if (rawIndex !== null && rawIndex !== undefined && rawIndex !== '') {
+      const numCandidate = Number(rawIndex);
+      if (Number.isInteger(numCandidate) && numCandidate >= 1 && numCandidate <= criteria.length) {
+        return criteria[numCandidate - 1].id;
+      }
+    }
+
+    // 5. فحص مسار التخزين إن تضمّن مجلدًا صريحًا للعنصر مثل /t3/ أو /criterion_4/ أو /5/
+    if (storagePath) {
+      const pathMatch = String(storagePath).match(/(?:^|\/)(?:t|criterion|element|item)[_\-]?([1-9]|1[01])(?:\/|$)/i)
+        || String(storagePath).match(/\/([1-9]|1[01])\//);
+      if (pathMatch) {
+        const pNum = Number(pathMatch[1]);
+        if (pNum >= 1 && pNum <= criteria.length) return criteria[pNum - 1].id;
+      }
+    }
+
+    return null;
   }
 
   async function callWaedProxy(payload) {
@@ -2211,55 +2258,126 @@ ${extractedTexts ? `\nالنصوص المستخرجة من ملفات PDF:\n${ex
     progressEl.textContent = `⏳ جاري سحب سجل وشواهد «${teacherName}» من بوابة «واعد»...`;
 
     try {
-      const raw = await callWaedProxy({ action: 'get_teacher_evidence', teacherId });
+      const rawResponse = await callWaedProxy({ action: 'get_teacher_evidence', teacherId });
+      const raw = (rawResponse && typeof rawResponse === 'object' && rawResponse.data && !rawResponse.criteria && !rawResponse.evidence && !rawResponse.elements)
+        ? rawResponse.data
+        : rawResponse;
+
       const newTeacher = createEmptyTeacher('teacher');
-      const tMeta = raw?.teacher || raw?.profile || {};
-      newTeacher.name = String(tMeta.name || tMeta.full_name || teacherName || '').trim();
-      newTeacher.subject = String(tMeta.subject || tMeta.specialty || teacherSubject || '').trim();
+      const tMeta = raw?.teacher || raw?.profile || raw?.review || {};
+      newTeacher.name = String(tMeta.name || tMeta.full_name || tMeta.teacher_name || teacherName || '').trim();
+      newTeacher.subject = String(tMeta.subject || tMeta.specialty || tMeta.specialization || teacherSubject || '').trim();
       newTeacher.stage = 'midyear';
 
-      const rawCriteria = raw?.criteria || raw?.elements || raw?.items || raw?.scores || [];
       const downloadJobs = [];
+      const seenJobKeys = new Set();
+      // خريطة ربط معرّفات قاعدة البيانات الداخلية (UUID) بالعنوان والفهرس الحقيقي للعنصر
+      const criteriaMetaByRawId = {};
 
-      const queueFiles = (cid, filesArr, rawTitle) => {
-        if (!Array.isArray(filesArr)) return;
-        for (const f of filesArr) {
-          const url = f.signedUrl || f.signed_url || f.url || f.downloadUrl || f.download_url || '';
-          const fname = f.name || f.fileName || f.file_name || f.title || 'شاهد_واعد';
-          if (url) {
-            downloadJobs.push({ cid, url, fname, rawTitle: rawTitle || f.criterionTitle || f.criterion_title || '' });
+      const extractTitleFromObj = obj => {
+        if (!obj || typeof obj !== 'object') return '';
+        const nested = obj.criterion || obj.element || obj.standard || {};
+        return String(
+          obj.title || obj.criterionTitle || obj.criterion_title || obj.criterion_name ||
+          obj.elementTitle || obj.element_title || obj.element_name || obj.arabic_title ||
+          obj.label || obj.name || nested.title || nested.name || nested.arabic_title || ''
+        ).trim();
+      };
+
+      const extractIndexFromObj = obj => {
+        if (!obj || typeof obj !== 'object') return 0;
+        const nested = obj.criterion || obj.element || obj.standard || {};
+        const val = obj.index ?? obj.order ?? obj.sort_order ?? obj.sortOrder ??
+          obj.criterion_index ?? obj.criterionIndex ?? obj.element_order ?? obj.number ??
+          nested.index ?? nested.order ?? nested.sort_order ?? 0;
+        const n = Number(val);
+        return Number.isInteger(n) && n >= 1 && n <= 11 ? n : 0;
+      };
+
+      const extractKeyFromObj = obj => {
+        if (!obj || typeof obj !== 'object') return '';
+        const nested = obj.criterion || obj.element || obj.standard || {};
+        return String(
+          obj.criterionKey || obj.criterion_key || obj.elementKey || obj.element_key ||
+          obj.key || obj.code || nested.key || nested.code || ''
+        ).trim();
+      };
+
+      const registerRawIdMeta = (obj, fallbackTitle, fallbackIndex, fallbackKey) => {
+        if (!obj || typeof obj !== 'object') return;
+        const candidates = [obj.id, obj.criterionId, obj.criterion_id, obj.elementId, obj.element_id, obj.item_id, obj.criterion?.id];
+        for (const cId of candidates) {
+          if (cId !== null && cId !== undefined && String(cId).trim() !== '') {
+            criteriaMetaByRawId[String(cId).trim()] = {
+              title: fallbackTitle,
+              index: fallbackIndex,
+              key: fallbackKey
+            };
           }
         }
       };
 
-      if (Array.isArray(rawCriteria)) {
-        rawCriteria.forEach((item, idx) => {
-          const cid = matchWaedCriterionId(
-            item.criterionId || item.criterion_id || item.key || item.id,
-            item.title || item.criterionTitle || item.criterion_title || item.name,
-            item.index || item.order || (item.criterion_index ? Number(item.criterion_index) : 0) || (idx + 1 <= 11 && !item.title ? idx + 1 : 0)
-          );
-          if (cid && state.waedState.includeExistingScores) {
-            const sc = Number(item.score ?? item.rating ?? item.grade ?? 0);
-            if (sc >= 1 && sc <= 5) newTeacher.scores[cid] = Math.round(sc);
-            const nt = String(item.note || item.notes || item.comment || item.feedback || '').trim();
-            if (nt) newTeacher.notes[cid] = nt;
+      const enqueueFileJob = (cid, fileObj, rawTitle) => {
+        if (!fileObj || typeof fileObj !== 'object') return;
+        const url = String(
+          fileObj.signedUrl || fileObj.signed_url || fileObj.url ||
+          fileObj.downloadUrl || fileObj.download_url || fileObj.publicUrl || ''
+        ).trim();
+        const fname = String(
+          fileObj.name || fileObj.fileName || fileObj.file_name ||
+          fileObj.original_name || fileObj.title || 'شاهد_واعد'
+        ).trim();
+        if (!url) return;
+        const dedupKey = `${cid || 'unmatched'}::${fname}::${url.split('?')[0]}`;
+        if (seenJobKeys.has(dedupKey)) return;
+        seenJobKeys.add(dedupKey);
+        downloadJobs.push({ cid, url, fname, rawTitle: rawTitle || '' });
+      };
+
+      const rawCriteriaSource = raw?.criteria || raw?.elements || raw?.items || raw?.review_items || raw?.scores || [];
+      const criteriaEntries = Array.isArray(rawCriteriaSource)
+        ? rawCriteriaSource.map((item, idx) => ({ mapKey: '', item, idx }))
+        : (rawCriteriaSource && typeof rawCriteriaSource === 'object'
+            ? Object.entries(rawCriteriaSource).map(([mapKey, item], idx) => ({ mapKey, item: typeof item === 'object' ? item : { score: item }, idx }))
+            : []);
+
+      for (const { mapKey, item, idx } of criteriaEntries) {
+        if (!item || typeof item !== 'object') continue;
+        const title = extractTitleFromObj(item) || (mapKey && /[\u0621-\u064A]/.test(mapKey) ? mapKey : '');
+        const explicitIdx = extractIndexFromObj(item) || (criteriaEntries.length === 11 && !title && !mapKey ? idx + 1 : 0);
+        const key = extractKeyFromObj(item) || mapKey;
+        registerRawIdMeta(item, title, explicitIdx, key);
+
+        const cid = matchWaedCriterionId(key, title, explicitIdx);
+        if (cid && state.waedState.includeExistingScores) {
+          const sc = Number(item.score ?? item.rating ?? item.grade ?? item.evaluation_score ?? 0);
+          if (sc >= 1 && sc <= 5) newTeacher.scores[cid] = Math.round(sc);
+          const nt = String(item.note || item.notes || item.comment || item.feedback || item.evaluator_note || '').trim();
+          if (nt) newTeacher.notes[cid] = nt;
+        }
+
+        const nestedFiles = item.evidence || item.files || item.attachments || item.documents || [];
+        if (Array.isArray(nestedFiles)) {
+          for (const f of nestedFiles) {
+            enqueueFileJob(cid, f, title || key);
           }
-          queueFiles(cid, item.evidence || item.files || item.attachments || [], item.title || item.name);
-        });
+        }
       }
 
-      const flatEvidence = raw?.evidence || raw?.files || raw?.attachments || [];
+      const flatEvidence = raw?.evidence || raw?.files || raw?.attachments || raw?.documents || [];
       if (Array.isArray(flatEvidence)) {
         for (const ev of flatEvidence) {
-          const cid = matchWaedCriterionId(
-            ev.criterionId || ev.criterion_id || ev.elementKey || ev.element_key,
-            ev.criterionTitle || ev.criterion_title || ev.elementTitle || ev.element_title || ev.category,
-            ev.criterionIndex || ev.criterion_index || ev.element_order || 0
-          );
-          const url = ev.signedUrl || ev.signed_url || ev.url || ev.downloadUrl || '';
-          const fname = ev.name || ev.fileName || ev.file_name || ev.title || 'شاهد_واعد';
-          if (url) downloadJobs.push({ cid, url, fname, rawTitle: ev.criterionTitle || ev.criterion_title || '' });
+          if (!ev || typeof ev !== 'object') continue;
+          const refRawId = String(ev.criterionId || ev.criterion_id || ev.elementId || ev.element_id || ev.item_id || ev.criterion?.id || '').trim();
+          const lookedUp = refRawId ? criteriaMetaByRawId[refRawId] : null;
+
+          const evTitle = extractTitleFromObj(ev) || lookedUp?.title || String(ev.category || ev.section || '').trim();
+          const evIdx = extractIndexFromObj(ev) || lookedUp?.index || 0;
+          const evKey = extractKeyFromObj(ev) || lookedUp?.key || '';
+          const storagePath = String(ev.storage_path || ev.storagePath || ev.file_path || ev.filePath || ev.path || '').trim();
+
+          const cid = matchWaedCriterionId(evKey, evTitle, evIdx, storagePath);
+          enqueueFileJob(cid, ev, evTitle || evKey);
         }
       }
 
