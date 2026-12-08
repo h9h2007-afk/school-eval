@@ -934,6 +934,129 @@
       font-size: 0.72rem;
       color: var(--muted);
     }
+    .sig-line.has-sig {
+      margin-top: 4px;
+    }
+    .sig-img-wrap {
+      height: 56px;
+      margin: 6px 0 2px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .sig-img-wrap img {
+      max-height: 54px;
+      max-width: 175px;
+      object-fit: contain;
+      mix-blend-mode: multiply;
+    }
+
+    /* شريط التحليل الجماعي الذكي */
+    .batch-bar {
+      background: #ffffff;
+      border: 1px solid #bfdbfe;
+      border-radius: 14px;
+      padding: 13px 16px;
+      margin-bottom: 16px;
+      box-shadow: var(--shadow-sm);
+    }
+    .batch-bar-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .batch-progress-wrap {
+      margin-top: 11px;
+      padding-top: 10px;
+      border-top: 1px dashed #cbd5e1;
+    }
+    .batch-progress-track {
+      height: 10px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+    .batch-progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #065f46, #0f766e, #1d4ed8);
+      border-radius: 999px;
+      transition: width 0.3s ease;
+    }
+
+    /* بطاقات ولوحة التوقيع الإلكتروني */
+    .sig-cards-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 12px;
+    }
+    .sig-control-card {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 13px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .sig-thumb-box {
+      height: 68px;
+      border-radius: 10px;
+      background: #ffffff;
+      border: 1px dashed var(--border-strong);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 6px;
+      overflow: hidden;
+    }
+    .sig-thumb-box img {
+      max-height: 56px;
+      max-width: 100%;
+      object-fit: contain;
+      mix-blend-mode: multiply;
+    }
+    .sig-pad-wrap {
+      position: relative;
+      border: 2px dashed #94a3b8;
+      border-radius: 14px;
+      background: #ffffff;
+      overflow: hidden;
+      height: 220px;
+      width: 100%;
+      touch-action: none;
+    }
+    .sig-pad-wrap::after {
+      content: '';
+      position: absolute;
+      left: 24px;
+      right: 24px;
+      bottom: 48px;
+      border-bottom: 1.5px dotted #cbd5e1;
+      pointer-events: none;
+    }
+    .sig-pad-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: crosshair;
+      touch-action: none;
+    }
+    .sig-color-dot {
+      width: 26px;
+      height: 26px;
+      border-radius: 999px;
+      border: 2px solid #cbd5e1;
+      cursor: pointer;
+      transition: transform 0.15s, box-shadow 0.15s;
+    }
+    .sig-color-dot.active {
+      transform: scale(1.14);
+      border-color: #0f172a;
+      box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.22);
+    }
 
     @page {
       size: A4 portrait;
@@ -1118,6 +1241,58 @@
       <div style="text-align:center; padding:26px; color:var(--muted); font-size:0.86rem;">
         اضغط على «🔄 تحديث قائمة المعلمين» لجلب سجلات المراجعة نصف السنوية من بوابة «واعد».
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- نافذة التوقيع الإلكتروني (الرسم عبر الشاشة أو إرفاق صورة توقيع) -->
+<div id="signatureModal" class="modal-backdrop" onclick="if(event.target===this) closeSignatureModal()">
+  <div class="modal-box" style="max-width:650px;">
+    <div class="modal-header">
+      <h3 id="sigModalTitle" style="margin:0;color:var(--primary-deep);">✍️ التوقيع الإلكتروني</h3>
+      <button class="btn btn-outline btn-sm" onclick="closeSignatureModal()">إغلاق ✕</button>
+    </div>
+
+    <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;background:#f8fafc;padding:10px 12px;border-radius:11px;border:1px solid var(--border);">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span style="font-size:0.78rem;font-weight:700;color:var(--muted);">لون الحبر:</span>
+        <button type="button" class="sig-color-dot active" data-color="#1d4ed8" style="background:#1d4ed8;" title="أزرق حبري" onclick="setSigPenColor('#1d4ed8', this)"></button>
+        <button type="button" class="sig-color-dot" data-color="#0f172a" style="background:#0f172a;" title="أسود رسمي" onclick="setSigPenColor('#0f172a', this)"></button>
+        <button type="button" class="sig-color-dot" data-color="#065f46" style="background:#065f46;" title="أخضر وزاري" onclick="setSigPenColor('#065f46', this)"></button>
+        <select id="sigPenWidthSelect" style="padding:4px 8px;border:1px solid #cbd5e1;border-radius:8px;font-family:inherit;font-size:0.78rem;background:#fff;" onchange="sigPadState.penWidth = Number(this.value)">
+          <option value="2">خط رفيع</option>
+          <option value="3" selected>خط متوسط</option>
+          <option value="4.5">خط عريض</option>
+        </select>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-outline btn-sm" onclick="undoSigStroke()">↩️ تراجع</button>
+        <button type="button" class="btn btn-danger-soft btn-sm" onclick="clearSigPadCanvas()">🧹 مسح اللوحة</button>
+      </div>
+    </div>
+
+    <div class="sig-pad-wrap" id="sigPadWrap">
+      <canvas id="sigCanvas" class="sig-pad-canvas"></canvas>
+    </div>
+    <div style="font-size:0.75rem;color:var(--muted);margin-top:5px;">
+      ارسم التوقيع مباشرة بالماوس أو بإصبعك/القلم على الشاشة فوق الخط المنقط، أو أرفق صورة توقيع جاهزة أدناه.
+    </div>
+
+    <div style="margin-top:12px;padding:11px 13px;background:#f0fdfa;border:1px solid #99f6e4;border-radius:11px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
+      <label style="display:flex;align-items:center;gap:6px;font-size:0.79rem;font-weight:700;color:var(--primary-deep);cursor:pointer;">
+        <input type="checkbox" id="sigCleanBgCheck" checked />
+        تنظيف الخلفية البيضاء تلقائيًا عند إرفاق صورة توقيع
+      </label>
+      <label class="btn btn-soft-emerald btn-sm" style="cursor:pointer;margin:0;">
+        🖼️ إرفاق صورة توقيع من الجهاز
+        <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" style="display:none"
+          onchange="handleSignatureImageUpload(sigPadState.activeRole, this.files[0], true); this.value='';" />
+      </label>
+    </div>
+
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
+      <button type="button" class="btn btn-outline" onclick="closeSignatureModal()">إلغاء</button>
+      <button type="button" class="btn btn-primary" onclick="saveSignatureFromPad()">💾 حفظ واعتماد التوقيع</button>
     </div>
   </div>
 </div>
@@ -1622,6 +1797,7 @@
       gaps: [],
       idpMeta: { startDate: '', endDate: 'نهاية العام الدراسي 1448هـ' },
       idp: [],
+      signatures: { teacher: '' },
       updatedAt: new Date().toISOString()
     };
   }
@@ -1650,10 +1826,23 @@
     branding: loadJsonStorage(STORAGE_KEYS.branding, {
       showLogosInHeader: true,
       moeLogoDataUrl: '',
-      schoolLogoDataUrl: ''
+      schoolLogoDataUrl: '',
+      signatures: { evaluator: '', principal: '' }
     }),
     currentTeacher: createEmptyTeacherRecord('teacher'),
     analyzingMap: {},
+    batchAnalyze: {
+      running: false,
+      cancelRequested: false,
+      total: 0,
+      done: 0,
+      successCount: 0,
+      failCount: 0,
+      skippedNoEvidence: 0,
+      currentTitle: '',
+      skipAlreadyAnalyzed: true,
+      autoApply: false
+    },
     expandedRubrics: {},
     pendingDeleteId: null,
     sectionBusy: {
@@ -1678,8 +1867,8 @@
     }
   };
 
-  function getCurrentModel(rec = state.currentTeacher) {
-    return MODELS[rec?.modelKey] || MODELS.teacher;
+  if (!state.branding.signatures) {
+    state.branding.signatures = { evaluator: '', principal: '' };
   }
 
   function escapeHtml(str) {
@@ -1765,7 +1954,7 @@
   function syncHeaderLogos() {
     const moeSlot = document.getElementById('headerMoeLogoSlot');
     const schoolSlot = document.getElementById('headerSchoolLogoSlot');
-    const show = state.branding.showLogosInHeader !== false;
+    const show = Boolean(state.branding.showLogosInHeader);
     if (moeSlot) {
       moeSlot.style.display = show ? 'flex' : 'none';
       moeSlot.innerHTML = getMoeLogoMarkup();
@@ -1784,12 +1973,40 @@
   function handleLogoUpload(brandKey, file) {
     if (!file) return;
     const reader = new FileReader();
+    reader.onerror = () => showToast('تعذرت قراءة ملف الشعار.', 'error');
     reader.onload = e => {
-      state.branding[brandKey] = e.target.result;
-      localStorage.setItem(STORAGE_KEYS.branding, JSON.stringify(state.branding));
-      syncHeaderLogos();
-      renderActiveTab();
-      showToast('تم رفع وحفظ الشعار بنجاح.', 'success');
+      const saveLogo = dataUrl => {
+        state.branding[brandKey] = dataUrl;
+        localStorage.setItem(STORAGE_KEYS.branding, JSON.stringify(state.branding));
+        syncHeaderLogos();
+        renderActiveTab();
+        showToast('تم رفع وحفظ الشعار بنجاح.', 'success');
+      };
+
+      if (file.type === 'image/svg+xml') {
+        saveLogo(e.target.result);
+        return;
+      }
+
+      const img = new Image();
+      img.onerror = () => showToast('ملف الصورة غير صالح أو تالف.', 'error');
+      img.onload = () => {
+        const maxDim = 360;
+        let w = img.width;
+        let h = img.height;
+        if (w > maxDim || h > maxDim) {
+          const ratio = Math.min(maxDim / w, maxDim / h);
+          w = Math.max(40, Math.round(w * ratio));
+          h = Math.max(40, Math.round(h * ratio));
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        saveLogo(canvas.toDataURL('image/png'));
+      };
+      img.src = e.target.result;
     };
     reader.readAsDataURL(file);
   }
@@ -1802,42 +2019,45 @@
     showToast('تمت استعادة الشعار الافتراضي.', 'info');
   }
 
+  function getCurrentModel(rec = state.currentTeacher) {
+    return MODELS[rec?.modelKey] || MODELS.teacher;
+  }
+
   function computeWeightedScore(rec = state.currentTeacher) {
     const model = getCurrentModel(rec);
-    let weightedSum = 0;
+    const scores = rec?.scores || {};
+    let totalWeighted = 0;
     let ratedCount = 0;
     let strengthsCount = 0;
     let gapsCount = 0;
 
     for (const c of model.criteria) {
-      const sc = Number(rec?.scores?.[c.id] || 0);
+      const sc = Number(scores[c.id] || 0);
       if (sc >= 1 && sc <= 5) {
         ratedCount++;
-        weightedSum += (sc * c.weight) / 100;
+        totalWeighted += (sc * c.weight) / 100;
         if (sc >= 4) strengthsCount++;
         if (sc <= 2) gapsCount++;
       }
     }
 
-    const score = Number(weightedSum.toFixed(2));
     let band = 'غير مقيم بعد';
     let targetBandHint = '';
     let badgeClass = 'badge-slate';
-
     if (ratedCount > 0) {
-      if (score >= 4.5) {
+      if (totalWeighted >= 4.5) {
         band = 'مثالي';
         targetBandHint = '90%–100% من المستهدفات';
         badgeClass = 'badge-indigo';
-      } else if (score >= 3.5) {
+      } else if (totalWeighted >= 3.5) {
         band = 'تخطى التوقعات';
         targetBandHint = '80%–89% من المستهدفات';
         badgeClass = 'badge-emerald';
-      } else if (score >= 2.5) {
+      } else if (totalWeighted >= 2.5) {
         band = 'وافق التوقعات';
         targetBandHint = '70%–79% من المستهدفات';
         badgeClass = 'badge-blue';
-      } else if (score >= 1.5) {
+      } else if (totalWeighted >= 1.5) {
         band = 'بحاجة إلى تطوير';
         targetBandHint = '60%–69% من المستهدفات';
         badgeClass = 'badge-amber';
@@ -1849,7 +2069,7 @@
     }
 
     return {
-      score,
+      score: totalWeighted,
       ratedCount,
       totalCount: model.criteria.length,
       strengthsCount,
@@ -1861,41 +2081,40 @@
   }
 
   function syncTopBarSummary() {
+    syncHeaderLogos();
     const t = state.currentTeacher;
     const res = computeWeightedScore(t);
 
-    const nameInput = document.getElementById('teacherNameInput');
-    const subjInput = document.getElementById('teacherSubjectInput');
-    const modelSel = document.getElementById('modelSelect');
-    const stageSel = document.getElementById('stageSelect');
-    const subtitleEl = document.getElementById('schoolHeaderSubtitle');
-
-    if (nameInput && nameInput.value !== (t.name || '')) nameInput.value = t.name || '';
-    if (subjInput && subjInput.value !== (t.subject || '')) subjInput.value = t.subject || '';
-    if (modelSel && modelSel.value !== (t.modelKey || 'teacher')) modelSel.value = t.modelKey || 'teacher';
-    if (stageSel && stageSel.value !== (t.stage || 'midyear')) stageSel.value = t.stage || 'midyear';
-    if (subtitleEl) {
-      subtitleEl.textContent = `${state.schoolMeta.schoolName || 'المدرسة'} • وفق الدليل الإرشادي لإدارة الأداء الوظيفي (الإصدار الثاني — ${state.schoolMeta.academicYear || '1448هـ'})`;
+    const subEl = document.getElementById('schoolHeaderSubtitle');
+    if (subEl) {
+      subEl.textContent = `${state.schoolMeta.schoolName || 'المدرسة'} • العام الدراسي ${state.schoolMeta.academicYear || '1448هـ'} • وفق الدليل الإرشادي لإدارة الأداء الوظيفي (الإصدار الثاني)`;
     }
+
+    const nameEl = document.getElementById('teacherNameInput');
+    if (nameEl && nameEl.value !== (t.name || '')) nameEl.value = t.name || '';
+    const subjEl = document.getElementById('teacherSubjectInput');
+    if (subjEl && subjEl.value !== (t.subject || '')) subjEl.value = t.subject || '';
+    const modelEl = document.getElementById('modelSelect');
+    if (modelEl && modelEl.value !== (t.modelKey || 'teacher')) modelEl.value = t.modelKey || 'teacher';
+    const stageEl = document.getElementById('stageSelect');
+    if (stageEl && stageEl.value !== (t.stage || 'midyear')) stageEl.value = t.stage || 'midyear';
 
     const ratedEl = document.getElementById('ratedCountDisplay');
-    const scoreEl = document.getElementById('weightedScoreDisplay');
-    const badgeEl = document.getElementById('ratingBandBadge');
-    const counterEl = document.getElementById('strengthGapCounter');
-
     if (ratedEl) ratedEl.textContent = `المجموع الموزون (${res.ratedCount}/${res.totalCount})`;
-    if (scoreEl) scoreEl.textContent = `${res.score.toFixed(2)} / 5.00`;
+    const valEl = document.getElementById('weightedScoreDisplay');
+    if (valEl) valEl.textContent = `${res.score.toFixed(2)} / 5.00`;
+    const badgeEl = document.getElementById('ratingBandBadge');
     if (badgeEl) {
-      badgeEl.className = `badge ${res.badgeClass}`;
       badgeEl.textContent = res.band;
+      badgeEl.className = `badge ${res.badgeClass}`;
     }
+    const counterEl = document.getElementById('strengthGapCounter');
     if (counterEl) counterEl.textContent = `قوة: ${res.strengthsCount} • فجوات: ${res.gapsCount}`;
-
-    syncHeaderLogos();
   }
 
   function updateCurrentField(field, value) {
     state.currentTeacher[field] = value;
+    syncTopBarSummary();
   }
 
   function changeJobModel(modelKey) {
@@ -1907,79 +2126,86 @@
 
   function saveCurrentRecord() {
     const t = state.currentTeacher;
-    if (!t.name || !t.name.trim()) {
-      showToast('يرجى إدخال اسم شاغل الوظيفة قبل الحفظ.', 'warn');
+    if (!(t.name || '').trim()) {
+      showToast('يرجى كتابة اسم شاغل الوظيفة قبل حفظ السجل.', 'warn');
       document.getElementById('teacherNameInput')?.focus();
       return;
     }
-    t.updatedAt = new Date().toISOString();
-    const copy = JSON.parse(JSON.stringify(t));
-    // إزالة بيانات base64 الضخمة عند الحفظ في localStorage لتفادي امتلاء المساحة مع الإبقاء على أسماء الملفات والنصوص
-    Object.keys(copy.attachments || {}).forEach(cid => {
-      copy.attachments[cid] = (copy.attachments[cid] || []).map(a => ({
-        ...a,
-        base64: a.base64 && a.base64.length < 45000 ? a.base64 : ''
-      }));
-    });
 
-    const idx = state.records.findIndex(r => r.id === copy.id);
-    if (idx >= 0) state.records[idx] = copy;
-    else state.records.unshift(copy);
+    // حفظ نسخة خفيفة بدون بيانات الصور الخام الكبيرة لتجنب امتلاء التخزين المحلي
+    const recordToStore = JSON.parse(JSON.stringify(t));
+    recordToStore.updatedAt = new Date().toISOString();
+    for (const cid of Object.keys(recordToStore.attachments || {})) {
+      recordToStore.attachments[cid] = (recordToStore.attachments[cid] || []).map(a => ({
+        name: a.name,
+        groupId: a.groupId || a.name,
+        mimeType: a.mimeType,
+        sizeBytes: a.sizeBytes || 0,
+        sourceUrl: a.sourceUrl || '',
+        extractedText: (a.extractedText || '').slice(0, 1200),
+        base64: ''
+      }));
+    }
+
+    const idx = state.records.findIndex(r => r.id === recordToStore.id);
+    if (idx >= 0) state.records[idx] = recordToStore;
+    else state.records.unshift(recordToStore);
 
     try {
       localStorage.setItem(STORAGE_KEYS.records, JSON.stringify(state.records));
       showToast(`تم حفظ سجل «${t.name}» بنجاح.`, 'success');
     } catch (_) {
-      showToast('تم حفظ السجل في الجلسة الحالية (مساحة المتصفح ممتلئة جزئيًا).', 'warn');
+      showToast('امتلأت مساحة التخزين المحلي؛ يُنصح بتصدير نسخة احتياطية JSON وحذف السجلات القديمة.', 'warn', 6000);
     }
-  }
-
-  function startNewEvaluation() {
-    const currentModelKey = state.currentTeacher?.modelKey || 'teacher';
-    state.currentTeacher = createEmptyTeacherRecord(currentModelKey);
-    state.currentTeacher.idpMeta.startDate = getHijriDateString();
-    state.advisorState = { prompt: '', reply: '', meta: '', loading: false };
-    syncTopBarSummary();
-    switchTab('eval');
-    showToast('تم بدء نموذج تقييم جديد.', 'info');
   }
 
   function quickGoToPrint() {
     switchTab('print');
   }
 
+  function startNewEvaluation() {
+    if (state.batchAnalyze.running) {
+      showToast('يرجى إيقاف التحليل الجماعي أولًا قبل فتح تقييم جديد.', 'warn');
+      return;
+    }
+    const currentModelKey = state.currentTeacher.modelKey || 'teacher';
+    state.currentTeacher = createEmptyTeacherRecord(currentModelKey);
+    state.currentTeacher.idpMeta.startDate = getHijriDateString();
+    state.advisorState = { prompt: '', reply: '', meta: '', loading: false };
+    syncTopBarSummary();
+    switchTab('eval');
+    showToast('تم فتح بطاقة تقييم جديدة.', 'info');
+  }
+
   // =========================================================================
-  // 5. معالجة الملفات (ضغط الصور وقراءة PDF) والذكاء الاصطناعي
+  // 5. معالجة وضغط الشواهد (صور و PDF) والاتصال بمحرك الذكاء الاصطناعي
   // =========================================================================
-  function countUniqueEvidenceFiles(atts = []) {
+  function countUniqueEvidenceFiles(atts) {
     if (!Array.isArray(atts) || !atts.length) return 0;
     const keys = new Set();
     for (const a of atts) {
-      const base = String(a?.groupId || a?.name || '')
-        .replace(/\s*\(ص\s*\d+\/\d+\)\s*$/g, '')
-        .trim();
-      keys.add(base || Math.random().toString());
+      keys.add(a.groupId || a.name || Math.random());
     }
     return keys.size;
   }
 
-  async function compressImageBlobOrFile(blobOrFile, fileName = 'evidence.jpg') {
+  function compressImageBlobOrFile(blobOrFile, fileName = 'شاهد.jpg') {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
-      reader.onerror = () => reject(new Error('تعذر قراءة ملف الصورة.'));
+      reader.onerror = () => reject(new Error('تعذرت قراءة ملف الصورة.'));
       reader.onload = e => {
         const img = new Image();
-        img.onerror = () => reject(new Error('ملف الصورة تالف أو غير مدعوم.'));
+        img.onerror = () => reject(new Error('ملف الصورة غير صالح أو تالف.'));
         img.onload = () => {
           const maxDim = 820;
           let w = img.width;
           let h = img.height;
           if (w > maxDim || h > maxDim) {
             if (w >= h) {
-              h = Math.round((h * maxDim) / w);
+              h = Math.max(1, Math.round((h * maxDim) / w));
               w = maxDim;
             } else {
-              w = Math.round((w * maxDim) / h);
+              w = Math.max(1, Math.round((w * maxDim) / h));
               h = maxDim;
             }
           }
@@ -1992,12 +2218,13 @@
           ctx.drawImage(img, 0, 0, w, h);
           const dataUrl = canvas.toDataURL('image/jpeg', 0.58);
           const base64 = dataUrl.split(',')[1] || '';
+          const approxBytes = Math.round((base64.length * 3) / 4);
           resolve({
             name: fileName,
             groupId: fileName,
             mimeType: 'image/jpeg',
             base64,
-            sizeBytes: Math.round((base64.length * 3) / 4),
+            sizeBytes: approxBytes,
             extractedText: ''
           });
         };
@@ -2007,51 +2234,49 @@
     });
   }
 
-  async function processPdfBlobOrFile(blobOrFile, fileName = 'document.pdf', sourceUrl = '') {
+  async function processPdfBlobOrFile(blobOrFile, fileName = 'شاهد.pdf', sourceUrl = '') {
     if (typeof pdfjsLib === 'undefined') {
-      return [{
-        name: fileName,
-        groupId: fileName,
-        mimeType: 'application/pdf',
-        base64: '',
-        sizeBytes: blobOrFile.size || 0,
-        sourceUrl,
-        extractedText: ''
-      }];
+      throw new Error('مكتبة قراءة PDF غير متاحة حاليًا، يرجى التحقق من اتصال الإنترنت.');
     }
     const arrayBuffer = await blobOrFile.arrayBuffer();
     const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-    const textPages = Math.min(pdf.numPages, 5);
+    const textScanPages = Math.min(pdf.numPages, 5);
     let combinedText = '';
-    for (let p = 1; p <= textPages; p++) {
+
+    for (let p = 1; p <= textScanPages; p++) {
       try {
         const page = await pdf.getPage(p);
         const tc = await page.getTextContent();
-        const txt = tc.items.map(it => it.str).join(' ').trim();
-        if (txt) combinedText += `\n[صفحة ${p}] ${txt}`;
+        const pageTxt = tc.items.map(it => it.str).join(' ').trim();
+        if (pageTxt) combinedText += `\n[صفحة ${p}] ${pageTxt}`;
       } catch (_) {}
     }
 
-    // صورة معاينة خفيفة للصفحة الأولى لتسريع الإرسال
-    const page1 = await pdf.getPage(1);
-    const viewport = page1.getViewport({ scale: 0.95 });
-    const canvas = document.createElement('canvas');
-    canvas.width = viewport.width;
-    canvas.height = viewport.height;
-    const ctx = canvas.getContext('2d');
-    await page1.render({ canvasContext: ctx, viewport }).promise;
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.56);
-    const base64 = dataUrl.split(',')[1] || '';
-
-    return [{
-      name: `${fileName} (${pdf.numPages} ص)`,
-      groupId: fileName,
-      mimeType: 'image/jpeg',
-      base64,
-      sizeBytes: Math.round((base64.length * 3) / 4),
-      sourceUrl,
-      extractedText: combinedText.trim().slice(0, 3800)
-    }];
+    // الاكتفاء بصورة واحدة عند وجود نص غني، أو صفحتين للملفات المصوّرة لتسريع التحليل
+    const maxRenderPages = Math.min(pdf.numPages, combinedText.length >= 350 ? 1 : 2);
+    const outputs = [];
+    for (let p = 1; p <= maxRenderPages; p++) {
+      const page = await pdf.getPage(p);
+      const viewport = page.getViewport({ scale: 1.0 });
+      const canvas = document.createElement('canvas');
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      const ctx = canvas.getContext('2d');
+      await page.render({ canvasContext: ctx, viewport }).promise;
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.56);
+      const base64 = dataUrl.split(',')[1] || '';
+      const approxBytes = Math.round((base64.length * 3) / 4);
+      outputs.push({
+        name: pdf.numPages > 1 ? `${fileName} (ص ${p}/${pdf.numPages})` : fileName,
+        groupId: fileName,
+        mimeType: 'image/jpeg',
+        base64,
+        sizeBytes: approxBytes,
+        sourceUrl,
+        extractedText: p === 1 ? combinedText.trim().slice(0, 4200) : ''
+      });
+    }
+    return outputs;
   }
 
   async function handleFilesUpload(criterionId, fileList) {
@@ -2061,30 +2286,33 @@
       state.currentTeacher.attachments[criterionId] = [];
     }
 
-    showToast(`جاري تجهيز وضغط ${files.length} ملف...`, 'info', 2200);
-    for (const f of files) {
+    let addedCount = 0;
+    for (const file of files) {
+      if (file.size > 35 * 1024 * 1024) {
+        showToast(`الملف «${file.name}» أكبر من الحد المسموح (35 م.ب).`, 'warn');
+        continue;
+      }
       try {
-        if (f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')) {
-          const items = await processPdfBlobOrFile(f, f.name);
-          state.currentTeacher.attachments[criterionId].push(...items);
-        } else if (f.type.startsWith('image/')) {
-          const item = await compressImageBlobOrFile(f, f.name);
-          state.currentTeacher.attachments[criterionId].push(item);
+        if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
+          const pages = await processPdfBlobOrFile(file, file.name);
+          state.currentTeacher.attachments[criterionId].push(...pages);
+          addedCount++;
+        } else if (file.type.startsWith('image/')) {
+          const compressed = await compressImageBlobOrFile(file, file.name);
+          state.currentTeacher.attachments[criterionId].push(compressed);
+          addedCount++;
         } else {
-          state.currentTeacher.attachments[criterionId].push({
-            name: f.name,
-            groupId: f.name,
-            mimeType: f.type || 'application/octet-stream',
-            base64: '',
-            sizeBytes: f.size,
-            extractedText: ''
-          });
+          showToast(`صيغة الملف «${file.name}» غير مدعومة؛ يرجى إرفاق صور أو PDF.`, 'warn');
         }
       } catch (err) {
-        showToast(`تعذرت معالجة الملف (${f.name}): ${err.message}`, 'error');
+        showToast(`تعذر تجهيز «${file.name}»: ${err.message}`, 'error');
       }
     }
-    renderActiveTab();
+
+    if (addedCount > 0) {
+      renderActiveTab();
+      showToast(`تم إرفاق وضغط ${addedCount} ملف بنجاح.`, 'success');
+    }
   }
 
   function removeAttachment(criterionId, idx) {
@@ -2104,10 +2332,10 @@
     } catch (_) {
       const start = cleaned.indexOf('{');
       const end = cleaned.lastIndexOf('}');
-      if (start >= 0 && end > start) {
+      if (start !== -1 && end > start) {
         return JSON.parse(cleaned.slice(start, end + 1));
       }
-      throw new Error('تعذر تفسير استجابة الذكاء الاصطناعي.');
+      throw new Error('تعذر قراءة استجابة الذكاء الاصطناعي بصيغة JSON.');
     }
   }
 
@@ -2119,9 +2347,11 @@
 
     const payload = {
       contents,
-      ...(options.systemInstruction ? { systemInstruction: { parts: [{ text: options.systemInstruction }] } } : {}),
+      ...(options.systemInstruction
+        ? { systemInstruction: { parts: [{ text: options.systemInstruction }] } }
+        : {}),
       generationConfig: {
-        maxOutputTokens: Number(options.maxOutputTokens || 1600),
+        maxOutputTokens: options.maxOutputTokens || 1400,
         ...(options.responseMimeType ? { responseMimeType: options.responseMimeType } : {})
       }
     };
@@ -2131,32 +2361,29 @@
     const startedAt = Date.now();
 
     try {
-      let response;
+      let url = proxyUrl;
+      const headers = { 'Content-Type': 'application/json' };
       if (directKey) {
-        response = await fetch(
-          'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': directKey },
-            body: JSON.stringify(payload),
-            signal: controller.signal
-          }
-        );
-      } else {
-        response = await fetch(proxyUrl, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(schoolCode ? { 'X-School-Code': schoolCode } : {})
-          },
-          body: JSON.stringify(payload),
-          signal: controller.signal
-        });
+        url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent';
+        headers['x-goog-api-key'] = directKey;
+      } else if (schoolCode) {
+        headers['X-School-Code'] = schoolCode;
       }
 
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        throw new Error(data?.error?.message || `رمز الخطأ (${response.status})`);
+      const res = await fetch(url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload),
+        signal: controller.signal
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const errMsg =
+          data?.error?.message ||
+          (typeof data?.error === 'string' ? data.error : '') ||
+          `خطأ من الخادم (رمز ${res.status})`;
+        throw new Error(errMsg);
       }
 
       const parts = data?.candidates?.[0]?.content?.parts || [];
@@ -2165,17 +2392,17 @@
         parts.find(p => p && typeof p.text === 'string' && p.text.trim());
       const replyText = textPart?.text || '';
       if (!replyText) {
-        throw new Error('لم يُرجع النموذج نصًا صالحًا.');
+        throw new Error('أعاد النموذج استجابة فارغة؛ يرجى المحاولة مجددًا.');
       }
 
       return {
         text: replyText,
-        usedModel: data.usedModel || (directKey ? 'gemini-direct' : 'gemini-proxy'),
+        usedModel: data.usedModel || (directKey ? 'gemini-3.5-flash-lite (مباشر)' : 'gemini'),
         elapsedSec: ((Date.now() - startedAt) / 1000).toFixed(1)
       };
     } catch (err) {
       if (err.name === 'AbortError') {
-        throw new Error(`انتهت مهلة الانتظار (${Math.round(timeoutMs / 1000)}ث). جرّب تقليل عدد الشواهد في الطلب الواحد.`);
+        throw new Error(`انتهت مهلة الانتظار (${Math.round(timeoutMs / 1000)} ثانية). جرّب تقليل عدد الشواهد المرفقة أو أعد المحاولة.`);
       }
       throw err;
     } finally {
@@ -2183,19 +2410,21 @@
     }
   }
 
-  async function analyzeCriterionWithAI(criterionId) {
-    if (state.analyzingMap[criterionId]) return;
+  async function analyzeCriterionWithAI(criterionId, opts = {}) {
+    if (state.analyzingMap[criterionId]) return { ok: false, skipped: true };
     const model = getCurrentModel();
     const criterion = model.criteria.find(c => c.id === criterionId);
-    if (!criterion) return;
+    if (!criterion) return { ok: false, error: 'العنصر غير موجود.' };
 
     const atts = state.currentTeacher.attachments[criterionId] || [];
     const manualNote = (state.currentTeacher.notes[criterionId] || '').trim();
     const uniqueFilesCount = countUniqueEvidenceFiles(atts);
 
     if (!atts.length && !manualNote) {
-      showToast('يرجى إرفاق شاهد واحد على الأقل أو كتابة وصف الممارسة قبل التحليل.', 'warn');
-      return;
+      if (!opts.silent) {
+        showToast('يرجى إرفاق شاهد واحد على الأقل أو كتابة وصف الممارسة قبل التحليل.', 'warn');
+      }
+      return { ok: false, skipped: true, error: 'لا توجد شواهد أو ملاحظات.' };
     }
 
     const startTs = Date.now();
@@ -2300,14 +2529,437 @@ ${filesSummary || 'لا توجد ملفات مرفقة'}
         elapsedSec: apiRes.elapsedSec
       };
 
-      showToast(`اكتمل تحليل «${criterion.title}» خلال ${apiRes.elapsedSec}ث.`, 'success');
+      if (opts.autoApply) {
+        state.currentTeacher.scores[criterionId] = suggestedScore;
+        if (state.currentTeacher.aiAnalyses[criterionId].summary) {
+          state.currentTeacher.notes[criterionId] = state.currentTeacher.aiAnalyses[criterionId].summary;
+        }
+        syncTopBarSummary();
+      }
+
+      if (!opts.silent) {
+        showToast(`اكتمل تحليل «${criterion.title}» خلال ${apiRes.elapsedSec}ث.`, 'success');
+      }
+      return { ok: true, elapsedSec: apiRes.elapsedSec };
     } catch (err) {
-      showToast(`تعذر تحليل الشواهد: ${err.message}`, 'error', 6000);
+      if (!opts.silent) {
+        showToast(`تعذر تحليل الشواهد: ${err.message}`, 'error', 6000);
+      }
+      return { ok: false, error: err.message };
     } finally {
       clearInterval(tick);
       delete state.analyzingMap[criterionId];
       renderActiveTab();
     }
+  }
+
+  // تحليل جميع عناصر الأداء الوظيفي دفعة واحدة بالتسلسل الآمن لحماية حصة الذكاء الاصطناعي
+  async function analyzeAllCriteriaWithAI() {
+    if (state.batchAnalyze.running) return;
+    const model = getCurrentModel();
+    const t = state.currentTeacher;
+
+    const withEvidence = model.criteria.filter(c => {
+      const atts = t.attachments[c.id] || [];
+      const note = (t.notes[c.id] || '').trim();
+      return atts.length > 0 || note.length > 0;
+    });
+
+    if (!withEvidence.length) {
+      showToast('لا توجد عناصر تحتوي على شواهد مرفقة أو ملاحظات لتحليلها. أرفق الشواهد أو استوردها من بوابة «واعد» أولًا.', 'warn', 5000);
+      return;
+    }
+
+    const targets = state.batchAnalyze.skipAlreadyAnalyzed
+      ? withEvidence.filter(c => !t.aiAnalyses[c.id])
+      : withEvidence;
+
+    if (!targets.length) {
+      showToast('جميع العناصر التي تحتوي على شواهد قد تم تحليلها بالفعل؛ ألغِ تفعيل «تخطي العناصر المحلّلة سابقًا» لإعادة تحليلها.', 'info', 5000);
+      return;
+    }
+
+    state.batchAnalyze.running = true;
+    state.batchAnalyze.cancelRequested = false;
+    state.batchAnalyze.total = targets.length;
+    state.batchAnalyze.done = 0;
+    state.batchAnalyze.successCount = 0;
+    state.batchAnalyze.failCount = 0;
+    state.batchAnalyze.skippedNoEvidence = model.criteria.length - withEvidence.length;
+    state.batchAnalyze.currentTitle = targets[0].title;
+    renderActiveTab();
+
+    showToast(`بدأ التحليل الجماعي لـ ${targets.length} عنصرًا بالتسلسل...`, 'info', 3000);
+
+    for (let i = 0; i < targets.length; i++) {
+      if (state.batchAnalyze.cancelRequested) break;
+      const criterion = targets[i];
+      state.batchAnalyze.currentTitle = criterion.title;
+      renderActiveTab();
+
+      const res = await analyzeCriterionWithAI(criterion.id, {
+        silent: true,
+        autoApply: state.batchAnalyze.autoApply
+      });
+
+      state.batchAnalyze.done = i + 1;
+      if (res.ok) state.batchAnalyze.successCount++;
+      else state.batchAnalyze.failCount++;
+      renderActiveTab();
+
+      // مهلة تهدئة قصيرة بين العناصر لتجنب ضغط الطلبات المتزامنة على خادم Gemini
+      if (i < targets.length - 1 && !state.batchAnalyze.cancelRequested) {
+        await new Promise(resolve => setTimeout(resolve, 650));
+      }
+    }
+
+    const wasCancelled = state.batchAnalyze.cancelRequested;
+    const { successCount, failCount, done, total } = state.batchAnalyze;
+    state.batchAnalyze.running = false;
+    state.batchAnalyze.cancelRequested = false;
+    state.batchAnalyze.currentTitle = '';
+    syncTopBarSummary();
+    renderActiveTab();
+
+    if (wasCancelled) {
+      showToast(`تم إيقاف التحليل الجماعي عند ${done}/${total} (نجح ${successCount}، تعذر ${failCount}).`, 'warn', 5500);
+    } else if (failCount === 0) {
+      showToast(
+        state.batchAnalyze.autoApply
+          ? `✅ اكتمل تحليل واعتماد جميع العناصر بنجاح (${successCount}/${total}).`
+          : `✅ اكتمل تحليل جميع العناصر بنجاح (${successCount}/${total}) — يمكنك الآن مراجعتها أو الضغط على «اعتماد جميع المقترحات».`,
+        'success',
+        6000
+      );
+    } else {
+      showToast(`اكتمل التحليل الجماعي: نجح ${successCount} عنصرًا، وتعذر ${failCount} عنصرًا (يمكنك إعادة محاولة المتعذر لاحقًا).`, 'warn', 6500);
+    }
+  }
+
+  function stopBatchAnalysis() {
+    if (!state.batchAnalyze.running) return;
+    state.batchAnalyze.cancelRequested = true;
+    renderActiveTab();
+    showToast('جاري إيقاف التحليل الجماعي فور انتهاء العنصر الحالي...', 'info', 3000);
+  }
+
+  function applyAllAiSuggestions() {
+    const model = getCurrentModel();
+    let count = 0;
+    for (const c of model.criteria) {
+      const ai = state.currentTeacher.aiAnalyses[c.id];
+      if (!ai) continue;
+      state.currentTeacher.scores[c.id] = ai.suggestedScore;
+      if (ai.summary) state.currentTeacher.notes[c.id] = ai.summary;
+      count++;
+    }
+    if (!count) {
+      showToast('لا توجد نتائج تحليل جاهزة للاعتماد بعد.', 'warn');
+      return;
+    }
+    syncTopBarSummary();
+    renderActiveTab();
+    showToast(`✅ تم اعتماد درجات وملاحظات ${count} عنصرًا بنجاح.`, 'success');
+  }
+
+  // =========================================================================
+  // 5-ب. وحدة التوقيعات الإلكترونية (رسم على الشاشة + إرفاق صورة وتنظيف الخلفية)
+  // =========================================================================
+  const SIG_ROLE_META = {
+    teacher: {
+      label: 'شاغل الوظيفة',
+      scopeHint: 'يُحفظ خاصًا بسجل هذا المعلم'
+    },
+    evaluator: {
+      label: 'المقوّم / وكيل الشؤون التعليمية',
+      scopeHint: 'يُحفظ تلقائيًا لجميع التقارير'
+    },
+    principal: {
+      label: 'مدير المدرسة (الاعتماد)',
+      scopeHint: 'يُحفظ تلقائيًا لجميع التقارير'
+    }
+  };
+
+  const sigPadState = {
+    activeRole: 'teacher',
+    penColor: '#1d4ed8',
+    penWidth: 3,
+    drawing: false,
+    strokes: [],
+    currentStroke: null,
+    listenersBound: false
+  };
+
+  function getSignatureDataUrl(role) {
+    if (role === 'teacher') {
+      return state.currentTeacher?.signatures?.teacher || '';
+    }
+    return state.branding?.signatures?.[role] || '';
+  }
+
+  function setSignatureDataUrl(role, dataUrl) {
+    if (role === 'teacher') {
+      if (!state.currentTeacher.signatures) state.currentTeacher.signatures = { teacher: '' };
+      state.currentTeacher.signatures.teacher = dataUrl || '';
+    } else {
+      if (!state.branding.signatures) state.branding.signatures = { evaluator: '', principal: '' };
+      state.branding.signatures[role] = dataUrl || '';
+      localStorage.setItem(STORAGE_KEYS.branding, JSON.stringify(state.branding));
+    }
+  }
+
+  function clearSignature(role) {
+    setSignatureDataUrl(role, '');
+    renderActiveTab();
+    showToast(`تم مسح توقيع ${SIG_ROLE_META[role]?.label || ''}.`, 'info');
+  }
+
+  function openSignatureModal(role = 'teacher') {
+    sigPadState.activeRole = role;
+    sigPadState.strokes = [];
+    sigPadState.currentStroke = null;
+    sigPadState.drawing = false;
+
+    const titleEl = document.getElementById('sigModalTitle');
+    if (titleEl) {
+      titleEl.textContent = `✍️ التوقيع الإلكتروني — ${SIG_ROLE_META[role]?.label || ''}`;
+    }
+    openModal('signatureModal');
+    requestAnimationFrame(() => initSigPadCanvas());
+  }
+
+  function closeSignatureModal() {
+    sigPadState.drawing = false;
+    closeModal('signatureModal');
+  }
+
+  function setSigPenColor(color, btnEl) {
+    sigPadState.penColor = color;
+    document.querySelectorAll('.sig-color-dot').forEach(d => d.classList.remove('active'));
+    if (btnEl) btnEl.classList.add('active');
+  }
+
+  function initSigPadCanvas() {
+    const canvas = document.getElementById('sigCanvas');
+    const wrap = document.getElementById('sigPadWrap');
+    if (!canvas || !wrap) return;
+
+    const rect = wrap.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.max(280, Math.floor(rect.width * dpr));
+    canvas.height = Math.max(180, Math.floor(rect.height * dpr));
+
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    redrawSigPadCanvas();
+
+    if (!sigPadState.listenersBound) {
+      const getPos = evt => {
+        const r = canvas.getBoundingClientRect();
+        const clientX = evt.touches ? evt.touches[0].clientX : evt.clientX;
+        const clientY = evt.touches ? evt.touches[0].clientY : evt.clientY;
+        return { x: clientX - r.left, y: clientY - r.top };
+      };
+
+      const onDown = evt => {
+        evt.preventDefault();
+        if (canvas.setPointerCapture && evt.pointerId !== undefined) {
+          try { canvas.setPointerCapture(evt.pointerId); } catch (_) {}
+        }
+        sigPadState.drawing = true;
+        const pt = getPos(evt);
+        sigPadState.currentStroke = {
+          color: sigPadState.penColor,
+          width: sigPadState.penWidth,
+          points: [pt]
+        };
+        sigPadState.strokes.push(sigPadState.currentStroke);
+        redrawSigPadCanvas();
+      };
+
+      const onMove = evt => {
+        if (!sigPadState.drawing || !sigPadState.currentStroke) return;
+        evt.preventDefault();
+        const pt = getPos(evt);
+        sigPadState.currentStroke.points.push(pt);
+        redrawSigPadCanvas();
+      };
+
+      const onUp = () => {
+        sigPadState.drawing = false;
+        sigPadState.currentStroke = null;
+      };
+
+      canvas.addEventListener('pointerdown', onDown);
+      canvas.addEventListener('pointermove', onMove);
+      canvas.addEventListener('pointerup', onUp);
+      canvas.addEventListener('pointercancel', onUp);
+      canvas.addEventListener('pointerleave', onUp);
+      sigPadState.listenersBound = true;
+    }
+  }
+
+  function redrawSigPadCanvas() {
+    const canvas = document.getElementById('sigCanvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = canvas.width / dpr;
+    const h = canvas.height / dpr;
+    ctx.clearRect(0, 0, w, h);
+
+    for (const stroke of sigPadState.strokes) {
+      if (!stroke.points.length) continue;
+      ctx.save();
+      ctx.strokeStyle = stroke.color;
+      ctx.fillStyle = stroke.color;
+      ctx.lineWidth = stroke.width;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      if (stroke.points.length === 1) {
+        ctx.beginPath();
+        ctx.arc(stroke.points[0].x, stroke.points[0].y, stroke.width / 2, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(stroke.points[0].x, stroke.points[0].y);
+        for (let i = 1; i < stroke.points.length - 1; i++) {
+          const midX = (stroke.points[i].x + stroke.points[i + 1].x) / 2;
+          const midY = (stroke.points[i].y + stroke.points[i + 1].y) / 2;
+          ctx.quadraticCurveTo(stroke.points[i].x, stroke.points[i].y, midX, midY);
+        }
+        const last = stroke.points[stroke.points.length - 1];
+        ctx.lineTo(last.x, last.y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  function undoSigStroke() {
+    if (!sigPadState.strokes.length) return;
+    sigPadState.strokes.pop();
+    redrawSigPadCanvas();
+  }
+
+  function clearSigPadCanvas() {
+    sigPadState.strokes = [];
+    sigPadState.currentStroke = null;
+    redrawSigPadCanvas();
+  }
+
+  function saveSignatureFromPad() {
+    if (!sigPadState.strokes.length) {
+      showToast('يرجى رسم التوقيع على اللوحة أولًا أو إرفاق صورة توقيع من الجهاز.', 'warn');
+      return;
+    }
+
+    // قصّ الحواف الفارغة حول التوقيع تلقائيًا ليظهر متناسقًا وواضحًا في التقرير A4
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const s of sigPadState.strokes) {
+      for (const p of s.points) {
+        if (p.x < minX) minX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y > maxY) maxY = p.y;
+      }
+    }
+    const pad = 12;
+    const cropW = Math.max(60, Math.ceil(maxX - minX + pad * 2));
+    const cropH = Math.max(40, Math.ceil(maxY - minY + pad * 2));
+
+    const outCanvas = document.createElement('canvas');
+    const scale = 2;
+    outCanvas.width = cropW * scale;
+    outCanvas.height = cropH * scale;
+    const octx = outCanvas.getContext('2d');
+    octx.scale(scale, scale);
+
+    for (const stroke of sigPadState.strokes) {
+      if (!stroke.points.length) continue;
+      octx.save();
+      octx.strokeStyle = stroke.color;
+      octx.fillStyle = stroke.color;
+      octx.lineWidth = stroke.width;
+      octx.lineCap = 'round';
+      octx.lineJoin = 'round';
+
+      if (stroke.points.length === 1) {
+        octx.beginPath();
+        octx.arc(stroke.points[0].x - minX + pad, stroke.points[0].y - minY + pad, stroke.width / 2, 0, Math.PI * 2);
+        octx.fill();
+      } else {
+        octx.beginPath();
+        octx.moveTo(stroke.points[0].x - minX + pad, stroke.points[0].y - minY + pad);
+        for (let i = 1; i < stroke.points.length - 1; i++) {
+          const x1 = stroke.points[i].x - minX + pad;
+          const y1 = stroke.points[i].y - minY + pad;
+          const x2 = stroke.points[i + 1].x - minX + pad;
+          const y2 = stroke.points[i + 1].y - minY + pad;
+          octx.quadraticCurveTo(x1, y1, (x1 + x2) / 2, (y1 + y2) / 2);
+        }
+        const last = stroke.points[stroke.points.length - 1];
+        octx.lineTo(last.x - minX + pad, last.y - minY + pad);
+        octx.stroke();
+      }
+      octx.restore();
+    }
+
+    const dataUrl = outCanvas.toDataURL('image/png');
+    setSignatureDataUrl(sigPadState.activeRole, dataUrl);
+    closeSignatureModal();
+    renderActiveTab();
+    showToast(`تم حفظ توقيع ${SIG_ROLE_META[sigPadState.activeRole]?.label || ''} بنجاح.`, 'success');
+  }
+
+  function handleSignatureImageUpload(role, file, fromModal = false) {
+    if (!file) return;
+    const shouldCleanBg = fromModal ? Boolean(document.getElementById('sigCleanBgCheck')?.checked) : true;
+    const reader = new FileReader();
+    reader.onerror = () => showToast('تعذرت قراءة صورة التوقيع.', 'error');
+    reader.onload = e => {
+      const img = new Image();
+      img.onerror = () => showToast('ملف الصورة غير صالح أو تالف.', 'error');
+      img.onload = () => {
+        const maxW = 520;
+        const maxH = 220;
+        let w = img.width;
+        let h = img.height;
+        const ratio = Math.min(1, maxW / w, maxH / h);
+        w = Math.max(40, Math.round(w * ratio));
+        h = Math.max(30, Math.round(h * ratio));
+
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+
+        // تنظيف الخلفية البيضاء/الفاتحة جدًا في الصور الفوتوغرافية لتندمج بسلاسة في التقرير
+        if (shouldCleanBg && !file.type.includes('svg')) {
+          try {
+            const imgData = ctx.getImageData(0, 0, w, h);
+            const px = imgData.data;
+            for (let i = 0; i < px.length; i += 4) {
+              const r = px[i], g = px[i + 1], b = px[i + 2], a = px[i + 3];
+              if (a > 0 && r > 224 && g > 224 && b > 224) {
+                px[i + 3] = 0;
+              }
+            }
+            ctx.putImageData(imgData, 0, 0);
+          } catch (_) {}
+        }
+
+        const dataUrl = canvas.toDataURL('image/png');
+        setSignatureDataUrl(role, dataUrl);
+        if (fromModal) closeSignatureModal();
+        renderActiveTab();
+        showToast(`تم إرفاق وحفظ صورة توقيع ${SIG_ROLE_META[role]?.label || ''} بنجاح.`, 'success');
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
   }
 
   function applyAiSuggestion(criterionId) {
@@ -3717,7 +4369,7 @@ ${details}
                       onchange="handleFilesUpload('${c.id}', this.files); this.value='';" />
                   </label>
                   <button id="aiBtn_${c.id}" type="button" class="btn btn-primary btn-sm"
-                    ${busy ? 'disabled' : ''}
+                    ${(busy || state.batchAnalyze.running) ? 'disabled' : ''}
                     onclick="analyzeCriterionWithAI('${c.id}')">
                     ${busy ? `⏳ ${busy.phase}... (${busy.sec}ث)` : '🤖 تحليل الشواهد بالذكاء الاصطناعي'}
                   </button>
@@ -3759,17 +4411,81 @@ ${details}
         </article>`;
     }).join('');
 
+    const batch = state.batchAnalyze;
+    const withEvidenceCount = model.criteria.filter(c =>
+      ((t.attachments[c.id] || []).length > 0) || Boolean((t.notes[c.id] || '').trim())
+    ).length;
+    const analyzedCount = model.criteria.filter(c => Boolean(t.aiAnalyses[c.id])).length;
+    const pendingToAnalyzeCount = batch.skipAlreadyAnalyzed
+      ? model.criteria.filter(c => ((((t.attachments[c.id] || []).length > 0) || Boolean((t.notes[c.id] || '').trim())) && !t.aiAnalyses[c.id])).length
+      : withEvidenceCount;
+    const progressPct = batch.total ? Math.round((batch.done / batch.total) * 100) : 0;
+
     return `
       <div class="charter-bar">
         <div>
           <div class="charter-bar-title">⚖️ متوافق 100% مع الدليل الإرشادي (الإصدار الثاني • ${escapeHtml(model.label)} — ${escapeHtml(model.refPage || '')}) • مقياس المستهدفات: 3 (70–79%) | 4 (80–89%) | 5 (90–100%)</div>
-          <div class="charter-bar-sub">أرفق شواهد كل عنصر (صور أو PDF مع ضغط تلقائي سريع) أو استوردها مباشرة من بوابة «واعد»، ثم اضغط «تحليل الشواهد» أو راجع سلم التقدير الرسمي لكل عنصر.</div>
+          <div class="charter-bar-sub">أرفق شواهد كل عنصر (صور أو PDF مع ضغط تلقائي سريع) أو استوردها مباشرة من بوابة «واعد»، ثم اضغط «تحليل جميع العناصر دفعة واحدة» أو حلّل كل عنصر منفردًا.</div>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;">
           <button class="btn btn-soft-waed btn-sm" onclick="openWaedModal()">☁️ استيراد شواهد من «واعد»</button>
           <button class="btn btn-outline btn-sm" onclick="openModal('charterModal')">📋 مقياس التصنيف وضوابط الأثر</button>
         </div>
       </div>
+
+      <!-- شريط التحليل الجماعي لجميع العناصر دفعة واحدة -->
+      <div class="batch-bar">
+        <div class="batch-bar-top">
+          <div>
+            <div style="font-size:0.9rem;font-weight:800;color:var(--primary-deep);">⚡ التحليل الجماعي الذكي لجميع عناصر الأداء الوظيفي</div>
+            <div style="font-size:0.77rem;color:var(--muted);margin-top:2px;">
+              جاهز للتحليل: <strong>${withEvidenceCount}</strong> من ${model.criteria.length} عنصرًا • تم تحليل: <strong>${analyzedCount}</strong> عنصرًا
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:7px;font-size:0.78rem;font-weight:700;color:#334155;">
+              <label style="display:flex;align-items:center;gap:5px;cursor:pointer;">
+                <input type="checkbox" ${batch.skipAlreadyAnalyzed ? 'checked' : ''} ${batch.running ? 'disabled' : ''}
+                  onchange="state.batchAnalyze.skipAlreadyAnalyzed = this.checked; renderActiveTab();" />
+                تخطي العناصر المحلّلة سابقًا
+              </label>
+              <label style="display:flex;align-items:center;gap:5px;cursor:pointer;">
+                <input type="checkbox" ${batch.autoApply ? 'checked' : ''} ${batch.running ? 'disabled' : ''}
+                  onchange="state.batchAnalyze.autoApply = this.checked;" />
+                اعتماد الدرجات والملاحظات تلقائيًا بعد كل عنصر
+              </label>
+            </div>
+          </div>
+
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+            ${batch.running ? `
+              <button type="button" class="btn btn-danger btn-sm" ${batch.cancelRequested ? 'disabled' : ''} onclick="stopBatchAnalysis()">
+                ${batch.cancelRequested ? '⏳ جاري الإيقاف...' : '⏹️ إيقاف التحليل الجماعي'}
+              </button>
+            ` : `
+              <button type="button" class="btn btn-primary" ${pendingToAnalyzeCount === 0 ? 'disabled' : ''} onclick="analyzeAllCriteriaWithAI()">
+                ⚡ تحليل جميع العناصر دفعة واحدة (${pendingToAnalyzeCount})
+              </button>
+              ${analyzedCount > 0 ? `
+                <button type="button" class="btn btn-accent btn-sm" onclick="applyAllAiSuggestions()">
+                  ✅ اعتماد جميع المقترحات (${analyzedCount})
+                </button>
+              ` : ''}
+            `}
+          </div>
+        </div>
+
+        ${batch.running ? `
+          <div class="batch-progress-wrap">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;font-size:0.8rem;font-weight:700;color:#0f172a;">
+              <span>⏳ جاري تحليل: <strong style="color:var(--primary-dark);">${escapeHtml(batch.currentTitle)}</strong></span>
+              <span>التقدّم: ${batch.done} / ${batch.total} (${progressPct}%) • نجح: ${batch.successCount}${batch.failCount ? ` • تعذر: ${batch.failCount}` : ''}</span>
+            </div>
+            <div class="batch-progress-track">
+              <div class="batch-progress-fill" style="width:${Math.max(progressPct, 6)}%;"></div>
+            </div>
+          </div>
+        ` : ''}
+      </div>
+
       ${unmatchedHtml}
       ${cardsHtml}
     `;
@@ -4026,6 +4742,9 @@ ${details}
     const hijriYearNum = getHijriYearNumeric();
     const refCode = `EV-${hijriYearNum}-${String(t.id || '001').slice(-4).toUpperCase()}`;
     const hijriToday = getHijriDateString();
+    const sigTeacher = getSignatureDataUrl('teacher');
+    const sigEvaluator = getSignatureDataUrl('evaluator');
+    const sigPrincipal = getSignatureDataUrl('principal');
 
     return `
       <!-- شريط التحكم بالتقرير والطباعة -->
@@ -4069,6 +4788,47 @@ ${details}
               التواقيع الرسمية الثلاثة
             </label>
           </div>
+        </div>
+      </div>
+
+      <!-- بطاقة التوقيعات الإلكترونية (توقيع بالشاشة أو إرفاق صورة) -->
+      <div class="card no-print">
+        <div class="card-header" style="margin-bottom:10px;">
+          <div>
+            <h3 class="card-title">✍️ التوقيعات الإلكترونية للتقرير (توقيع مباشر على الشاشة أو إرفاق صورة)</h3>
+            <p class="card-subtitle">توقيع المقوّم ومدير المدرسة يُحفظان تلقائيًا لجميع التقارير، بينما توقيع شاغل الوظيفة يُحفظ مع سجله الخاص</p>
+          </div>
+        </div>
+        <div class="sig-cards-grid">
+          ${[
+            { role: 'teacher', title: 'شاغل الوظيفة', person: t.name || 'لم يُحدد الاسم بعد', dataUrl: sigTeacher },
+            { role: 'evaluator', title: 'المقوّم / وكيل الشؤون التعليمية', person: meta.evaluatorName || 'يُحدد من الإعدادات', dataUrl: sigEvaluator },
+            { role: 'principal', title: 'مدير المدرسة (الاعتماد)', person: meta.principalName || 'يُحدد من الإعدادات', dataUrl: sigPrincipal }
+          ].map(item => `
+            <div class="sig-control-card">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;">
+                <div>
+                  <div style="font-size:0.84rem;font-weight:800;color:var(--primary-deep);">${item.title}</div>
+                  <div style="font-size:0.74rem;color:var(--muted);">${escapeHtml(item.person)} • ${SIG_ROLE_META[item.role].scopeHint}</div>
+                </div>
+                ${item.dataUrl ? '<span class="badge badge-emerald">موقّع ✓</span>' : '<span class="badge badge-slate">بلا توقيع</span>'}
+              </div>
+              <div class="sig-thumb-box">
+                ${item.dataUrl
+                  ? `<img src="${item.dataUrl}" alt="توقيع ${item.title}" />`
+                  : '<span style="font-size:0.75rem;color:var(--muted);">لم يُضف توقيع إلكتروني بعد</span>'}
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                <button type="button" class="btn btn-primary btn-sm" style="flex:1;" onclick="openSignatureModal('${item.role}')">✍️ توقيع بالشاشة</button>
+                <label class="btn btn-outline btn-sm" style="cursor:pointer;margin:0;flex:1;">
+                  🖼️ إرفاق صورة
+                  <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" style="display:none"
+                    onchange="handleSignatureImageUpload('${item.role}', this.files[0], false); this.value='';" />
+                </label>
+                ${item.dataUrl ? `<button type="button" class="btn btn-danger-soft btn-sm" title="مسح التوقيع" onclick="clearSignature('${item.role}')">🗑️</button>` : ''}
+              </div>
+            </div>
+          `).join('')}
         </div>
       </div>
 
@@ -4319,17 +5079,26 @@ ${details}
               <div class="sig-box">
                 <div class="sig-role">شاغل الوظيفة</div>
                 <div class="sig-name">${escapeHtml(t.name || '................................')}</div>
-                <div class="sig-line">التوقيع والتاريخ</div>
+                ${sigTeacher
+                  ? `<div class="sig-img-wrap"><img src="${sigTeacher}" alt="توقيع شاغل الوظيفة" /></div>`
+                  : `<div class="no-print" style="margin-top:8px;"><button type="button" class="btn btn-outline btn-sm" style="font-size:0.71rem;padding:3px 9px;" onclick="openSignatureModal('teacher')">✍️ أضف توقيعًا</button></div>`}
+                <div class="sig-line ${sigTeacher ? 'has-sig' : ''}">التوقيع والتاريخ ${sigTeacher ? `• ${escapeHtml(hijriToday)}` : ''}</div>
               </div>
               <div class="sig-box">
                 <div class="sig-role">المقوّم / وكيل الشؤون التعليمية</div>
                 <div class="sig-name">${escapeHtml(meta.evaluatorName || '................................')}</div>
-                <div class="sig-line">التوقيع والتاريخ</div>
+                ${sigEvaluator
+                  ? `<div class="sig-img-wrap"><img src="${sigEvaluator}" alt="توقيع المقوّم" /></div>`
+                  : `<div class="no-print" style="margin-top:8px;"><button type="button" class="btn btn-outline btn-sm" style="font-size:0.71rem;padding:3px 9px;" onclick="openSignatureModal('evaluator')">✍️ أضف توقيعًا</button></div>`}
+                <div class="sig-line ${sigEvaluator ? 'has-sig' : ''}">التوقيع والتاريخ ${sigEvaluator ? `• ${escapeHtml(hijriToday)}` : ''}</div>
               </div>
               <div class="sig-box">
                 <div class="sig-role">مدير المدرسة (الاعتماد)</div>
                 <div class="sig-name">${escapeHtml(meta.principalName || '................................')}</div>
-                <div class="sig-line">التوقيع والختم الرسمي</div>
+                ${sigPrincipal
+                  ? `<div class="sig-img-wrap"><img src="${sigPrincipal}" alt="توقيع مدير المدرسة" /></div>`
+                  : `<div class="no-print" style="margin-top:8px;"><button type="button" class="btn btn-outline btn-sm" style="font-size:0.71rem;padding:3px 9px;" onclick="openSignatureModal('principal')">✍️ أضف توقيعًا</button></div>`}
+                <div class="sig-line ${sigPrincipal ? 'has-sig' : ''}">التوقيع والختم الرسمي ${sigPrincipal ? `• ${escapeHtml(hijriToday)}` : ''}</div>
               </div>
             </div>
           ` : ''}
@@ -4478,6 +5247,18 @@ ${details}
             <input id="metaPrincipal" type="text" value="${escapeHtml(meta.principalName)}" placeholder="اختياري" />
           </div>
         </div>
+
+        <div style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--border-strong);display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;">
+          <div style="font-size:0.8rem;font-weight:700;color:var(--primary-deep);">✍️ التوقيعات الإلكترونية الدائمة للمدرسة (تظهر تلقائيًا في جميع التقارير):</div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            <button type="button" class="btn btn-soft-emerald btn-sm" onclick="openSignatureModal('evaluator')">
+              ${getSignatureDataUrl('evaluator') ? '✅ تعديل توقيع المقوّم / الوكيل' : '✍️ إضافة توقيع المقوّم / الوكيل'}
+            </button>
+            <button type="button" class="btn btn-soft-emerald btn-sm" onclick="openSignatureModal('principal')">
+              ${getSignatureDataUrl('principal') ? '✅ تعديل توقيع مدير المدرسة' : '✍️ إضافة توقيع مدير المدرسة'}
+            </button>
+          </div>
+        </div>
       </div>
 
       <!-- المرجع النظامي السريع لحالات تقييم الأداء الخاصة (الدليل ص 69 و ص 8-13) -->
@@ -4572,6 +5353,7 @@ ${details}
     if (!rec) return;
     state.currentTeacher = JSON.parse(JSON.stringify(rec));
     if (!state.currentTeacher.unmatchedEvidence) state.currentTeacher.unmatchedEvidence = [];
+    if (!state.currentTeacher.signatures) state.currentTeacher.signatures = { teacher: '' };
     syncTopBarSummary();
     switchTab('eval');
     showToast(`تم تحميل سجل «${rec.name}».`, 'success');
@@ -4616,7 +5398,14 @@ ${details}
           localStorage.setItem(STORAGE_KEYS.schoolMeta, JSON.stringify(state.schoolMeta));
         }
         if (parsed.branding) {
-          state.branding = { ...state.branding, ...parsed.branding };
+          state.branding = {
+            ...state.branding,
+            ...parsed.branding,
+            signatures: {
+              ...(state.branding.signatures || { evaluator: '', principal: '' }),
+              ...(parsed.branding.signatures || {})
+            }
+          };
           localStorage.setItem(STORAGE_KEYS.branding, JSON.stringify(state.branding));
         }
         syncTopBarSummary();
