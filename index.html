@@ -1733,7 +1733,7 @@
     };
 
     const controller = new AbortController();
-    const timeoutMs = options.timeoutMs || 48000;
+    const timeoutMs = options.timeoutMs || 56000;
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     const t0 = Date.now();
 
@@ -1938,7 +1938,7 @@ ${extractedTexts ? `\nالنصوص المستخرجة من ملفات PDF:\n${ex
       const result = await callGeminiApi([{ role: 'user', parts }], {
         responseMimeType: 'application/json',
         maxOutputTokens: 1200,
-        timeoutMs: 46000
+        timeoutMs: 56000
       });
 
       const parsed = parseJsonSafely(result.text);
@@ -3562,8 +3562,8 @@ ${details}
       <div class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">🤖 إعدادات خادم الذكاء الاصطناعي (Vercel + Gemini Fast v4)</h2>
-            <p class="card-subtitle">اتصال آمن ومُسرّع عبر <code>/api/gemini</code> مضبوط وفق إرشادات Gemini 3.x للسرعة وثبات التوليد</p>
+            <h2 class="card-title">🤖 إعدادات خادم الذكاء الاصطناعي (Vercel + Gemini Fast v5)</h2>
+            <p class="card-subtitle">اتصال آمن ومُسرّع عبر <code>/api/gemini</code> مع دقة صور سريعة وتبديل تلقائي بين 5 نماذج ومفاتيح احتياطية</p>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button class="btn btn-primary btn-sm" onclick="saveAiConfigFromForm()">💾 حفظ إعدادات الاتصال</button>
