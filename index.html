@@ -1075,7 +1075,7 @@
   }
 
   // =========================================================================
-  // 0. شعار وزارة التعليم المتجهي المدمج (SVG عالي الدقة وقابل للاستبدال بصورة مرفوعة)
+  // 0. شعار وزارة التعليم المتجهي المدمج + أدوات التاريخ الهجري (أم القرى)
   // =========================================================================
   const DEFAULT_MOE_SVG = `
     <svg viewBox="0 0 180 78" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="شعار وزارة التعليم">
@@ -1096,6 +1096,41 @@
         <text x="90" y="75" text-anchor="middle" font-family="Cairo, Segoe UI, sans-serif" font-size="8.2" font-weight="700" fill="#0f766e" letter-spacing="0.6">Ministry of Education</text>
       </g>
     </svg>`;
+
+  function getHijriDateString(date = new Date()) {
+    try {
+      return new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      }).format(date);
+    } catch (_) {
+      return '1448هـ';
+    }
+  }
+
+  function getHijriDateTimeString(date = new Date()) {
+    try {
+      return new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit'
+      }).format(date);
+    } catch (_) {
+      return '1448هـ';
+    }
+  }
+
+  function getHijriYearNumeric(date = new Date()) {
+    try {
+      const parts = new Intl.DateTimeFormat('en-US-u-ca-islamic-umalqura', { year: 'numeric' }).formatToParts(date);
+      const y = parts.find(p => p.type === 'year')?.value;
+      if (y && /^\d{4}$/.test(y)) return y;
+    } catch (_) {}
+    return '1448';
+  }
 
   // =========================================================================
   // 1. النماذج الوظيفية المعتمدة حسب الدليل الإرشادي (الإصدار الثاني)
@@ -1254,7 +1289,7 @@
     schoolMeta: loadJsonStorage(STORAGE_KEYS.schoolMeta, {
       schoolName: 'مدرسة كعب بن عمرو الثانوية',
       educationOffice: 'الإدارة العامة للتعليم بالمنطقة الشرقية',
-      academicYear: '1447هـ / 2026م',
+      academicYear: '1448هـ',
       principalName: '',
       evaluatorName: ''
     }),
@@ -1292,6 +1327,17 @@
       autoDownloadFiles: true
     }
   };
+
+  // تحديث تلقائي للعام الدراسي المحفوظ سابقًا من 1447 أو الصيغة الميلادية إلى 1448هـ فقط
+  if (
+    !state.schoolMeta.academicYear ||
+    /1447|2026|26/.test(String(state.schoolMeta.academicYear))
+  ) {
+    state.schoolMeta.academicYear = '1448هـ';
+    try {
+      localStorage.setItem(STORAGE_KEYS.schoolMeta, JSON.stringify(state.schoolMeta));
+    } catch (_) {}
+  }
 
   // =========================================================================
   // 3. إدارة الشعارات (شعار وزارة التعليم + شعار المدرسة)
@@ -1473,7 +1519,7 @@
     document.getElementById('modelSelect').value = t.modelKey || 'teacher';
     document.getElementById('stageSelect').value = t.stage || 'midyear';
     document.getElementById('schoolHeaderSubtitle').textContent =
-      `${state.schoolMeta.schoolName || 'المدرسة'} • وفق الدليل الإرشادي لإدارة الأداء الوظيفي (الإصدار الثاني)`;
+      `${state.schoolMeta.schoolName || 'المدرسة'} • العام الدراسي ${state.schoolMeta.academicYear || '1448هـ'} • وفق الدليل الإرشادي لإدارة الأداء الوظيفي (الإصدار الثاني)`;
 
     const res = computeWeightedScore(t);
     document.getElementById('weightedScoreDisplay').textContent = `${res.score.toFixed(2)} / 5.00`;
@@ -1721,7 +1767,6 @@
       maxOutputTokens: options.maxOutputTokens ?? 1400,
       ...(options.responseMimeType ? { responseMimeType: options.responseMimeType } : {})
     };
-    // وفق إرشادات Gemini 3.x الرسمية: ترك درجة الحرارة الافتراضية يمنع بطء التوليد أو اضطراب JSON
     if (typeof options.temperature === 'number') {
       genConfig.temperature = options.temperature;
     }
@@ -1884,7 +1929,6 @@
       const uniqueNames = Array.from(new Set(attachments.map(a => a.sourceFileName || a.name)));
       const filesManifest = uniqueNames.map((n, i) => `${i + 1}. ${n}`).join('\n');
 
-      // تحديد سقف إجمالي للنصوص المستخرجة (4200 حرف) لتسريع الاستجابة عند تعدد الشواهد
       let extractedTexts = '';
       const perFileBudget = Math.max(450, Math.floor(4200 / Math.max(1, uniqueFileCount)));
       for (const a of attachments) {
@@ -1919,7 +1963,6 @@ ${extractedTexts ? `\nالنصوص المستخرجة من ملفات PDF:\n${ex
 
       parts.push({ text: promptText });
 
-      // اختيار ذكي للصور المرسلة (حد أقصى 3 صور): الأولوية للصور التي لا تحتوي على نص PDF مستخرج غني
       const withBase64 = attachments.filter(a => a.base64);
       const imagePriority = withBase64.filter(a => !(a.extractedText && a.extractedText.trim().length >= 250));
       const pdfThumbs = withBase64.filter(a => a.extractedText && a.extractedText.trim().length >= 250);
@@ -2001,6 +2044,7 @@ ${extractedTexts ? `\nالنصوص المستخرجة من ملفات PDF:\n${ex
 بيانات الحالة الحالية:
 - الاسم: ${state.currentTeacher.name || 'غير محدد'}
 - الوظيفة: ${model.label} (${state.currentTeacher.subject || 'غير محدد'})
+- العام الدراسي: ${state.schoolMeta.academicYear || '1448هـ'}
 - المجموع الموزون: ${res.score.toFixed(2)} / 5 (${res.band})
 - تفاصيل العناصر:\n${breakdown}
 
@@ -2052,7 +2096,6 @@ ${extractedTexts ? `\nالنصوص المستخرجة من ملفات PDF:\n${ex
       .join(' ');
   }
 
-  // خريطة المرادفات والصياغات المعتمدة لعناصر المعلم في بوابة واعد والدليل الإرشادي
   const WAED_CRITERION_ALIASES = {
     t1: ['اداء الواجبات الوظيفيه', 'واجبات وظيفيه'],
     t2: ['التفاعل مع المجتمع المهني', 'تفاعل مع مجتمع مهني'],
@@ -2073,20 +2116,17 @@ ${extractedTexts ? `\nالنصوص المستخرجة من ملفات PDF:\n${ex
     if (!normTitle || !/[\u0621-\u064A]/.test(normTitle)) return null;
     const strippedTitle = stripArabicAlPrefix(normTitle);
 
-    // 1. مطابقة تامة (مع أو بدون "ال" التعريف — تحل نهائيًا فرق "تهيئة بيئة تعليمية" عن "تهيئة البيئة التعليمية")
     for (const c of criteria) {
       const normC = normalizeArabicForMatch(c.title);
       if (normC === normTitle || stripArabicAlPrefix(normC) === strippedTitle) return c.id;
     }
 
-    // 2. مطابقة قاموس الصياغات الرسمية المعتمدة في «واعد»
     for (const [cid, aliases] of Object.entries(WAED_CRITERION_ALIASES)) {
       for (const alias of aliases) {
         if (alias === normTitle || stripArabicAlPrefix(alias) === strippedTitle) return cid;
       }
     }
 
-    // 3. مطابقة احتواء نصي أو تشابه كلمات مفتاحية (بعد تجريد "ال" التعريف والتمييز الدقيق بين 5 و 10)
     const titleTokens = strippedTitle.split(' ').filter(w => w.length > 2);
     let bestId = null;
     let bestScore = 0;
@@ -2118,15 +2158,12 @@ ${extractedTexts ? `\nالنصوص المستخرجة من ملفات PDF:\n${ex
   function matchWaedCriterionId(rawKey, rawTitle, rawIndex, storagePath = '') {
     const criteria = MODELS.teacher.criteria;
 
-    // 1. مطابقة العنوان العربي أولًا (يمنع أي التباس مع أرقام UUID في قاعدة البيانات)
     const byTitle = matchArabicTitleToCriterionId(rawTitle);
     if (byTitle) return byTitle;
 
-    // 2. إذا كان rawKey نفسه نصًا عربيًا (مثل اسم العنصر كمفتاح في كائن JSON)
     const byKeyTitle = matchArabicTitleToCriterionId(rawKey);
     if (byKeyTitle) return byKeyTitle;
 
-    // 3. مطابقة المعرّفات الصريحة فقط (t1..t11 أو criterion_1..11 أو رقم مستقل 1..11) — بدون استخراج أرقام عشوائية من UUID
     const keyStr = String(rawKey ?? '').trim().toLowerCase();
     if (criteria.some(c => c.id === keyStr)) return keyStr;
 
@@ -2136,7 +2173,6 @@ ${extractedTexts ? `\nالنصوص المستخرجة من ملفات PDF:\n${ex
       if (idxNum >= 1 && idxNum <= criteria.length) return criteria[idxNum - 1].id;
     }
 
-    // 4. مطابقة الفهرس الرقمي الصريح (1..11)
     if (rawIndex !== null && rawIndex !== undefined && rawIndex !== '') {
       const numCandidate = Number(rawIndex);
       if (Number.isInteger(numCandidate) && numCandidate >= 1 && numCandidate <= criteria.length) {
@@ -2144,7 +2180,6 @@ ${extractedTexts ? `\nالنصوص المستخرجة من ملفات PDF:\n${ex
       }
     }
 
-    // 5. فحص مسار التخزين إن تضمّن مجلدًا صريحًا للعنصر مثل /t3/ أو /criterion_4/ أو /5/
     if (storagePath) {
       const pathMatch = String(storagePath).match(/(?:^|\/)(?:t|criterion|element|item)[_\-]?([1-9]|1[01])(?:\/|$)/i)
         || String(storagePath).match(/\/([1-9]|1[01])\//);
@@ -2348,7 +2383,6 @@ ${extractedTexts ? `\nالنصوص المستخرجة من ملفات PDF:\n${ex
 
       const downloadJobs = [];
       const seenJobKeys = new Set();
-      // خريطة ربط معرّفات قاعدة البيانات الداخلية (UUID) بالعنوان والفهرس الحقيقي للعنصر
       const criteriaMetaByRawId = {};
 
       const extractTitleFromObj = obj => {
@@ -2665,7 +2699,7 @@ ${extractedTexts ? `\nالنصوص المستخرجة من ملفات PDF:\n${ex
       const res = await callGeminiApi([{
         role: 'user',
         parts: [{
-          text: `أعد صياغة تقرير مراجعة نصف سنوية رسمي ومهني موجز لشاغل وظيفة (${model.label}) بالاسم (${state.currentTeacher.name || 'الموظف'}) بناءً على النتائج التالية:\n${lines}\n\nأعد JSON فقط بالهيكل:\n{"strengths":"...","improvements":"...","recommendations":"..."}`
+          text: `أعد صياغة تقرير مراجعة نصف سنوية رسمي ومهني موجز لشاغل وظيفة (${model.label}) بالاسم (${state.currentTeacher.name || 'الموظف'}) للعام الدراسي ${state.schoolMeta.academicYear || '1448هـ'} بناءً على النتائج التالية:\n${lines}\n\nأعد JSON فقط بالهيكل:\n{"strengths":"...","improvements":"...","recommendations":"..."}`
         }]
       }], { responseMimeType: 'application/json', maxOutputTokens: 1200 });
 
@@ -3202,7 +3236,9 @@ ${details}
       return '#cbd5e1';
     };
 
-    const refCode = `EV-${new Date().getFullYear()}-${String(t.id || '001').slice(-4).toUpperCase()}`;
+    const hijriYearNum = getHijriYearNumeric();
+    const refCode = `EV-${hijriYearNum}-${String(t.id || '001').slice(-4).toUpperCase()}`;
+    const hijriToday = getHijriDateString();
 
     return `
       <!-- شريط التحكم بالتقرير والطباعة -->
@@ -3298,13 +3334,13 @@ ${details}
               <div class="print-moe-logo">${getMoeLogoMarkup()}</div>
               <div class="print-report-title">${escapeHtml(reportTitle)}</div>
               <div style="font-size:0.75rem;color:var(--muted);font-weight:700;">
-                فئة: ${escapeHtml(model.label)} • العام الدراسي ${escapeHtml(meta.academicYear)}
+                فئة: ${escapeHtml(model.label)} • العام الدراسي ${escapeHtml(meta.academicYear || '1448هـ')}
               </div>
             </div>
 
             <div class="print-left-meta">
               ${state.branding.schoolLogoDataUrl ? `<div class="print-school-logo"><img src="${state.branding.schoolLogoDataUrl}" alt="شعار المدرسة" /></div>` : ''}
-              <div>التاريخ: <strong>${new Date().toLocaleDateString('ar-SA')}</strong></div>
+              <div>التاريخ: <strong>${escapeHtml(hijriToday)}</strong></div>
               <div>المرجع: <strong>${refCode}</strong></div>
               <div>المرحلة: <strong>${t.stage === 'final' ? 'التقييم النهائي' : 'المراجعة نصف السنوية'}</strong></div>
             </div>
@@ -3614,7 +3650,7 @@ ${details}
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;">
           <div class="field"><label>اسم المدرسة</label><input id="metaSchoolName" value="${escapeHtml(meta.schoolName)}" /></div>
           <div class="field"><label>الإدارة التعليمية</label><input id="metaOffice" value="${escapeHtml(meta.educationOffice)}" /></div>
-          <div class="field"><label>العام الدراسي</label><input id="metaYear" value="${escapeHtml(meta.academicYear)}" /></div>
+          <div class="field"><label>العام الدراسي</label><input id="metaYear" value="${escapeHtml(meta.academicYear)}" placeholder="1448هـ" /></div>
           <div class="field"><label>اسم المقوّم / الوكيل</label><input id="metaEvaluator" value="${escapeHtml(meta.evaluatorName)}" placeholder="أ. ..." /></div>
           <div class="field"><label>اسم مدير المدرسة</label><input id="metaPrincipal" value="${escapeHtml(meta.principalName)}" placeholder="أ. ..." /></div>
         </div>
@@ -3651,7 +3687,7 @@ ${details}
                       <td>${escapeHtml((MODELS[r.modelKey] || MODELS.teacher).label)}</td>
                       <td>${escapeHtml(r.subject || '-')}</td>
                       <td><span class="badge ${sc.badgeClass}">${sc.score.toFixed(2)} / 5 (${sc.band})</span></td>
-                      <td style="font-size:0.78rem;color:var(--muted);">${new Date(r.updatedAt).toLocaleString('ar-SA')}</td>
+                      <td style="font-size:0.78rem;color:var(--muted);">${escapeHtml(getHijriDateTimeString(new Date(r.updatedAt)))}</td>
                       <td style="display:flex;gap:6px;flex-wrap:wrap;">
                         <button class="btn btn-primary btn-sm" onclick="loadSavedRecord('${r.id}')">فتح</button>
                         ${isConfirm
@@ -3680,7 +3716,7 @@ ${details}
   function saveSchoolMetaFromForm() {
     state.schoolMeta.schoolName = document.getElementById('metaSchoolName').value.trim();
     state.schoolMeta.educationOffice = document.getElementById('metaOffice').value.trim();
-    state.schoolMeta.academicYear = document.getElementById('metaYear').value.trim();
+    state.schoolMeta.academicYear = document.getElementById('metaYear').value.trim() || '1448هـ';
     state.schoolMeta.evaluatorName = document.getElementById('metaEvaluator').value.trim();
     state.schoolMeta.principalName = document.getElementById('metaPrincipal').value.trim();
     localStorage.setItem(STORAGE_KEYS.schoolMeta, JSON.stringify(state.schoolMeta));
@@ -3714,7 +3750,7 @@ ${details}
     }, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `school_eval_backup_${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `school_eval_backup_${getHijriYearNumeric()}.json`;
     a.click();
     showToast('تم تنزيل النسخة الاحتياطية (شاملة الشعارات والسجلات).', 'success');
   }
@@ -3731,6 +3767,9 @@ ${details}
         }
         if (parsed.schoolMeta) {
           state.schoolMeta = { ...state.schoolMeta, ...parsed.schoolMeta };
+          if (/1447|2026|26/.test(String(state.schoolMeta.academicYear || ''))) {
+            state.schoolMeta.academicYear = '1448هـ';
+          }
           localStorage.setItem(STORAGE_KEYS.schoolMeta, JSON.stringify(state.schoolMeta));
         }
         if (parsed.branding) {
