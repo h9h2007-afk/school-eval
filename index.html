@@ -775,7 +775,7 @@
     }
     .chart-row {
       display: grid;
-      grid-template-columns: 210px 1fr 56px;
+      grid-template-columns: 245px 1fr 56px;
       align-items: center;
       gap: 10px;
       margin-bottom: 7px;
@@ -803,6 +803,8 @@
       margin: 18px 0 8px;
       padding-bottom: 5px;
       border-bottom: 1.5px solid #d1fae5;
+      break-after: avoid;
+      page-break-after: avoid;
     }
     .report-table th {
       background: #065f46;
@@ -1275,6 +1277,11 @@
       meta: ''
     },
     analyzingMap: {},
+    sectionBusy: {
+      midyear: { loading: false, sec: 0 },
+      gaps: { loading: false, sec: 0 },
+      idp: { loading: false, sec: 0 }
+    },
     pendingDeleteId: null,
     waedState: {
       teachers: [],
@@ -1516,6 +1523,7 @@
     for (const [cid, list] of Object.entries(t.attachments || {})) {
       lightAttachments[cid] = (list || []).map(a => ({
         name: a.name,
+        sourceFileName: a.sourceFileName || a.name,
         mimeType: a.mimeType,
         sizeBytes: a.sizeBytes,
         extractedText: (a.extractedText || '').slice(0, 1200),
@@ -1548,8 +1556,22 @@
   }
 
   // =========================================================================
-  // 5. ضغط الصور ومعالجة ملفات PDF بسرعة عالية
+  // 5. ضغط الصور ومعالجة ملفات PDF بسرعة عالية + حساب عدد الملفات الفعلي
   // =========================================================================
+  function countUniqueEvidenceFiles(attachments) {
+    if (!Array.isArray(attachments) || !attachments.length) return 0;
+    const uniqueKeys = new Set();
+    for (const att of attachments) {
+      const base = String(att?.sourceFileName || att?.name || '')
+        .replace(/\s*\(ص\s*\d+\/\d+\)\s*$/u, '')
+        .replace(/\s*\(رابط واعد\)\s*$/u, '')
+        .trim()
+        .toLowerCase();
+      uniqueKeys.add(base || Math.random().toString(36));
+    }
+    return uniqueKeys.size;
+  }
+
   function compressImageFile(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -1558,7 +1580,7 @@
         const img = new Image();
         img.onerror = () => reject(new Error('ملف الصورة غير صالح أو تالف.'));
         img.onload = () => {
-          const maxDim = 820;
+          const maxDim = 760;
           let w = img.width;
           let h = img.height;
           if (w > maxDim || h > maxDim) {
@@ -1572,11 +1594,12 @@
           ctx.fillStyle = '#ffffff';
           ctx.fillRect(0, 0, w, h);
           ctx.drawImage(img, 0, 0, w, h);
-          const dataUrl = canvas.toDataURL('image/jpeg', 0.58);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.56);
           const base64 = dataUrl.split(',')[1] || '';
           const approxBytes = Math.round((base64.length * 3) / 4);
           resolve({
             name: file.name,
+            sourceFileName: file.name,
             mimeType: 'image/jpeg',
             base64,
             sizeBytes: approxBytes,
@@ -1606,25 +1629,26 @@
       } catch (_) {}
     }
 
-    const maxRenderPages = Math.min(pdf.numPages, combinedText.length >= 250 ? 1 : 2);
+    const maxRenderPages = Math.min(pdf.numPages, combinedText.length >= 220 ? 1 : 2);
     const outputs = [];
     for (let p = 1; p <= maxRenderPages; p++) {
       const page = await pdf.getPage(p);
-      const viewport = page.getViewport({ scale: 0.95 });
+      const viewport = page.getViewport({ scale: 0.9 });
       const canvas = document.createElement('canvas');
       canvas.width = viewport.width;
       canvas.height = viewport.height;
       const ctx = canvas.getContext('2d');
       await page.render({ canvasContext: ctx, viewport }).promise;
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.56);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.54);
       const base64 = dataUrl.split(',')[1] || '';
       const approxBytes = Math.round((base64.length * 3) / 4);
       outputs.push({
-        name: `${file.name} (ص ${p}/${pdf.numPages})`,
+        name: pdf.numPages > 1 ? `${file.name} (ص ${p}/${pdf.numPages})` : file.name,
+        sourceFileName: file.name,
         mimeType: 'image/jpeg',
         base64,
         sizeBytes: approxBytes,
-        extractedText: p === 1 ? combinedText.slice(0, 3500) : ''
+        extractedText: p === 1 ? combinedText.slice(0, 3000) : ''
       });
     }
     return outputs;
@@ -1689,22 +1713,27 @@
   }
 
   async function callGeminiApi(contents, options = {}) {
+    const proxyUrl = (state.aiConfig.proxyUrl || '/api/gemini').trim();
+    const schoolCode = (state.aiConfig.schoolCode || '').trim();
+    const directKey = (state.aiConfig.directApiKey || '').trim();
+
+    const genConfig = {
+      maxOutputTokens: options.maxOutputTokens ?? 1400,
+      ...(options.responseMimeType ? { responseMimeType: options.responseMimeType } : {})
+    };
+    // وفق إرشادات Gemini 3.x الرسمية: ترك درجة الحرارة الافتراضية يمنع بطء التوليد أو اضطراب JSON
+    if (typeof options.temperature === 'number') {
+      genConfig.temperature = options.temperature;
+    }
+
     const payload = {
       contents,
       systemInstruction: { parts: [{ text: options.systemInstruction || SYSTEM_PROMPT_EVALUATOR }] },
-      generationConfig: {
-        temperature: options.temperature ?? 0.15,
-        maxOutputTokens: options.maxOutputTokens ?? 1400,
-        ...(options.responseMimeType ? { responseMimeType: options.responseMimeType } : {})
-      }
+      generationConfig: genConfig
     };
 
-    const timeoutMs = options.timeoutMs || 42000;
-    const directKey = (state.aiConfig.directApiKey || '').trim();
-    const proxyUrl = (state.aiConfig.proxyUrl || '/api/gemini').trim() || '/api/gemini';
-    const schoolCode = (state.aiConfig.schoolCode || '').trim();
-
     const controller = new AbortController();
+    const timeoutMs = options.timeoutMs || 48000;
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     const t0 = Date.now();
 
@@ -1828,6 +1857,7 @@
     if (!criterion) return;
 
     const attachments = state.currentTeacher.attachments[criterionId] || [];
+    const uniqueFileCount = countUniqueEvidenceFiles(attachments);
     const note = (state.currentTeacher.notes[criterionId] || '').trim();
 
     if (!attachments.length && !note) {
@@ -1851,25 +1881,34 @@
 
     try {
       const parts = [];
-      const filesManifest = attachments.map((a, i) => `${i + 1}. ${a.name}`).join('\n');
-      const extractedTexts = attachments
-        .filter(a => a.extractedText && a.extractedText.trim())
-        .map(a => `--- نص مستخرج من (${a.name}) ---\n${a.extractedText.slice(0, 1800)}`)
-        .join('\n\n');
+      const uniqueNames = Array.from(new Set(attachments.map(a => a.sourceFileName || a.name)));
+      const filesManifest = uniqueNames.map((n, i) => `${i + 1}. ${n}`).join('\n');
+
+      // تحديد سقف إجمالي للنصوص المستخرجة (4200 حرف) لتسريع الاستجابة عند تعدد الشواهد
+      let extractedTexts = '';
+      const perFileBudget = Math.max(450, Math.floor(4200 / Math.max(1, uniqueFileCount)));
+      for (const a of attachments) {
+        if (a.extractedText && a.extractedText.trim()) {
+          const chunk = `\n--- نص مستخرج من (${a.sourceFileName || a.name}) ---\n${a.extractedText.slice(0, perFileBudget)}`;
+          if ((extractedTexts.length + chunk.length) <= 4400) {
+            extractedTexts += chunk;
+          }
+        }
+      }
 
       const promptText = `قيّم العنصر التالي لشاغل وظيفة (${model.label}) بموضوعية صارمة وفق ميزان التقييم العادل:
 - العنصر: ${criterion.title} (الوزن: ${criterion.weight}%)
 - وصف العنصر: ${criterion.desc}
 - الشواهد المقترحة في الدليل: ${criterion.examples}
-- عدد الملفات/الصفحات المرفقة: ${attachments.length}
-- قائمة المرفقات:\n${filesManifest || 'لا يوجد ملفات مرفقة (وصف نصي فقط)'}
+- عدد ملفات الشواهد الفعلية المستقلة: ${uniqueFileCount}
+- قائمة الملفات المرفقة:\n${filesManifest || 'لا يوجد ملفات مرفقة (وصف نصي فقط)'}
 - ملاحظات المقوّم/وصف الشاهد: ${note || 'لا توجد ملاحظات إضافية'}
 ${extractedTexts ? `\nالنصوص المستخرجة من ملفات PDF:\n${extractedTexts}` : ''}
 
 أعد ردًا بصيغة JSON فقط بدون أي نص خارجه وفق الهيكل التالي بالضبط:
 {
   "suggestedScore": 3,
-  "evidenceCountReal": 1,
+  "evidenceCountReal": ${Math.max(1, uniqueFileCount)},
   "hasValueAdded": false,
   "hasInitiative": false,
   "hasMeasuredImpact": false,
@@ -1880,7 +1919,12 @@ ${extractedTexts ? `\nالنصوص المستخرجة من ملفات PDF:\n${ex
 
       parts.push({ text: promptText });
 
-      const visualAttachments = attachments.filter(a => a.base64).slice(0, 4);
+      // اختيار ذكي للصور المرسلة (حد أقصى 3 صور): الأولوية للصور التي لا تحتوي على نص PDF مستخرج غني
+      const withBase64 = attachments.filter(a => a.base64);
+      const imagePriority = withBase64.filter(a => !(a.extractedText && a.extractedText.trim().length >= 250));
+      const pdfThumbs = withBase64.filter(a => a.extractedText && a.extractedText.trim().length >= 250);
+      const visualAttachments = [...imagePriority, ...pdfThumbs].slice(0, 3);
+
       for (const att of visualAttachments) {
         parts.push({
           inlineData: {
@@ -1894,11 +1938,11 @@ ${extractedTexts ? `\nالنصوص المستخرجة من ملفات PDF:\n${ex
       const result = await callGeminiApi([{ role: 'user', parts }], {
         responseMimeType: 'application/json',
         maxOutputTokens: 1200,
-        timeoutMs: 42000
+        timeoutMs: 46000
       });
 
       const parsed = parseJsonSafely(result.text);
-      const guarded = applyFairGradingGuard(parsed, attachments.length, note.length);
+      const guarded = applyFairGradingGuard(parsed, uniqueFileCount, note.length);
 
       state.currentTeacher.aiAnalyses[criterionId] = {
         ...guarded,
@@ -2000,32 +2044,64 @@ ${extractedTexts ? `\nالنصوص المستخرجة من ملفات PDF:\n${ex
       .toLowerCase();
   }
 
+  function stripArabicAlPrefix(text) {
+    return normalizeArabicForMatch(text)
+      .split(' ')
+      .filter(Boolean)
+      .map(w => (w.length > 3 && w.startsWith('ال') ? w.slice(2) : w))
+      .join(' ');
+  }
+
+  // خريطة المرادفات والصياغات المعتمدة لعناصر المعلم في بوابة واعد والدليل الإرشادي
+  const WAED_CRITERION_ALIASES = {
+    t1: ['اداء الواجبات الوظيفيه', 'واجبات وظيفيه'],
+    t2: ['التفاعل مع المجتمع المهني', 'تفاعل مع مجتمع مهني'],
+    t3: ['التفاعل مع اولياء الامور', 'تفاعل مع اولياء امور'],
+    t4: ['التنويع في استراتيجيات التدريس', 'تنويع استراتيجيات تدريس', 'تنوع استراتيجيات تدريس'],
+    t5: ['تحسين نتائج المتعلمين', 'تحسين نتائج متعلمين'],
+    t6: ['اعداد وتنفيذ خطه التعلم', 'اعداد وتنفيذ خطه تعلم'],
+    t7: ['توظيف تقنيات ووسائل التعلم المناسبه', 'توظيف تقنيات ووسائل تعلم مناسبه'],
+    t8: ['تهيئه البيئه التعليميه', 'تهيئه بيئه تعليميه'],
+    t9: ['الاداره الصفيه', 'اداره صفيه'],
+    t10: ['تحليل نتائج المتعلمين وتشخيص مستوياتهم', 'تحليل نتائج متعلمين وتشخيص مستوياتهم'],
+    t11: ['تنوع اساليب التقويم', 'تنويع اساليب التقويم', 'تنوع اساليب تقويم', 'تنويع اساليب تقويم']
+  };
+
   function matchArabicTitleToCriterionId(titleText) {
     const criteria = MODELS.teacher.criteria;
     const normTitle = normalizeArabicForMatch(titleText);
     if (!normTitle || !/[\u0621-\u064A]/.test(normTitle)) return null;
+    const strippedTitle = stripArabicAlPrefix(normTitle);
 
-    // 1. مطابقة تامة بعد التطبيع (الأعلى أولوية)
+    // 1. مطابقة تامة (مع أو بدون "ال" التعريف — تحل نهائيًا فرق "تهيئة بيئة تعليمية" عن "تهيئة البيئة التعليمية")
     for (const c of criteria) {
-      if (normalizeArabicForMatch(c.title) === normTitle) return c.id;
+      const normC = normalizeArabicForMatch(c.title);
+      if (normC === normTitle || stripArabicAlPrefix(normC) === strippedTitle) return c.id;
     }
 
-    // 2. مطابقة احتواء نصي أو تشابه كلمات مفتاحية (اختيار أعلى نسبة تطابق لتجنب التداخل بين 5 و 10)
-    const titleTokens = normTitle.split(' ').filter(w => w.length > 2);
+    // 2. مطابقة قاموس الصياغات الرسمية المعتمدة في «واعد»
+    for (const [cid, aliases] of Object.entries(WAED_CRITERION_ALIASES)) {
+      for (const alias of aliases) {
+        if (alias === normTitle || stripArabicAlPrefix(alias) === strippedTitle) return cid;
+      }
+    }
+
+    // 3. مطابقة احتواء نصي أو تشابه كلمات مفتاحية (بعد تجريد "ال" التعريف والتمييز الدقيق بين 5 و 10)
+    const titleTokens = strippedTitle.split(' ').filter(w => w.length > 2);
     let bestId = null;
     let bestScore = 0;
 
     for (const c of criteria) {
-      const normC = normalizeArabicForMatch(c.title);
-      if (normC.includes(normTitle) || normTitle.includes(normC)) {
-        const lenRatio = Math.min(normC.length, normTitle.length) / Math.max(normC.length, normTitle.length);
-        const containmentScore = 0.75 + 0.25 * lenRatio;
+      const strippedC = stripArabicAlPrefix(c.title);
+      if (strippedC.includes(strippedTitle) || strippedTitle.includes(strippedC)) {
+        const lenRatio = Math.min(strippedC.length, strippedTitle.length) / Math.max(strippedC.length, strippedTitle.length);
+        const containmentScore = 0.78 + 0.22 * lenRatio;
         if (containmentScore > bestScore) {
           bestScore = containmentScore;
           bestId = c.id;
         }
       }
-      const cTokens = normC.split(' ').filter(w => w.length > 2);
+      const cTokens = strippedC.split(' ').filter(w => w.length > 2);
       if (cTokens.length && titleTokens.length) {
         const hits = titleTokens.filter(t => cTokens.includes(t)).length;
         const tokenScore = hits / Math.max(cTokens.length, titleTokens.length);
@@ -2036,7 +2112,7 @@ ${extractedTexts ? `\nالنصوص المستخرجة من ملفات PDF:\n${ex
       }
     }
 
-    return bestScore >= 0.6 ? bestId : null;
+    return bestScore >= 0.58 ? bestId : null;
   }
 
   function matchWaedCriterionId(rawKey, rawTitle, rawIndex, storagePath = '') {
@@ -2234,13 +2310,14 @@ ${extractedTexts ? `\nالنصوص المستخرجة من ملفات PDF:\n${ex
 
     if (mime === 'application/pdf' || lower.endsWith('.pdf')) {
       const pages = await processPdfFile(file);
-      return pages.map(p => ({ ...p, sourceUrl: fileUrl }));
+      return pages.map(p => ({ ...p, sourceFileName: safeName, sourceUrl: fileUrl }));
     } else if (mime.startsWith('image/') || /\.(jpg|jpeg|png|webp|gif|bmp)$/i.test(lower)) {
       const img = await compressImageFile(file);
-      return [{ ...img, sourceUrl: fileUrl }];
+      return [{ ...img, sourceFileName: safeName, sourceUrl: fileUrl }];
     }
     return [{
       name: safeName,
+      sourceFileName: safeName,
       mimeType: mime || 'application/octet-stream',
       base64: '',
       sizeBytes: blob.size,
@@ -2404,6 +2481,7 @@ ${extractedTexts ? `\nالنصوص المستخرجة من ملفات PDF:\n${ex
               failedCount++;
               const fallbackItem = {
                 name: `${job.fname} (رابط واعد)`,
+                sourceFileName: job.fname,
                 mimeType: 'application/octet-stream',
                 base64: '',
                 sizeBytes: 0,
@@ -2455,63 +2533,56 @@ ${extractedTexts ? `\nالنصوص المستخرجة من ملفات PDF:\n${ex
   }
 
   // =========================================================================
-  // 8. أدوات التشخيص واختبار الاتصال السريع
+  // 8. فحص اتصال الذكاء الاصطناعي وجسر بوابة «واعد»
   // =========================================================================
   async function testAiConnection() {
+    saveAiConfigFromForm();
     const btn = document.getElementById('testAiBtn');
     const out = document.getElementById('aiTestResult');
     if (!out) return;
 
-    const proxyUrl = (state.aiConfig.proxyUrl || '/api/gemini').trim() || '/api/gemini';
-    const directKey = (state.aiConfig.directApiKey || '').trim();
-
-    let sec = 0;
-    if (btn) { btn.disabled = true; btn.textContent = '⏳ فحص الخادم... (0ث)'; }
-    out.className = 'diag-box diag-info';
+    const startTs = Date.now();
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ جاري الاختبار... (0ث)'; }
     out.style.display = 'block';
-    out.textContent = '⏳ الخطوة 1/2: فحص جاهزية خادم المدرسة...';
+    out.className = 'diag-box diag-info';
+    out.textContent = '⏳ الخطوة 1/2: جاري التحقق من جاهزية خادم المدرسة...';
 
-    const timer = setInterval(() => {
-      sec++;
+    const tick = setInterval(() => {
+      const sec = Math.floor((Date.now() - startTs) / 1000);
       if (btn) btn.textContent = `⏳ جاري الاختبار... (${sec}ث)`;
-    }, 1000);
+    }, 500);
 
     try {
+      const proxyUrl = (state.aiConfig.proxyUrl || '/api/gemini').trim();
+      const directKey = (state.aiConfig.directApiKey || '').trim();
+
       if (!directKey) {
-        const healthCtrl = new AbortController();
-        const healthTimer = setTimeout(() => healthCtrl.abort(), 8000);
-        try {
-          const hRes = await fetch(proxyUrl, { method: 'GET', signal: healthCtrl.signal });
-          clearTimeout(healthTimer);
-          const hData = await hRes.json().catch(() => ({}));
-          if (!hRes.ok || !hData.proxyReached) {
-            throw new Error(`لم يصل الطلب إلى ملف الخادم (${proxyUrl}) — رمز ${hRes.status}.`);
-          }
-          if (!hData.hasApiKey) {
-            throw new Error('ملف الخادم يعمل، لكن متغير GEMINI_API_KEY غير مضاف في Vercel.');
-          }
-          out.textContent = `✅ الخادم متصل (إصدار: ${hData.version || 'fast'}). الخطوة 2/2: اختبار استجابة نماذج Gemini...`;
-        } catch (hErr) {
-          clearTimeout(healthTimer);
-          throw hErr;
+        const healthRes = await fetch(proxyUrl, { method: 'GET' });
+        const healthData = await healthRes.json().catch(() => ({}));
+        if (!healthRes.ok || !healthData?.proxyReached) {
+          throw new Error(`تعذر الوصول إلى ملف الخادم (${proxyUrl}) على Vercel (رمز ${healthRes.status}).`);
         }
+        if (!healthData.hasApiKey) {
+          throw new Error('الخادم يعمل لكن متغير GEMINI_API_KEY غير مضاف في إعدادات Environment Variables في Vercel.');
+        }
+        out.textContent = `⏳ الخطوة 2/2: الخادم جاهز (${healthData.version || 'OK'}) — جاري اختبار الاستجابة الحية من Gemini...`;
       }
 
-      const ping = await callGeminiApi(
+      const res = await callGeminiApi(
         [{ role: 'user', parts: [{ text: 'أجب بكلمة واحدة فقط: متصل' }] }],
-        { systemInstruction: 'أجب بكلمة عربية واحدة فقط بدون أي شرح.', maxOutputTokens: 256, timeoutMs: 36000 }
+        { systemInstruction: 'أجب بكلمة واحدة فقط بالعربية.', maxOutputTokens: 128, timeoutMs: 36000 }
       );
 
       out.className = 'diag-box diag-ok';
-      out.innerHTML = `✅ <strong>نجح الاتصال بنجاح خلال ${ping.elapsedSec} ثانية!</strong><br />
-        النموذج المستجيب: <code>${escapeHtml(ping.usedModel)}</code> • إصدار الخادم: <code>${escapeHtml(ping.version || 'fast')}</code> • الرد: «${escapeHtml(ping.text.trim())}»`;
-      showToast(`نجح اختبار الذكاء الاصطناعي (${ping.elapsedSec}ث)!`, 'success');
+      out.innerHTML = `✅ <strong>تم الاتصال بنجاح خلال ${res.elapsedSec} ثانية!</strong><br />
+        النموذج المستجيب: <code>${escapeHtml(res.usedModel)}</code> • الرد: «${escapeHtml(res.text.slice(0, 60))}»`;
+      showToast(`نجح اتصال الذكاء الاصطناعي (${res.usedModel}) خلال ${res.elapsedSec}ث!`, 'success');
     } catch (err) {
       out.className = 'diag-box diag-err';
       out.innerHTML = `❌ <strong>تعذر الاتصال:</strong> ${escapeHtml(err.message)}`;
-      showToast('فشل اختبار الاتصال بالذكاء الاصطناعي.', 'error');
+      showToast(`فشل اختبار الذكاء الاصطناعي: ${err.message}`, 'error', 6500);
     } finally {
-      clearInterval(timer);
+      clearInterval(tick);
       if (btn) { btn.disabled = false; btn.textContent = '🔌 اختبار الاتصال الآن'; }
     }
   }
@@ -2542,8 +2613,21 @@ ${extractedTexts ? `\nالنصوص المستخرجة من ملفات PDF:\n${ex
   }
 
   // =========================================================================
-  // 9. توليد مسودات المراجعة نصف السنوية وخطط الفجوات و IDP
+  // 9. توليد مسودات المراجعة نصف السنوية وخطط الفجوات والارتقاء و IDP (مع عدّاد حي)
   // =========================================================================
+  function startSectionTimer(sectionKey, btnId, baseLabel) {
+    const startTs = Date.now();
+    state.sectionBusy[sectionKey] = { loading: true, sec: 0 };
+    renderActiveTab();
+    return setInterval(() => {
+      if (state.sectionBusy[sectionKey]?.loading) {
+        state.sectionBusy[sectionKey].sec = Math.floor((Date.now() - startTs) / 1000);
+        const btn = document.getElementById(btnId);
+        if (btn) btn.textContent = `⏳ ${baseLabel}... (${state.sectionBusy[sectionKey].sec}ث)`;
+      }
+    }, 500);
+  }
+
   function autoPopulateMidyearFromScores() {
     const model = getCurrentModel();
     const strengths = [];
@@ -2551,7 +2635,10 @@ ${extractedTexts ? `\nالنصوص المستخرجة من ملفات PDF:\n${ex
     for (const c of model.criteria) {
       const sc = Number(state.currentTeacher.scores[c.id] || 0);
       if (sc >= 4) strengths.push(`• ${c.title} (${sc}/5)`);
-      else if (sc > 0 && sc <= 2) improvements.push(`• ${c.title} (${sc}/5)`);
+      else if (sc > 0 && sc <= 2) improvements.push(`• ${c.title} (${sc}/5 — فجوة تحتاج معالجة فورية)`);
+      else if (sc === 3 && countUniqueEvidenceFiles(state.currentTeacher.attachments[c.id]) <= 1) {
+        improvements.push(`• ${c.title} (3/5 — فرصة ارتقاء بتعزيز تنوع الشواهد والأثر)`);
+      }
     }
     state.currentTeacher.midyear.strengths = strengths.length
       ? strengths.join('\n')
@@ -2560,63 +2647,147 @@ ${extractedTexts ? `\nالنصوص المستخرجة من ملفات PDF:\n${ex
       ? improvements.join('\n')
       : 'لا توجد فجوات حرجة حاليًا؛ يُوصى بتعزيز توثيق المبادرات وقياس الأثر.';
     renderActiveTab();
-    showToast('تم استخلاص نقاط القوة وفرص التحسين تلقائيًا من الدرجات.', 'success');
+    showToast('تم استخلاص نقاط القوة وفرص التحسين والارتقاء تلقائيًا من الدرجات.', 'success');
   }
 
   async function draftMidyearFeedbackWithAI() {
+    if (state.sectionBusy.midyear.loading) return;
     const model = getCurrentModel();
     const lines = model.criteria.map(c => {
       const sc = state.currentTeacher.scores[c.id] || 'غير مقيم';
+      const filesCnt = countUniqueEvidenceFiles(state.currentTeacher.attachments[c.id]);
       const nt = state.currentTeacher.notes[c.id] || '';
-      return `- ${c.title}: الدرجة (${sc}/5) ${nt ? `| ملاحظة: ${nt}` : ''}`;
+      return `- ${c.title} (وزن ${c.weight}%): الدرجة (${sc}/5) | الشواهد (${filesCnt}) ${nt ? `| ملاحظة: ${nt}` : ''}`;
     }).join('\n');
 
-    showToast('⏳ جاري صياغة التغذية الراجعة التكوينية...', 'info');
+    const timer = startSectionTimer('midyear', 'btnDraftMidyearAI', 'جاري الصياغة الذكية');
     try {
       const res = await callGeminiApi([{
         role: 'user',
         parts: [{
           text: `أعد صياغة تقرير مراجعة نصف سنوية رسمي ومهني موجز لشاغل وظيفة (${model.label}) بالاسم (${state.currentTeacher.name || 'الموظف'}) بناءً على النتائج التالية:\n${lines}\n\nأعد JSON فقط بالهيكل:\n{"strengths":"...","improvements":"...","recommendations":"..."}`
         }]
-      }], { responseMimeType: 'application/json', maxOutputTokens: 1000 });
+      }], { responseMimeType: 'application/json', maxOutputTokens: 1200 });
 
       const parsed = parseJsonSafely(res.text);
       state.currentTeacher.midyear.strengths = parsed.strengths || state.currentTeacher.midyear.strengths;
       state.currentTeacher.midyear.improvements = parsed.improvements || state.currentTeacher.midyear.improvements;
       state.currentTeacher.midyear.recommendations = parsed.recommendations || state.currentTeacher.midyear.recommendations;
-      renderActiveTab();
       showToast(`تمت صياغة المراجعة نصف السنوية خلال ${res.elapsedSec}ث.`, 'success');
     } catch (err) {
       showToast(`تعذر الصياغة الذكية: ${err.message}`, 'error');
+    } finally {
+      clearInterval(timer);
+      state.sectionBusy.midyear = { loading: false, sec: 0 };
+      renderActiveTab();
     }
   }
 
-  function autoGenerateGapPlan() {
+  function autoGenerateGapPlan(includeElevation = false) {
     const model = getCurrentModel();
-    const lowCriteria = model.criteria.filter(c => {
+    const targetCriteria = model.criteria.filter(c => {
       const sc = Number(state.currentTeacher.scores[c.id] || 0);
-      return sc > 0 && sc <= 2;
+      if (sc > 0 && sc <= 2) return true;
+      if (includeElevation && sc === 3) {
+        const filesCnt = countUniqueEvidenceFiles(state.currentTeacher.attachments[c.id]);
+        const hasAiGap = Boolean(state.currentTeacher.aiAnalyses[c.id]?.gaps);
+        return filesCnt <= 1 || hasAiGap;
+      }
+      return false;
     });
-    if (!lowCriteria.length) {
-      showToast('لا توجد عناصر بدرجة (1 أو 2) حاليًا؛ يمكنك إضافة صف تحسين يدويًا.', 'info');
+
+    if (!targetCriteria.length) {
+      showToast(
+        includeElevation
+          ? 'لا توجد عناصر بدرجة (1–3) بحاجة لخطة تحسين حاليًا؛ يمكنك إضافة صف يدويًا.'
+          : 'لا توجد فجوات حرجة بدرجة (1 أو 2)؛ يمكنك استخدام زر «🚀 الفجوات + فرص الارتقاء (1–3)» أو إضافة صف يدويًا.',
+        'info'
+      );
       return;
     }
-    state.currentTeacher.gaps = lowCriteria.map(c => ({
-      criterionId: c.id,
-      criterionTitle: c.title,
-      gapDesc: state.currentTeacher.aiAnalyses[c.id]?.gaps || state.currentTeacher.notes[c.id] || `انخفاض مستوى التوثيق أو الأداء في عنصر ${c.title}.`,
-      action: `تنفيذ ممارستين موثّقتين في (${c.title}) ومراجعتها مع المقوّم.`,
-      indicator: `توفر شواهد مكتملة ومرتبطة بالمعيار (${c.examples}).`,
-      timeline: '4 أسابيع دراسية',
-      support: 'وكيل الشؤون التعليمية / زميل خبير'
-    }));
+
+    state.currentTeacher.gaps = targetCriteria.map(c => {
+      const sc = Number(state.currentTeacher.scores[c.id] || 0);
+      const isCritical = sc <= 2;
+      return {
+        criterionId: c.id,
+        track: isCritical ? 'فجوة حرجة (1–2)' : 'فرصة ارتقاء للتميز (3→4)',
+        criterionTitle: c.title,
+        gapDesc: state.currentTeacher.aiAnalyses[c.id]?.gaps || state.currentTeacher.notes[c.id] ||
+          (isCritical
+            ? `انخفاض مستوى التوثيق أو الأداء في عنصر ${c.title} (درجة ${sc}/5).`
+            : `الاعتماد على ممارسة روتينية أو شاهد فردي في عنصر ${c.title} (درجة 3/5) دون تنوع أو قياس أثر.`),
+        action: isCritical
+          ? `تنفيذ ممارستين موثّقتين في (${c.title}) ومراجعتها مع المقوّم لسد الفجوة.`
+          : `تنويع الممارسات في (${c.title}) وإضافة قيمة مضافة مع قياس أثر للارتقاء إلى (4–5).`,
+        indicator: `توفر شواهد مكتملة ومتنوعة مرتبطة بالمعيار (${c.examples}).`,
+        timeline: isCritical ? '4 أسابيع دراسية' : '6 أسابيع دراسية',
+        support: 'وكيل الشؤون التعليمية / زميل خبير'
+      };
+    });
     renderActiveTab();
-    showToast(`تم بناء خطة معالجة لـ ${lowCriteria.length} عنصرًا.`, 'success');
+    showToast(`تم بناء خطة التحسين لـ ${targetCriteria.length} عنصرًا.`, 'success');
+  }
+
+  async function generateGapPlanWithAI() {
+    if (state.sectionBusy.gaps.loading) return;
+    const model = getCurrentModel();
+    const candidates = model.criteria
+      .map(c => ({
+        c,
+        sc: Number(state.currentTeacher.scores[c.id] || 0),
+        filesCnt: countUniqueEvidenceFiles(state.currentTeacher.attachments[c.id]),
+        aiGap: state.currentTeacher.aiAnalyses[c.id]?.gaps || '',
+        note: state.currentTeacher.notes[c.id] || ''
+      }))
+      .filter(x => x.sc > 0 && x.sc <= 3);
+
+    if (!candidates.length) {
+      showToast('قيّم العناصر أولًا ليتمكن الذكاء الاصطناعي من بناء خطة التحسين والارتقاء.', 'warn');
+      return;
+    }
+
+    const summary = candidates.map(x =>
+      `- ${x.c.title} (الوزن ${x.c.weight}% | الدرجة ${x.sc}/5 | عدد الملفات ${x.filesCnt}): ${x.aiGap || x.note || 'أداء روتيني'}`
+    ).join('\n');
+
+    const timer = startSectionTimer('gaps', 'btnGenGapsAI', 'جاري بناء خطة التحسين');
+    try {
+      const res = await callGeminiApi([{
+        role: 'user',
+        parts: [{
+          text: `أنت خبير تربوي في إدارة الأداء الوظيفي. قم ببناء خطة تحسين وارتقاء مخصصة لشاغل وظيفة (${model.label}) بالاسم (${state.currentTeacher.name || 'الموظف'}) تغطي:
+1. جميع العناصر ذات الفجوة الحرجة (درجة 1 أو 2) كأولوية قصوى بوسم "فجوة حرجة (1–2)".
+2. أهم 2 إلى 3 عناصر حاصلة على درجة (3) ذات الوزن العالي أو الشاهد الفردي بوسم "فرصة ارتقاء للتميز (3→4)" للانتقال بها من الروتين إلى التميز وقياس الأثر.
+
+البيانات الفعلية للعناصر:
+${summary}
+
+أعد JSON فقط بالهيكل:
+{"items":[{"track":"فجوة حرجة (1–2) أو فرصة ارتقاء للتميز (3→4)","criterionTitle":"اسم العنصر","gapDesc":"وصف دقيق للفجوة أو سبب البقاء عند 3","action":"إجراء عملي ملموس","indicator":"مؤشر تحقق وشاهد محدد","timeline":"المدة","support":"جهة الدعم"}]}`
+        }]
+      }], { responseMimeType: 'application/json', maxOutputTokens: 1500 });
+
+      const parsed = parseJsonSafely(res.text);
+      if (Array.isArray(parsed.items) && parsed.items.length) {
+        state.currentTeacher.gaps = parsed.items;
+        showToast(`تم بناء خطة التحسين والارتقاء (${parsed.items.length} عناصر) خلال ${res.elapsedSec}ث.`, 'success');
+      } else {
+        throw new Error('لم يُرجع النموذج بنودًا كافية.');
+      }
+    } catch (err) {
+      showToast(`تعذر بناء خطة التحسين الذكية: ${err.message}`, 'error');
+    } finally {
+      clearInterval(timer);
+      state.sectionBusy.gaps = { loading: false, sec: 0 };
+      renderActiveTab();
+    }
   }
 
   function addManualGapRow() {
     state.currentTeacher.gaps.push({
       criterionId: '',
+      track: 'فجوة حرجة (1–2)',
       criterionTitle: '',
       gapDesc: '',
       action: '',
@@ -2629,6 +2800,7 @@ ${extractedTexts ? `\nالنصوص المستخرجة من ملفات PDF:\n${ex
 
   function addManualIdpRow() {
     state.currentTeacher.idp.push({
+      track: 'الارتقاء للتميز (3→4/5)',
       area: '',
       program: '',
       method: 'مجتمع تعلم مهني / تدريب / تبادل زيارات',
@@ -2639,24 +2811,45 @@ ${extractedTexts ? `\nالنصوص المستخرجة من ملفات PDF:\n${ex
   }
 
   async function generateIdpWithAI() {
+    if (state.sectionBusy.idp.loading) return;
     const model = getCurrentModel();
-    const summary = model.criteria.map(c => `${c.title}: ${state.currentTeacher.scores[c.id] || '-'}/5`).join('، ');
-    showToast('⏳ جاري إعداد خطة التطوير المهني الفردية (IDP)...', 'info');
+    const details = model.criteria.map(c => {
+      const sc = Number(state.currentTeacher.scores[c.id] || 0);
+      const filesCnt = countUniqueEvidenceFiles(state.currentTeacher.attachments[c.id]);
+      const gapNote = state.currentTeacher.aiAnalyses[c.id]?.gaps || state.currentTeacher.notes[c.id] || '';
+      return `- ${c.title} (وزن ${c.weight}%): الدرجة ${sc || '-'}/5 | ملفات: ${filesCnt} ${gapNote ? `| ${gapNote.slice(0, 120)}` : ''}`;
+    }).join('\n');
+
+    const timer = startSectionTimer('idp', 'btnGenIdpAI', 'جاري توليد خطة IDP');
     try {
       const res = await callGeminiApi([{
         role: 'user',
         parts: [{
-          text: `اقترح 3 أهداف تطوير مهني فردي (IDP) عملية لشاغل وظيفة (${model.label}) تخصص (${state.currentTeacher.subject || 'عام'}) بناءً على درجاته: ${summary}.\nأعد JSON فقط بالهيكل:\n{"items":[{"area":"مجال التطوير","program":"البرنامج أو المبادرة","method":"أسلوب التنفيذ","timeline":"المدة","expectedImpact":"الأثر المتوقع"}]}`
+          text: `وفق فلسفة «خطة التطوير المهني الفردية (IDP)» في الدليل الإرشادي لإدارة الأداء الوظيفي، لا تقتصر الخطة على علاج الضعف فقط، بل تبني 4 أهداف تطويرية متوازنة لشاغل وظيفة (${model.label}) تخصص (${state.currentTeacher.subject || 'عام'}) موزعة على المسارات الثلاثة:
+1. مسار «معالجة الفجوات (1–2)»: لمعالجة العناصر الأقل درجة (إن وُجدت).
+2. مسار «الارتقاء للتميز (3→4/5)»: هدفان للارتقاء بأبرز العناصر الحاصلة على (3) ذات الوزن العالي أو الشاهد الواحد نحو التنوع وقياس الأثر.
+3. مسار «استثمار القوة ونقل الخبرة (4–5)»: لاستثمار عناصر التميز لدى المعلم في درس تطبيقي أو مبادرة مدرسية أو مجتمع تعلم مهني.
+
+البيانات الفعلية لنتائج التقييم:
+${details}
+
+أعد JSON فقط بالهيكل:
+{"items":[{"track":"معالجة الفجوات (1–2) أو الارتقاء للتميز (3→4/5) أو استثمار القوة ونقل الخبرة (4–5)","area":"مجال التطوير المرتبط بالعنصر","program":"البرنامج أو المبادرة المحددة","method":"أسلوب التنفيذ العملي","timeline":"المدة الزمنية","expectedImpact":"الأثر المتوقع القابل للقياس"}]}`
         }]
-      }], { responseMimeType: 'application/json', maxOutputTokens: 1000 });
+      }], { responseMimeType: 'application/json', maxOutputTokens: 1500 });
       const parsed = parseJsonSafely(res.text);
       if (Array.isArray(parsed.items) && parsed.items.length) {
         state.currentTeacher.idp = parsed.items;
-        renderActiveTab();
-        showToast(`تم توليد خطة التطوير المهني خلال ${res.elapsedSec}ث.`, 'success');
+        showToast(`تم توليد خطة التطوير المهني المتوازنة (${parsed.items.length} مسارات) خلال ${res.elapsedSec}ث.`, 'success');
+      } else {
+        throw new Error('لم يُرجع النموذج بنود خطة التطوير.');
       }
     } catch (err) {
       showToast(`تعذر توليد خطة التطوير: ${err.message}`, 'error');
+    } finally {
+      clearInterval(timer);
+      state.sectionBusy.idp = { loading: false, sec: 0 };
+      renderActiveTab();
     }
   }
 
@@ -2752,7 +2945,7 @@ ${extractedTexts ? `\nالنصوص المستخرجة من ملفات PDF:\n${ex
 
             <div class="evidence-box">
               <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
-                <span style="font-size:0.77rem;font-weight:700;color:var(--muted);">الشواهد المرفقة (${atts.length})</span>
+                <span style="font-size:0.77rem;font-weight:700;color:var(--muted);">الشواهد المرفقة (${countUniqueEvidenceFiles(atts)} ملف${atts.length !== countUniqueEvidenceFiles(atts) ? ` / ${atts.length} صفحة` : ''})</span>
                 <div style="display:flex;flex-wrap:wrap;gap:6px;">
                   <label class="btn btn-outline btn-sm" style="cursor:pointer;margin:0;">
                     📎 إرفاق صور / PDF
@@ -2826,6 +3019,7 @@ ${extractedTexts ? `\nالنصوص المستخرجة من ملفات PDF:\n${ex
 
   function renderMidyearTabHtml() {
     const m = state.currentTeacher.midyear;
+    const busy = state.sectionBusy.midyear;
     return `
       <div class="card">
         <div class="card-header">
@@ -2835,7 +3029,9 @@ ${extractedTexts ? `\nالنصوص المستخرجة من ملفات PDF:\n${ex
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button class="btn btn-outline btn-sm" onclick="autoPopulateMidyearFromScores()">⚡ استخلاص من الدرجات</button>
-            <button class="btn btn-primary btn-sm" onclick="draftMidyearFeedbackWithAI()">🤖 صياغة ذكية للتقرير</button>
+            <button id="btnDraftMidyearAI" class="btn btn-primary btn-sm" ${busy.loading ? 'disabled' : ''} onclick="draftMidyearFeedbackWithAI()">
+              ${busy.loading ? `⏳ جاري الصياغة الذكية... (${busy.sec}ث)` : '🤖 صياغة ذكية للتقرير'}
+            </button>
           </div>
         </div>
         <div style="display:grid;gap:14px;">
@@ -2862,16 +3058,21 @@ ${extractedTexts ? `\nالنصوص المستخرجة من ملفات PDF:\n${ex
 
   function renderGapsTabHtml() {
     const gaps = state.currentTeacher.gaps || [];
+    const busy = state.sectionBusy.gaps;
     return `
       <div class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">🛠️ خطة معالجة الفجوات والتحسين الفردي</h2>
-            <p class="card-subtitle">تُبنى تلقائيًا للعناصر الحاصلة على درجة (1 أو 2) أو لأي عنصر يحتاج دعمًا إضافيًا</p>
+            <h2 class="card-title">🛠️ خطة معالجة الفجوات وفرص الارتقاء</h2>
+            <p class="card-subtitle">تستهدف الفجوات الحرجة (1–2) إلزاميًا وفق الدليل، وتتيح تضمين فرص الارتقاء للعناصر ذات الدرجة (3) نحو التميز (4–5)</p>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button class="btn btn-primary btn-sm" onclick="autoGenerateGapPlan()">⚡ استخراج تلقائي للفجوات</button>
-            <button class="btn btn-outline btn-sm" onclick="addManualGapRow()">➕ إضافة صف تحسين</button>
+            <button class="btn btn-outline btn-sm" onclick="autoGenerateGapPlan(false)">⚡ الفجوات الحرجة فقط (1–2)</button>
+            <button class="btn btn-soft-emerald btn-sm" onclick="autoGenerateGapPlan(true)">🚀 الفجوات + فرص الارتقاء (1–3)</button>
+            <button id="btnGenGapsAI" class="btn btn-primary btn-sm" ${busy.loading ? 'disabled' : ''} onclick="generateGapPlanWithAI()">
+              ${busy.loading ? `⏳ جاري بناء خطة التحسين... (${busy.sec}ث)` : '🤖 صياغة ذكية بالذكاء الاصطناعي'}
+            </button>
+            <button class="btn btn-outline btn-sm" onclick="addManualGapRow()">➕ إضافة صف</button>
           </div>
         </div>
         ${gaps.length ? `
@@ -2879,8 +3080,9 @@ ${extractedTexts ? `\nالنصوص المستخرجة من ملفات PDF:\n${ex
             <table>
               <thead>
                 <tr>
+                  <th>المسار / الأولوية</th>
                   <th>العنصر</th>
-                  <th>الفجوة المرصودة</th>
+                  <th>الفجوة أو سبب البقاء عند (3)</th>
                   <th>الإجراء التحسيني</th>
                   <th>مؤشر التحقق</th>
                   <th>المدة</th>
@@ -2891,34 +3093,43 @@ ${extractedTexts ? `\nالنصوص المستخرجة من ملفات PDF:\n${ex
               <tbody>
                 ${gaps.map((g, i) => `
                   <tr>
-                    <td><input style="width:140px;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;" value="${escapeHtml(g.criterionTitle)}" oninput="state.currentTeacher.gaps[${i}].criterionTitle = this.value" /></td>
-                    <td><textarea rows="2" style="width:170px;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;" oninput="state.currentTeacher.gaps[${i}].gapDesc = this.value">${escapeHtml(g.gapDesc)}</textarea></td>
-                    <td><textarea rows="2" style="width:170px;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;" oninput="state.currentTeacher.gaps[${i}].action = this.value">${escapeHtml(g.action)}</textarea></td>
-                    <td><textarea rows="2" style="width:150px;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;" oninput="state.currentTeacher.gaps[${i}].indicator = this.value">${escapeHtml(g.indicator)}</textarea></td>
-                    <td><input style="width:90px;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;" value="${escapeHtml(g.timeline)}" oninput="state.currentTeacher.gaps[${i}].timeline = this.value" /></td>
-                    <td><input style="width:110px;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;" value="${escapeHtml(g.support)}" oninput="state.currentTeacher.gaps[${i}].support = this.value" /></td>
+                    <td>
+                      <select style="width:130px;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;font-size:0.78rem;" onchange="state.currentTeacher.gaps[${i}].track = this.value">
+                        <option value="فجوة حرجة (1–2)" ${(g.track || '').includes('فجوة') ? 'selected' : ''}>فجوة حرجة (1–2)</option>
+                        <option value="فرصة ارتقاء للتميز (3→4)" ${(g.track || '').includes('ارتقاء') ? 'selected' : ''}>فرصة ارتقاء (3→4)</option>
+                      </select>
+                    </td>
+                    <td><input style="width:130px;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;" value="${escapeHtml(g.criterionTitle)}" oninput="state.currentTeacher.gaps[${i}].criterionTitle = this.value" /></td>
+                    <td><textarea rows="2" style="width:160px;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;" oninput="state.currentTeacher.gaps[${i}].gapDesc = this.value">${escapeHtml(g.gapDesc)}</textarea></td>
+                    <td><textarea rows="2" style="width:160px;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;" oninput="state.currentTeacher.gaps[${i}].action = this.value">${escapeHtml(g.action)}</textarea></td>
+                    <td><textarea rows="2" style="width:145px;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;" oninput="state.currentTeacher.gaps[${i}].indicator = this.value">${escapeHtml(g.indicator)}</textarea></td>
+                    <td><input style="width:85px;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;" value="${escapeHtml(g.timeline)}" oninput="state.currentTeacher.gaps[${i}].timeline = this.value" /></td>
+                    <td><input style="width:105px;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;" value="${escapeHtml(g.support)}" oninput="state.currentTeacher.gaps[${i}].support = this.value" /></td>
                     <td><button class="btn btn-danger-soft btn-sm" onclick="state.currentTeacher.gaps.splice(${i},1); renderActiveTab();">✕</button></td>
                   </tr>
                 `).join('')}
               </tbody>
             </table>
           </div>
-        ` : '<div style="text-align:center;padding:28px;color:var(--muted);">لا توجد بنود في خطة معالجة الفجوات حاليًا. اضغط «⚡ استخراج تلقائي للفجوات» أو أضف صفًا يدويًا.</div>'}
+        ` : '<div style="text-align:center;padding:28px;color:var(--muted);">لا توجد بنود في خطة التحسين حاليًا. اختر «⚡ الفجوات الحرجة (1–2)» أو «🚀 الفجوات + فرص الارتقاء (1–3)» أو «🤖 صياغة ذكية».</div>'}
       </div>
     `;
   }
 
   function renderIdpTabHtml() {
     const idp = state.currentTeacher.idp || [];
+    const busy = state.sectionBusy.idp;
     return `
       <div class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">🌱 خطة التطوير المهني الفردية (IDP)</h2>
-            <p class="card-subtitle">تحديد البرامج والأنشطة التطويرية المستهدفة لرفع الكفاءة المهنية</p>
+            <h2 class="card-title">🌱 خطة التطوير المهني الفردية (IDP — المسارات الثلاثة المتوازنة)</h2>
+            <p class="card-subtitle">تجمع بين: (1) معالجة الفجوات (1–2)، (2) الارتقاء بالعناصر الروتينية (3→4/5)، و(3) استثمار نقاط القوة ونقل الخبرة (4–5)</p>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button class="btn btn-primary btn-sm" onclick="generateIdpWithAI()">🤖 توليد خطة IDP بالذكاء الاصطناعي</button>
+            <button id="btnGenIdpAI" class="btn btn-primary btn-sm" ${busy.loading ? 'disabled' : ''} onclick="generateIdpWithAI()">
+              ${busy.loading ? `⏳ جاري توليد خطة IDP... (${busy.sec}ث)` : '🤖 توليد خطة IDP متوازنة بالذكاء الاصطناعي'}
+            </button>
             <button class="btn btn-outline btn-sm" onclick="addManualIdpRow()">➕ إضافة هدف تطويري</button>
           </div>
         </div>
@@ -2927,6 +3138,7 @@ ${extractedTexts ? `\nالنصوص المستخرجة من ملفات PDF:\n${ex
             <table>
               <thead>
                 <tr>
+                  <th>المسار التطويري</th>
                   <th>مجال التطوير</th>
                   <th>البرنامج / النشاط المقترح</th>
                   <th>أسلوب التنفيذ</th>
@@ -2938,18 +3150,25 @@ ${extractedTexts ? `\nالنصوص المستخرجة من ملفات PDF:\n${ex
               <tbody>
                 ${idp.map((row, i) => `
                   <tr>
-                    <td><input style="width:150px;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;" value="${escapeHtml(row.area)}" oninput="state.currentTeacher.idp[${i}].area = this.value" /></td>
-                    <td><textarea rows="2" style="width:180px;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;" oninput="state.currentTeacher.idp[${i}].program = this.value">${escapeHtml(row.program)}</textarea></td>
-                    <td><input style="width:150px;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;" value="${escapeHtml(row.method)}" oninput="state.currentTeacher.idp[${i}].method = this.value" /></td>
-                    <td><input style="width:110px;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;" value="${escapeHtml(row.timeline)}" oninput="state.currentTeacher.idp[${i}].timeline = this.value" /></td>
-                    <td><textarea rows="2" style="width:170px;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;" oninput="state.currentTeacher.idp[${i}].expectedImpact = this.value">${escapeHtml(row.expectedImpact)}</textarea></td>
+                    <td>
+                      <select style="width:140px;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;font-size:0.78rem;" onchange="state.currentTeacher.idp[${i}].track = this.value">
+                        <option value="معالجة الفجوات (1–2)" ${(row.track || '').includes('معالجة') ? 'selected' : ''}>معالجة الفجوات (1–2)</option>
+                        <option value="الارتقاء للتميز (3→4/5)" ${!(row.track || '').includes('معالجة') && !(row.track || '').includes('استثمار') ? 'selected' : ''}>الارتقاء للتميز (3→4/5)</option>
+                        <option value="استثمار القوة ونقل الخبرة (4–5)" ${(row.track || '').includes('استثمار') ? 'selected' : ''}>استثمار القوة ونقل الخبرة (4–5)</option>
+                      </select>
+                    </td>
+                    <td><input style="width:140px;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;" value="${escapeHtml(row.area)}" oninput="state.currentTeacher.idp[${i}].area = this.value" /></td>
+                    <td><textarea rows="2" style="width:170px;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;" oninput="state.currentTeacher.idp[${i}].program = this.value">${escapeHtml(row.program)}</textarea></td>
+                    <td><input style="width:145px;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;" value="${escapeHtml(row.method)}" oninput="state.currentTeacher.idp[${i}].method = this.value" /></td>
+                    <td><input style="width:105px;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;" value="${escapeHtml(row.timeline)}" oninput="state.currentTeacher.idp[${i}].timeline = this.value" /></td>
+                    <td><textarea rows="2" style="width:165px;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;" oninput="state.currentTeacher.idp[${i}].expectedImpact = this.value">${escapeHtml(row.expectedImpact)}</textarea></td>
                     <td><button class="btn btn-danger-soft btn-sm" onclick="state.currentTeacher.idp.splice(${i},1); renderActiveTab();">✕</button></td>
                   </tr>
                 `).join('')}
               </tbody>
             </table>
           </div>
-        ` : '<div style="text-align:center;padding:28px;color:var(--muted);">لم تُضف أهداف تطوير مهني بعد. اضغط «🤖 توليد خطة IDP» أو أضف هدفًا يدويًا.</div>'}
+        ` : '<div style="text-align:center;padding:28px;color:var(--muted);">لم تُضف أهداف تطوير مهني بعد. اضغط «🤖 توليد خطة IDP متوازنة» لتغطية المسارات الثلاثة أو أضف هدفًا يدويًا.</div>'}
       </div>
     `;
   }
@@ -3103,7 +3322,7 @@ ${extractedTexts ? `\nالنصوص المستخرجة من ملفات PDF:\n${ex
             </div>
             <div class="report-info-item">
               <div class="lbl">النموذج الوظيفي</div>
-              <div class="val">${escapeHtml(model.label)} (${model.criteria.length} عناصر)</div>
+              <div class="val">${escapeHtml(model.label)} (${model.criteria.length} عنصرًا)</div>
             </div>
             <div class="report-info-item">
               <div class="lbl">المرجعية النظامية</div>
@@ -3168,7 +3387,7 @@ ${extractedTexts ? `\nالنصوص المستخرجة من ملفات PDF:\n${ex
                 ${model.criteria.map((c, i) => {
                   const sc = Number(t.scores[c.id] || 0);
                   const wScore = sc ? ((sc * c.weight) / 100).toFixed(2) : '—';
-                  const attCount = (t.attachments[c.id] || []).length;
+                  const attCount = countUniqueEvidenceFiles(t.attachments[c.id] || []);
                   return `
                     <tr>
                       <td style="text-align:center;font-weight:700;">${i + 1}</td>
@@ -3208,28 +3427,30 @@ ${extractedTexts ? `\nالنصوص المستخرجة من ملفات PDF:\n${ex
               </div>
             </div>
             ${(t.midyear.recommendations || t.midyear.teacherComment) ? `
-              <div class="feedback-grid-print">
+              <div class="feedback-grid-print" style="${!t.midyear.teacherComment ? 'grid-template-columns:1fr;' : ''}">
                 <div class="feedback-box-print" style="border-right:4px solid #1d4ed8;">
                   <h5 style="color:#1e40af;">📌 توصيات المقوّم وإجراءات الدعم</h5>
                   <div style="white-space:pre-line;">${escapeHtml(t.midyear.recommendations || '—')}</div>
                 </div>
-                <div class="feedback-box-print" style="border-right:4px solid #64748b;">
-                  <h5 style="color:#334155;">💬 مرئيات شاغل الوظيفة</h5>
-                  <div style="white-space:pre-line;">${escapeHtml(t.midyear.teacherComment || '—')}</div>
-                </div>
+                ${t.midyear.teacherComment ? `
+                  <div class="feedback-box-print" style="border-right:4px solid #64748b;">
+                    <h5 style="color:#334155;">💬 مرئيات شاغل الوظيفة</h5>
+                    <div style="white-space:pre-line;">${escapeHtml(t.midyear.teacherComment)}</div>
+                  </div>
+                ` : ''}
               </div>
             ` : ''}
           ` : ''}
 
           <!-- جدول خطة معالجة الفجوات -->
           ${showGapsSection ? `
-            <div class="report-section-title">🛠️ ثالثًا: خطة معالجة الفجوات والتحسين الفردي</div>
+            <div class="report-section-title">🛠️ ثالثًا: خطة معالجة الفجوات وفرص الارتقاء</div>
             <table class="report-table" style="margin-bottom:14px;">
               <thead>
-                <tr><th>العنصر</th><th>الفجوة المرصودة</th><th>الإجراء التحسيني</th><th>مؤشر التحقق</th><th>المدة</th><th>جهة الدعم</th></tr>
+                <tr><th>المسار</th><th>العنصر</th><th>الفجوة / فرصة التحسين</th><th>الإجراء التحسيني</th><th>مؤشر التحقق</th><th>المدة</th><th>جهة الدعم</th></tr>
               </thead>
               <tbody>
-                ${t.gaps.map(g => `<tr><td style="font-weight:700;">${escapeHtml(g.criterionTitle)}</td><td>${escapeHtml(g.gapDesc)}</td><td>${escapeHtml(g.action)}</td><td>${escapeHtml(g.indicator)}</td><td>${escapeHtml(g.timeline)}</td><td>${escapeHtml(g.support)}</td></tr>`).join('')}
+                ${t.gaps.map(g => `<tr><td style="font-size:0.74rem;font-weight:700;color:${(g.track || '').includes('ارتقاء') ? '#065f46' : '#991b1b'};">${escapeHtml(g.track || 'فجوة حرجة (1–2)')}</td><td style="font-weight:700;">${escapeHtml(g.criterionTitle)}</td><td>${escapeHtml(g.gapDesc)}</td><td>${escapeHtml(g.action)}</td><td>${escapeHtml(g.indicator)}</td><td>${escapeHtml(g.timeline)}</td><td>${escapeHtml(g.support)}</td></tr>`).join('')}
               </tbody>
             </table>
           ` : ''}
@@ -3239,10 +3460,10 @@ ${extractedTexts ? `\nالنصوص المستخرجة من ملفات PDF:\n${ex
             <div class="report-section-title">🌱 رابعًا: خطة التطوير المهني الفردية (IDP)</div>
             <table class="report-table" style="margin-bottom:14px;">
               <thead>
-                <tr><th>مجال التطوير</th><th>البرنامج / النشاط المقترح</th><th>أسلوب التنفيذ</th><th>المدة</th><th>الأثر المتوقع</th></tr>
+                <tr><th>المسار التطويري</th><th>مجال التطوير</th><th>البرنامج / النشاط المقترح</th><th>أسلوب التنفيذ</th><th>المدة</th><th>الأثر المتوقع</th></tr>
               </thead>
               <tbody>
-                ${t.idp.map(r => `<tr><td style="font-weight:700;">${escapeHtml(r.area)}</td><td>${escapeHtml(r.program)}</td><td>${escapeHtml(r.method)}</td><td>${escapeHtml(r.timeline)}</td><td>${escapeHtml(r.expectedImpact)}</td></tr>`).join('')}
+                ${t.idp.map(r => `<tr><td style="font-size:0.74rem;font-weight:700;color:#1e40af;">${escapeHtml(r.track || 'تطوير مهني')}</td><td style="font-weight:700;">${escapeHtml(r.area)}</td><td>${escapeHtml(r.program)}</td><td>${escapeHtml(r.method)}</td><td>${escapeHtml(r.timeline)}</td><td>${escapeHtml(r.expectedImpact)}</td></tr>`).join('')}
               </tbody>
             </table>
           ` : ''}
@@ -3341,8 +3562,8 @@ ${extractedTexts ? `\nالنصوص المستخرجة من ملفات PDF:\n${ex
       <div class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">🤖 إعدادات خادم الذكاء الاصطناعي (Vercel + Gemini Fast v3)</h2>
-            <p class="card-subtitle">اتصال آمن ومُسرّع عبر <code>/api/gemini</code> مع نماذج الجيل الثالث الأسرع وفحص تشخيصي فوري</p>
+            <h2 class="card-title">🤖 إعدادات خادم الذكاء الاصطناعي (Vercel + Gemini Fast v4)</h2>
+            <p class="card-subtitle">اتصال آمن ومُسرّع عبر <code>/api/gemini</code> مضبوط وفق إرشادات Gemini 3.x للسرعة وثبات التوليد</p>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button class="btn btn-primary btn-sm" onclick="saveAiConfigFromForm()">💾 حفظ إعدادات الاتصال</button>
