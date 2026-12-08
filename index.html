@@ -2500,21 +2500,151 @@ ${question}
   function normalizeArabicForMatch(str) {
     return String(str || '')
       .replace(/^\s*\d+[\.\-\)\s]+/g, '')
+      .replace(/[\u064B-\u065F\u0670]/g, '')
       .replace(/[أإآ]/g, 'ا')
       .replace(/ى/g, 'ي')
       .replace(/ة/g, 'ه')
       .replace(/\bال/g, '')
       .replace(/[^\u0600-\u06FFa-zA-Z0-9\s]/g, ' ')
       .replace(/\s+/g, ' ')
-      .trim();
+      .trim()
+      .toLowerCase();
+  }
+
+  // التحقق من كون النص معرّف UUID عشوائي حتى لا تُلتقط منه أرقام خاطئة
+  function isUuidLike(str) {
+    return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(str || '').trim());
+  }
+
+  // استخراج جميع الحقول المحتملة لمعرّف أو عنوان أو رقم العنصر من أي كائن قادم من بوابة «واعد»
+  function extractWaedCriterionFields(obj = {}, fallbackMeta = null) {
+    if (!obj || typeof obj !== 'object') {
+      return {
+        rawId: fallbackMeta?.rawId || '',
+        rawKey: fallbackMeta?.rawKey || '',
+        rawTitle: fallbackMeta?.rawTitle || '',
+        rawIndex: fallbackMeta?.rawIndex ?? null,
+        extraPath: ''
+      };
+    }
+
+    const nestedObj =
+      (obj.criterion && typeof obj.criterion === 'object' ? obj.criterion : null) ||
+      (obj.element && typeof obj.element === 'object' ? obj.element : null) ||
+      (obj.standard && typeof obj.standard === 'object' ? obj.standard : null) ||
+      (obj.item && typeof obj.item === 'object' ? obj.item : null) ||
+      null;
+
+    const pickFirstText = candidates => {
+      for (const v of candidates) {
+        if (typeof v === 'string' && v.trim()) return v.trim();
+        if (typeof v === 'number' && Number.isFinite(v)) return String(v);
+      }
+      return '';
+    };
+
+    const pickFirstIndex = candidates => {
+      for (const v of candidates) {
+        if (v !== null && v !== undefined && v !== '' && !Number.isNaN(Number(v))) {
+          const num = Number(v);
+          if (Number.isInteger(num) && num >= 0 && num <= 30) return num;
+        }
+      }
+      return null;
+    };
+
+    const rawId = pickFirstText([
+      fallbackMeta?.rawId,
+      obj.criterion_id, obj.criterionId,
+      obj.element_id, obj.elementId,
+      obj.standard_id, obj.standardId,
+      obj.item_id, obj.itemId,
+      nestedObj?.id,
+      obj.id
+    ]);
+
+    const rawKey = pickFirstText([
+      fallbackMeta?.rawKey,
+      obj.criterion_key, obj.criterionKey,
+      obj.element_key, obj.elementKey,
+      obj.standard_key, obj.standardKey,
+      obj.item_key, obj.itemKey,
+      obj.field_key, obj.fieldKey,
+      obj.criterion_code, obj.criterionCode,
+      obj.element_code, obj.elementCode,
+      obj.code, obj.key, obj.slug, obj.__mapKey,
+      nestedObj?.key, nestedObj?.code, nestedObj?.slug,
+      (!isUuidLike(obj.criterion_id) ? obj.criterion_id : ''),
+      (!isUuidLike(obj.criterionId) ? obj.criterionId : ''),
+      (!isUuidLike(obj.element_id) ? obj.element_id : ''),
+      (!isUuidLike(obj.elementId) ? obj.elementId : ''),
+      (!isUuidLike(obj.item_id) ? obj.item_id : '')
+    ]);
+
+    let rawTitle = pickFirstText([
+      fallbackMeta?.rawTitle,
+      obj.criterionTitle, obj.criterion_title,
+      obj.criterionName, obj.criterion_name,
+      obj.criterionLabel, obj.criterion_label,
+      obj.elementTitle, obj.element_title,
+      obj.elementName, obj.element_name,
+      obj.elementLabel, obj.element_label,
+      obj.standardTitle, obj.standard_title,
+      obj.standardName, obj.standard_name,
+      obj.sectionTitle, obj.section_title, obj.section_name, obj.section,
+      obj.categoryName, obj.category_name, obj.category_title, obj.category,
+      obj.domainTitle, obj.domain_title, obj.domain_name, obj.domain,
+      obj.indicatorTitle, obj.indicator_title, obj.indicator_name,
+      obj.groupTitle, obj.group_title, obj.group_name, obj.group,
+      obj.itemTitle, obj.item_title, obj.itemName, obj.item_name,
+      typeof obj.criterion === 'string' ? obj.criterion : '',
+      typeof obj.element === 'string' ? obj.element : '',
+      typeof obj.standard === 'string' ? obj.standard : '',
+      nestedObj?.title, nestedObj?.name, nestedObj?.label,
+      obj.label
+    ]);
+
+    // فحص احتياطي لأي خاصية نصية أخرى تدل على اسم العنصر أو المعيار
+    if (!rawTitle) {
+      for (const [k, v] of Object.entries(obj)) {
+        if (typeof v !== 'string' || !v.trim() || isUuidLike(v)) continue;
+        if (/^(?:file|signed|url|mime|type|path|storage|created|updated|teacher|user|review|desc|note|comment|id$)/i.test(k)) continue;
+        if (/criterion|element|standard|section|category|domain|indicator|pillar|axis|group|topic|eval/i.test(k)) {
+          rawTitle = v.trim();
+          break;
+        }
+      }
+    }
+
+    const rawIndex = pickFirstIndex([
+      fallbackMeta?.rawIndex,
+      obj.criterion_index, obj.criterionIndex,
+      obj.element_index, obj.elementIndex,
+      obj.standard_index, obj.standardIndex,
+      obj.criterion_number, obj.criterionNumber,
+      obj.element_number, obj.elementNumber,
+      obj.sort_order, obj.sortOrder,
+      obj.order_index, obj.orderIndex,
+      obj.order, obj.number, obj.index,
+      nestedObj?.index, nestedObj?.order, nestedObj?.sort_order
+    ]);
+
+    const extraPath = pickFirstText([
+      obj.storage_path, obj.storagePath,
+      obj.file_path, obj.filePath,
+      obj.path, obj.folder,
+      obj.signedUrl, obj.signed_url, obj.url, obj.file_url
+    ]);
+
+    return { rawId, rawKey, rawTitle, rawIndex, extraPath };
   }
 
   function matchArabicTitleToCriterionId(rawTitle, model = getCurrentModel()) {
     const norm = normalizeArabicForMatch(rawTitle);
     if (!norm) return '';
 
-    // تمييز دقيق بين عنصر #5 (تحسين نتائج المتعلمين) وعنصر #10 (تحليل نتائج المتعلمين وتشخيص مستوياتهم)
-    if (norm.includes('تحليل') && norm.includes('نتائج')) {
+    // 1. تمييز دقيق بين عنصر #5 (تحسين نتائج المتعلمين) وعنصر #10 (تحليل نتائج المتعلمين وتشخيص مستوياتهم)
+    if (norm.includes('تحليل') && (norm.includes('نتائج') || norm.includes('تشخيص'))) {
       const c10 = model.criteria.find(c => c.id === 'c_analysis');
       if (c10) return c10.id;
     }
@@ -2523,7 +2653,7 @@ ${question}
       if (c5) return c5.id;
     }
 
-    // تطابق مباشر بعد تجريد "ال" التعريف والترقيم
+    // 2. مطابقة مباشرة مع عناوين الدليل بعد تجريد الترقيم و«ال» التعريف
     for (const c of model.criteria) {
       const cNorm = normalizeArabicForMatch(c.title);
       if (cNorm === norm || cNorm.includes(norm) || norm.includes(cNorm)) {
@@ -2531,7 +2661,27 @@ ${question}
       }
     }
 
-    // تطابق بالكلمات المفتاحية المميزة
+    // 3. قاموس الصياغات الشائعة لعناصر المعلم الـ 11 في بوابة «واعد»
+    const teacherAliasMap = [
+      { id: 'c_duties', patterns: ['واجبات وظيفيه', 'اداء واجبات'] },
+      { id: 'c_plc', patterns: ['مجتمع مهني', 'مجتمعات تعلم'] },
+      { id: 'c_parents', patterns: ['اولياء امور', 'تفاعل مع اولياء'] },
+      { id: 'c_strategies', patterns: ['استراتيجيات تدريس', 'تنويع في استراتيجيات'] },
+      { id: 'c_improve_results', patterns: ['تحسين نتائج'] },
+      { id: 'c_lesson_plan', patterns: ['خطه تعلم', 'اعداد وتنفيذ خطه'] },
+      { id: 'c_tech', patterns: ['تقنيات ووسائل', 'توظيف تقنيات', 'وسائل تعلم'] },
+      { id: 'c_environment', patterns: ['بيئه تعليميه', 'تهيئه بيئه'] },
+      { id: 'c_classroom_mgmt', patterns: ['اداره صفيه'] },
+      { id: 'c_analysis', patterns: ['تحليل نتائج', 'تشخيص مستويات'] },
+      { id: 'c_assessment', patterns: ['اساليب تقويم', 'ادوات تقويم', 'تنوع اساليب'] }
+    ];
+    for (const entry of teacherAliasMap) {
+      if (model.criteria.some(c => c.id === entry.id) && entry.patterns.some(p => norm.includes(p))) {
+        return entry.id;
+      }
+    }
+
+    // 4. تطابق بالكلمات المفتاحية المميزة
     const tokens = norm.split(' ').filter(w => w.length >= 3);
     let bestId = '';
     let bestScore = 0;
@@ -2550,8 +2700,95 @@ ${question}
     return bestId;
   }
 
+  // مطابقة شاملة ومتعددة الطبقات لمعرّف العنصر القادم من «واعد» (عنوان عربي ← مفتاح t1..t11/criterion_1 ← رقم/فهرس ← مسار التخزين)
+  function matchWaedCriterionId(rawKey, rawTitle, rawIndex, model = getCurrentModel(), extraPath = '', isZeroBased = false) {
+    // الطبقة 1: مطابقة العنوان العربي (أعلى أولوية وأعلى دقة)
+    if (rawTitle) {
+      const byTitle = matchArabicTitleToCriterionId(rawTitle, model);
+      if (byTitle) return byTitle;
+    }
+
+    const keyStr = String(rawKey ?? '').trim();
+    const keyLower = keyStr.toLowerCase();
+
+    // إذا كان المفتاح نفسه نصًا عربيًا
+    if (keyStr && /[\u0600-\u06FF]/.test(keyStr)) {
+      const byArabicKey = matchArabicTitleToCriterionId(keyStr, model);
+      if (byArabicKey) return byArabicKey;
+    }
+
+    // الطبقة 2: مطابقة المعرّفات المباشرة والمنظمة (مع تجاهل UUID تمامًا لمنع التوزيع العشوائي)
+    if (keyLower && !isUuidLike(keyLower)) {
+      if (model.criteria.some(c => c.id === keyLower)) {
+        return keyLower;
+      }
+
+      // مطابقة المفاتيح الرقمية المنظمة مثل: t1..t11 أو c1..c11 أو criterion_5 أو element-8 أو 1..11
+      const structuredMatch = keyLower.match(/^(?:t|c|e|item|elem|element|criterion|criteria|standard|std|indicator|q|num|n)?[_\-\s]?(\d{1,2})$/);
+      if (structuredMatch) {
+        const num = Number(structuredMatch[1]);
+        const idx = isZeroBased ? num : num - 1;
+        if (idx >= 0 && idx < model.criteria.length) {
+          return model.criteria[idx].id;
+        }
+      }
+
+      // مطابقة المفاتيح الإنجليزية الدلالية إن وُجدت
+      const englishSlugMap = [
+        { id: 'c_duties', re: /duties|job_duty|responsibilit/ },
+        { id: 'c_plc', re: /plc|community|professional/ },
+        { id: 'c_parents', re: /parent|family|guardian/ },
+        { id: 'c_strategies', re: /strateg|teaching_method/ },
+        { id: 'c_improve_results', re: /improv.*result|student_improv/ },
+        { id: 'c_lesson_plan', re: /lesson_plan|learning_plan|plan_exec/ },
+        { id: 'c_tech', re: /tech|media|digital|tool/ },
+        { id: 'c_environment', re: /environ|climate|setting/ },
+        { id: 'c_classroom_mgmt', re: /classroom|class_manag|mgmt|discipline/ },
+        { id: 'c_analysis', re: /analy|diagnos/ },
+        { id: 'c_assessment', re: /assess|evaluat_method|varied_eval/ }
+      ];
+      for (const s of englishSlugMap) {
+        if (s.re.test(keyLower) && model.criteria.some(c => c.id === s.id)) {
+          return s.id;
+        }
+      }
+    }
+
+    // الطبقة 3: مطابقة رقم/ترتيب العنصر الصريح (rawIndex)
+    if (rawIndex !== null && rawIndex !== undefined && rawIndex !== '' && !Number.isNaN(Number(rawIndex))) {
+      const n = Number(rawIndex);
+      const idx = isZeroBased ? n : (n >= 1 ? n - 1 : n);
+      if (idx >= 0 && idx < model.criteria.length) {
+        return model.criteria[idx].id;
+      }
+    }
+
+    // الطبقة 4: فحص مجلدات مسار الملف في التخزين (إن احتوى المسار على مفتاح عنصر مثل /t4/ أو /criterion_7/)
+    if (extraPath) {
+      let decodedPath = String(extraPath);
+      try { decodedPath = decodeURIComponent(decodedPath); } catch (_) {}
+      const cleanPath = decodedPath.split('?')[0];
+      const segments = cleanPath.split('/').filter(Boolean);
+      for (let i = segments.length - 2; i >= 0; i--) {
+        const seg = segments[i].trim();
+        if (!seg || isUuidLike(seg) || /^\d{4,}$/.test(seg)) continue;
+        if (/[\u0600-\u06FF]/.test(seg)) {
+          const bySegTitle = matchArabicTitleToCriterionId(seg, model);
+          if (bySegTitle) return bySegTitle;
+        }
+        const segMatch = seg.toLowerCase().match(/^(?:t|c|e|criterion|element|item|standard)[_\-]?(\d{1,2})$/);
+        if (segMatch) {
+          const n = Number(segMatch[1]);
+          if (n >= 1 && n <= model.criteria.length) return model.criteria[n - 1].id;
+        }
+      }
+    }
+
+    return '';
+  }
+
   async function downloadSingleWaedFile(item, code) {
-    const fileUrl = item.signedUrl || item.url || item.file_url || '';
+    const fileUrl = item.signedUrl || item.signed_url || item.url || item.file_url || item.downloadUrl || item.download_url || '';
     const fileName = item.fileName || item.file_name || item.title || item.name || 'شاهد_واعد';
     if (!fileUrl) {
       return [{
@@ -2617,6 +2854,16 @@ ${question}
     }
   }
 
+  function normalizeWaedCollection(candidate) {
+    if (Array.isArray(candidate)) return candidate;
+    if (candidate && typeof candidate === 'object') {
+      return Object.entries(candidate).map(([k, v]) =>
+        (v && typeof v === 'object' && !Array.isArray(v)) ? { __mapKey: k, ...v } : { __mapKey: k, value: v }
+      );
+    }
+    return [];
+  }
+
   async function importWaedTeacher(teacherId) {
     const progBox = document.getElementById('waedProgressBox');
     const code = (state.aiConfig.schoolCode || '').trim();
@@ -2640,60 +2887,117 @@ ${question}
         throw new Error(payload.error || `تعذر جلب بيانات المعلم (رمز ${res.status}).`);
       }
 
-      const d = payload.data || {};
-      const teacherObj = d.teacher || d;
+      const d = payload.data?.data || payload.data || {};
+      const reviewObj = d.review || d.evaluation || {};
+      const teacherObj = d.teacher || reviewObj.teacher || d;
+
       const newRec = createEmptyTeacherRecord('teacher');
-      newRec.name = teacherObj.name || teacherObj.full_name || teacherObj.teacher_name || '';
-      newRec.subject = teacherObj.subject || teacherObj.specialty || '';
+      newRec.name = teacherObj.name || teacherObj.full_name || teacherObj.fullName || teacherObj.teacher_name || teacherObj.teacherName || '';
+      newRec.subject = teacherObj.subject || teacherObj.specialty || teacherObj.specialization || teacherObj.major || teacherObj.department || '';
       newRec.stage = 'midyear';
       newRec.idpMeta.startDate = getHijriDateString();
 
       const model = getCurrentModel(newRec);
-      const criteriaMetaByRawId = new Map();
-      const rawCriteria = Array.isArray(d.criteria) ? d.criteria : Array.isArray(d.items) ? d.items : [];
 
-      for (const rc of rawCriteria) {
-        const rawTitle = rc.title || rc.name || rc.criterion_title || rc.criterionName || '';
-        const matchedId = matchArabicTitleToCriterionId(rawTitle, model);
-        if (rc.id) criteriaMetaByRawId.set(String(rc.id), { matchedId, rawTitle });
-        if (rc.criterion_id) criteriaMetaByRawId.set(String(rc.criterion_id), { matchedId, rawTitle });
+      // استخراج مصفوفة العناصر من أي بنية معتمدة في استجابة الجسر
+      const rawCriteriaSource =
+        d.criteria || d.items || d.elements || d.standards || d.evaluations || d.scores ||
+        reviewObj.criteria || reviewObj.items || reviewObj.elements || [];
+      const rawCriteria = normalizeWaedCollection(rawCriteriaSource);
+
+      // استخراج مصفوفة الشواهد المسطحة من أي بنية معتمدة
+      const flatEvidenceSource =
+        d.evidence || d.evidences || d.attachments || d.files || d.documents ||
+        reviewObj.evidence || reviewObj.evidences || reviewObj.attachments || reviewObj.files || [];
+      const flatEvidence = Array.isArray(flatEvidenceSource) ? flatEvidenceSource : [];
+
+      // اكتشاف ما إذا كانت الأرقام المفهرسة تبدأ من 0 (0..10) أم من 1 (1..11)
+      const allNumericIndexes = [];
+      for (const obj of [...rawCriteria, ...flatEvidence]) {
+        const fields = extractWaedCriterionFields(obj);
+        if (fields.rawIndex !== null) allNumericIndexes.push(fields.rawIndex);
+      }
+      const isZeroBased = allNumericIndexes.length > 0 && Math.min(...allNumericIndexes) === 0;
+
+      // بناء خريطة ربط دقيقة بين معرّفات «واعد» ومعرّفات المنصة
+      const criteriaMetaByRawId = new Map();
+      for (let i = 0; i < rawCriteria.length; i++) {
+        const rc = rawCriteria[i];
+        const fields = extractWaedCriterionFields(rc);
+        // في حال عدم وجود عنوان أو مفتاح صريح على rc نعتمد ترتيبه التسلسلي داخل مصفوفة الـ 11 عنصرًا
+        const effectiveIndex = fields.rawIndex !== null ? fields.rawIndex : (rawCriteria.length === model.criteria.length ? (isZeroBased ? i : i + 1) : null);
+        const matchedId = matchWaedCriterionId(fields.rawKey, fields.rawTitle, effectiveIndex, model, fields.extraPath, isZeroBased);
+        const meta = { ...fields, rawIndex: effectiveIndex, matchedId };
+
+        if (fields.rawId) criteriaMetaByRawId.set(String(fields.rawId), meta);
+        if (fields.rawKey) criteriaMetaByRawId.set(String(fields.rawKey), meta);
+        if (rc.id) criteriaMetaByRawId.set(String(rc.id), meta);
+        if (rc.criterion_id) criteriaMetaByRawId.set(String(rc.criterion_id), meta);
+        if (rc.element_id) criteriaMetaByRawId.set(String(rc.element_id), meta);
 
         if (matchedId && state.waedState.includeExistingScores) {
-          const sc = Number(rc.score || rc.rating || 0);
+          const sc = Number(rc.score ?? rc.rating ?? rc.value ?? 0);
           if (sc >= 1 && sc <= 5) newRec.scores[matchedId] = sc;
-          if (rc.notes || rc.note || rc.comment) {
-            newRec.notes[matchedId] = String(rc.notes || rc.note || rc.comment).trim();
+          const noteText = rc.notes || rc.note || rc.comment || rc.feedback || '';
+          if (typeof noteText === 'string' && noteText.trim()) {
+            newRec.notes[matchedId] = noteText.trim();
           }
         }
       }
 
-      // جمع جميع ملفات الشواهد سواء كانت متداخلة داخل كل عنصر أو في مصفوفة مستقلة
+      // جمع جميع ملفات الشواهد دون تكرار (سواء متداخلة داخل العناصر أو في مصفوفة مسطحة)
       const evidenceQueue = [];
       const seenKeys = new Set();
 
-      for (const rc of rawCriteria) {
-        const rawTitle = rc.title || rc.name || rc.criterion_title || '';
-        const matchedId = matchArabicTitleToCriterionId(rawTitle, model);
-        const nestedFiles = Array.isArray(rc.evidence) ? rc.evidence : Array.isArray(rc.files) ? rc.files : [];
+      const enqueueEvidence = (matchedId, displayHint, item) => {
+        const dedupId = item.id || item.signedUrl || item.signed_url || item.url || item.file_url || item.storage_path || item.fileName || item.file_name || item.title || item.name || Math.random();
+        const key = `${matchedId || 'unmatched'}:${dedupId}`;
+        if (!seenKeys.has(key)) {
+          seenKeys.add(key);
+          evidenceQueue.push({ matchedId, rawTitle: displayHint, item });
+        }
+      };
+
+      for (let i = 0; i < rawCriteria.length; i++) {
+        const rc = rawCriteria[i];
+        const cFields = extractWaedCriterionFields(rc);
+        const cIdx = cFields.rawIndex !== null ? cFields.rawIndex : (rawCriteria.length === model.criteria.length ? (isZeroBased ? i : i + 1) : null);
+        const cMatchedId = matchWaedCriterionId(cFields.rawKey, cFields.rawTitle, cIdx, model, cFields.extraPath, isZeroBased);
+        const nestedFiles =
+          (Array.isArray(rc.evidence) && rc.evidence) ||
+          (Array.isArray(rc.evidences) && rc.evidences) ||
+          (Array.isArray(rc.files) && rc.files) ||
+          (Array.isArray(rc.attachments) && rc.attachments) ||
+          [];
         for (const f of nestedFiles) {
-          const key = `${matchedId}:${f.id || f.signedUrl || f.url || f.fileName || f.name}`;
-          if (!seenKeys.has(key)) {
-            seenKeys.add(key);
-            evidenceQueue.push({ matchedId, rawTitle, item: f });
-          }
+          const fFields = extractWaedCriterionFields(f, { ...cFields, rawIndex: cIdx });
+          const finalId = cMatchedId || matchWaedCriterionId(fFields.rawKey, fFields.rawTitle, fFields.rawIndex, model, fFields.extraPath, isZeroBased);
+          const hint = fFields.rawTitle || fFields.rawKey || (fFields.rawIndex !== null ? `#${fFields.rawIndex}` : '');
+          enqueueEvidence(finalId, hint, f);
         }
       }
 
-      const flatEvidence = Array.isArray(d.evidence) ? d.evidence : Array.isArray(d.attachments) ? d.attachments : [];
       for (const f of flatEvidence) {
-        const metaFromMap = criteriaMetaByRawId.get(String(f.criterion_id || f.criterionId || f.item_id || ''));
-        const rawTitle = metaFromMap?.rawTitle || f.criterionTitle || f.criterion_title || f.criterionName || '';
-        const matchedId = metaFromMap?.matchedId || matchArabicTitleToCriterionId(rawTitle, model);
-        const key = `${matchedId}:${f.id || f.signedUrl || f.url || f.fileName || f.name}`;
-        if (!seenKeys.has(key)) {
-          seenKeys.add(key);
-          evidenceQueue.push({ matchedId, rawTitle, item: f });
+        const lookupKeys = [
+          f.criterion_id, f.criterionId, f.criterion_key, f.criterionKey,
+          f.element_id, f.elementId, f.element_key, f.elementKey,
+          f.item_id, f.itemId, f.standard_id, f.standardId
+        ].filter(Boolean).map(String);
+
+        let metaFromMap = null;
+        for (const lk of lookupKeys) {
+          if (criteriaMetaByRawId.has(lk)) {
+            metaFromMap = criteriaMetaByRawId.get(lk);
+            break;
+          }
         }
+
+        const fFields = extractWaedCriterionFields(f, metaFromMap);
+        const matchedId =
+          metaFromMap?.matchedId ||
+          matchWaedCriterionId(fFields.rawKey, fFields.rawTitle, fFields.rawIndex, model, fFields.extraPath, isZeroBased);
+        const hint = fFields.rawTitle || fFields.rawKey || (fFields.rawIndex !== null ? `#${fFields.rawIndex}` : '');
+        enqueueEvidence(matchedId, hint, f);
       }
 
       if (progBox) {
@@ -2702,6 +3006,7 @@ ${question}
 
       // تحميل وضغط ملفات الشواهد على دفعات متوازية (4 ملفات معًا) لسرعة فائقة
       const batchSize = 4;
+      let matchedFilesCount = 0;
       for (let i = 0; i < evidenceQueue.length; i += batchSize) {
         const slice = evidenceQueue.slice(i, i + batchSize);
         const results = await Promise.all(
@@ -2709,12 +3014,12 @@ ${question}
             const processed = state.waedState.autoDownloadFiles
               ? await downloadSingleWaedFile(entry.item, code)
               : [{
-                  name: entry.item.fileName || entry.item.name || 'شاهد',
-                  groupId: entry.item.fileName || entry.item.name || 'شاهد',
+                  name: entry.item.fileName || entry.item.file_name || entry.item.title || entry.item.name || 'شاهد',
+                  groupId: entry.item.fileName || entry.item.file_name || entry.item.title || entry.item.name || 'شاهد',
                   mimeType: 'application/octet-stream',
                   base64: '',
                   sizeBytes: 0,
-                  sourceUrl: entry.item.signedUrl || entry.item.url || '',
+                  sourceUrl: entry.item.signedUrl || entry.item.signed_url || entry.item.url || entry.item.file_url || '',
                   extractedText: entry.item.description || ''
                 }];
             return { ...entry, processed };
@@ -2723,6 +3028,7 @@ ${question}
 
         for (const r of results) {
           if (r.matchedId) {
+            matchedFilesCount++;
             if (!newRec.attachments[r.matchedId]) newRec.attachments[r.matchedId] = [];
             newRec.attachments[r.matchedId].push(...r.processed);
           } else {
@@ -2738,9 +3044,11 @@ ${question}
       closeModal('waedModal');
       switchTab('eval');
       showToast(
-        `تم استيراد سجل «${newRec.name}» (${evidenceQueue.length} شاهد) وتوزيعها على العناصر بنجاح.`,
-        'success',
-        5000
+        newRec.unmatchedEvidence.length
+          ? `تم استيراد سجل «${newRec.name}»: وُزّع ${matchedFilesCount} من ${evidenceQueue.length} شاهد تلقائيًا، وبقي ${newRec.unmatchedEvidence.length} يحتاج تحديد العنصر.`
+          : `تم استيراد سجل «${newRec.name}» وتوزيع جميع الشواهد (${evidenceQueue.length} شاهد) على عناصرها تلقائيًا 100%.`,
+        newRec.unmatchedEvidence.length ? 'warn' : 'success',
+        5500
       );
     } catch (err) {
       if (progBox) {
