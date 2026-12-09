@@ -1895,16 +1895,23 @@
         month: '2-digit',
         day: '2-digit'
       });
-      return `${fmt.format(dateObj)} هـ`;
+      const parts = fmt.formatToParts(dateObj);
+      const y = parts.find(p => p.type === 'year')?.value || '1448';
+      const m = parts.find(p => p.type === 'month')?.value || '06';
+      const d = parts.find(p => p.type === 'day')?.value || '29';
+      return `${y}/${m}/${d} هـ`;
     } catch (_) {
-      return '1448/06/28 هـ';
+      return '1448/06/29 هـ';
     }
   }
 
   function getHijriYearNumeric(dateObj = new Date()) {
     try {
-      const y = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', { year: 'numeric' }).format(dateObj);
-      const digits = y.replace(/\D/g, '');
+      const parts = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura-nu-latn', {
+        year: 'numeric'
+      }).formatToParts(dateObj);
+      const y = parts.find(p => p.type === 'year')?.value || '';
+      const digits = y.replace(/[^\d]/g, '');
       return digits || '1448';
     } catch (_) {
       return '1448';
@@ -1913,9 +1920,9 @@
 
   function getHijriDateTimeString(dateObj = new Date()) {
     try {
-      const d = getHijriDateString(dateObj);
-      const t = dateObj.toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' });
-      return `${d} (${t})`;
+      const dStr = getHijriDateString(dateObj);
+      const tStr = dateObj.toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' });
+      return `${dStr} • ${tStr}`;
     } catch (_) {
       return getHijriDateString(dateObj);
     }
@@ -1924,48 +1931,118 @@
   function showToast(message, type = 'info', duration = 4200) {
     const container = document.getElementById('toastContainer');
     if (!container) return;
-    const el = document.createElement('div');
-    el.className = `toast toast-${type}`;
-    el.innerHTML = `<span>${escapeHtml(message)}</span><button type="button" style="background:none;border:none;color:#fff;font-weight:800;cursor:pointer;" onclick="this.parentElement.remove()">✕</button>`;
-    container.appendChild(el);
-    setTimeout(() => { if (el.parentElement) el.remove(); }, duration);
+    const toast = document.createElement('div');
+    toast.className = `toast toast-${type}`;
+    toast.innerHTML = `<span>${escapeHtml(message)}</span><button type="button" style="background:none;border:none;color:#fff;font-weight:800;cursor:pointer;font-size:0.95rem;padding:0 2px;" onclick="this.parentElement.remove()">✕</button>`;
+    container.appendChild(toast);
+    setTimeout(() => {
+      if (toast.parentElement) toast.remove();
+    }, duration);
   }
 
-  function openModal(id) {
-    const el = document.getElementById(id);
+  function openModal(modalId) {
+    const el = document.getElementById(modalId);
     if (el) el.classList.add('open');
   }
 
-  function closeModal(id) {
-    const el = document.getElementById(id);
+  function closeModal(modalId) {
+    const el = document.getElementById(modalId);
     if (el) el.classList.remove('open');
   }
 
-  // =========================================================================
-  // 4. الشعارات والاحتساب الموزون وتحديث الشريط العلوي
-  // =========================================================================
   function getMoeLogoMarkup() {
-    if (state.branding.moeLogoDataUrl) {
+    if (state.branding?.moeLogoDataUrl) {
       return `<img src="${state.branding.moeLogoDataUrl}" alt="شعار وزارة التعليم" />`;
     }
     return DEFAULT_MOE_SVG;
   }
 
   function syncHeaderLogos() {
+    const show = state.branding?.showLogosInHeader !== false;
     const moeSlot = document.getElementById('headerMoeLogoSlot');
     const schoolSlot = document.getElementById('headerSchoolLogoSlot');
-    const show = Boolean(state.branding.showLogosInHeader);
     if (moeSlot) {
       moeSlot.style.display = show ? 'flex' : 'none';
       moeSlot.innerHTML = getMoeLogoMarkup();
     }
     if (schoolSlot) {
-      if (show && state.branding.schoolLogoDataUrl) {
-        schoolSlot.style.display = 'flex';
-        schoolSlot.innerHTML = `<img src="${state.branding.schoolLogoDataUrl}" alt="شعار المدرسة" />`;
-      } else {
-        schoolSlot.style.display = 'none';
-        schoolSlot.innerHTML = '';
+      const hasSchoolLogo = Boolean(state.branding?.schoolLogoDataUrl);
+      schoolSlot.style.display = (show && hasSchoolLogo) ? 'flex' : 'none';
+      schoolSlot.innerHTML = hasSchoolLogo ? `<img src="${state.branding.schoolLogoDataUrl}" alt="شعار المدرسة" />` : '';
+    }
+  }
+
+  function salvageItemsArrayFromBrokenJson(text) {
+    const itemsKeyIdx = text.indexOf('"items"');
+    if (itemsKeyIdx === -1) return null;
+    const arrStart = text.indexOf('[', itemsKeyIdx);
+    if (arrStart === -1) return null;
+
+    const salvaged = [];
+    let inStr = false;
+    let esc = false;
+    let depth = 0;
+    let objStart = -1;
+
+    for (let i = arrStart + 1; i < text.length; i++) {
+      const ch = text[i];
+      if (inStr) {
+        if (esc) {
+          esc = false;
+        } else if (ch === '\\') {
+          esc = true;
+        } else if (ch === '"') {
+          inStr = false;
+        }
+        continue;
+      }
+
+      if (ch === '"') {
+        inStr = true;
+      } else if (ch === '{') {
+        if (depth === 0) objStart = i;
+        depth++;
+      } else if (ch === '}') {
+        depth--;
+        if (depth === 0 && objStart !== -1) {
+          const candidate = text.slice(objStart, i + 1).replace(/,\s*([}\]])/g, '$1');
+          try {
+            const parsedObj = JSON.parse(candidate);
+            if (parsedObj && typeof parsedObj === 'object') {
+              salvaged.push(parsedObj);
+            }
+          } catch (_) {}
+          objStart = -1;
+        }
+      } else if (ch === ']' && depth === 0) {
+        break;
+      }
+    }
+
+    return salvaged.length ? { items: salvaged } : null;
+  }
+
+  function parseJsonSafely(rawText) {
+    const cleaned = String(rawText || '')
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .trim();
+    try {
+      return JSON.parse(cleaned);
+    } catch (_) {
+      const start = cleaned.indexOf('{');
+      const end = cleaned.lastIndexOf('}');
+      const slice = start !== -1 ? cleaned.slice(start, end > start ? end + 1 : cleaned.length) : cleaned;
+      const normalized = slice
+        .replace(/,\s*([}\]])/g, '$1')
+        .replace(/}\s*{/g, '},{');
+
+      try {
+        return JSON.parse(normalized);
+      } catch (innerErr) {
+        const salvaged = salvageItemsArrayFromBrokenJson(normalized);
+        if (salvaged) return salvaged;
+        throw new Error(`تعذر قراءة استجابة الذكاء الاصطناعي بصيغة JSON (${innerErr.message}).`);
       }
     }
   }
@@ -2320,23 +2397,6 @@
     if (!Array.isArray(list)) return;
     list.splice(idx, 1);
     renderActiveTab();
-  }
-
-  function parseJsonSafely(rawText) {
-    const cleaned = String(rawText || '')
-      .replace(/^```(?:json)?\s*/i, '')
-      .replace(/\s*```$/i, '')
-      .trim();
-    try {
-      return JSON.parse(cleaned);
-    } catch (_) {
-      const start = cleaned.indexOf('{');
-      const end = cleaned.lastIndexOf('}');
-      if (start !== -1 && end > start) {
-        return JSON.parse(cleaned.slice(start, end + 1));
-      }
-      throw new Error('تعذر قراءة استجابة الذكاء الاصطناعي بصيغة JSON.');
-    }
   }
 
   async function callGeminiApi(contents, options = {}) {
@@ -4019,7 +4079,7 @@ ${details}
     if (state.sectionBusy.gaps.loading) return;
     const model = getCurrentModel();
     const prioritized = getPrioritizedCriteriaList(model);
-    const candidates = prioritized.filter(x => x.sc > 0 && x.sc <= 3);
+    const candidates = prioritized.filter(x => x.sc > 0 && x.sc <= 3).slice(0, 5);
 
     if (!candidates.length) {
       showToast('قيّم العناصر أولًا ليتمكن الذكاء الاصطناعي من بناء خطة تحسين فجوة الأداء.', 'warn');
@@ -4037,18 +4097,19 @@ ${details}
         role: 'user',
         parts: [{
           text: `أنت خبير تربوي معتمد في «الدليل الإرشادي لإدارة الأداء الوظيفي (الإصدار الثاني)». قم ببناء «خطة تحسين فجوة الأداء» وفق النموذج الرسمي في الدليل (ص 11) لشاغل وظيفة (${model.label}) بالاسم (${state.currentTeacher.name || 'الموظف'}) بالترتيب الصارم التالي:
-1. جميع العناصر ذات الفجوة الحرجة (درجة 1 أو 2) أولًا بوسم "فجوة حرجة (1–2)".
-2. ثم العناصر الحاصلة على (3) ذات **الشاهد الفردي الواحد (عدد الملفات: 1)** والأعلى وزنًا بوسم "فرصة ارتقاء — شاهد فردي (3→4)" (اختر أهم 2 إلى 3 عناصر منها ولا تتركها).
+1. جميع العناصر ذات الفجوة الحرجة (درجة 1 أو 2) أولًا بوسم «فجوة حرجة (1–2)».
+2. ثم العناصر الحاصلة على (3) ذات الشاهد الفردي الواحد (عدد الملفات: 1) والأعلى وزنًا بوسم «فرصة ارتقاء — شاهد فردي (3→4)» (اختر أهم 2 إلى 3 عناصر منها).
 3. وحّد زمن التنفيذ ليتوافق مع الفترة المحددة (${unifiedTimeline}).
-4. اجعل «الشركاء / المساند» من الكوادر الداخلية للمدرسة فقط (مثل: مدير المدرسة، وكيل الشؤون التعليمية، منسق مجتمع التعلم المهني PLC / المعلم الخبير، الموجه الطلابي، رائد النشاط) وتجنب المسميات الخارجية.
+4. اجعل «الشركاء / المساند» من الكوادر الداخلية للمدرسة فقط (مدير المدرسة، وكيل الشؤون التعليمية، منسق مجتمع التعلم المهني PLC / المعلم الخبير، الموجه الطلابي، رائد النشاط).
+5. اجعل كل حقل نصي موجزًا ومركزًا (10 إلى 18 كلمة)، ولا تستخدم علامة التنصيص المزدوجة (") داخل النصوص العربية نهائيًا واستبدلها بـ «».
 
 البيانات الفعلية للعناصر مرتبة حسب الأولوية:
 ${summary}
 
-أعد JSON فقط بالهيكل الرسمي لنموذج الدليل (ص 11):
-{"items":[{"track":"فجوة حرجة (1–2) أو فرصة ارتقاء — شاهد فردي (3→4)","criterionTitle":"اسم المعيار","currentScore":2,"reasons":"أسباب الحصول على هذه الدرجة","strengths":"نقاط القوة الحالية","improvementAreas":"الجوانب التي تحتاج إلى التحسين","action":"الخطوات الإجرائية العملية","timeline":"${unifiedTimeline}","requirements":"متطلبات التنفيذ والاحتياجات","assignee":"${state.currentTeacher.name || 'شاغل الوظيفة'}","support":"وكيل الشؤون التعليمية / منسق مجتمع التعلم المهني (PLC)","indicator":"مؤشر الأداء","evidence":"شواهد الإنجاز والتقويم","status":"قيد التنفيذ"}]}`
+أعد JSON صحيحًا فقط بالهيكل الرسمي لنموذج الدليل (ص 11):
+{"items":[{"track":"فجوة حرجة (1–2)","criterionTitle":"اسم المعيار","currentScore":2,"reasons":"أسباب الحصول على هذه الدرجة","strengths":"نقاط القوة الحالية","improvementAreas":"الجوانب التي تحتاج إلى التحسين","action":"الخطوات الإجرائية العملية","timeline":"${unifiedTimeline}","requirements":"متطلبات التنفيذ والاحتياجات","assignee":"${state.currentTeacher.name || 'شاغل الوظيفة'}","support":"وكيل الشؤون التعليمية / منسق مجتمع التعلم المهني (PLC)","indicator":"مؤشر الأداء","evidence":"شواهد الإنجاز والتقويم","status":"قيد التنفيذ"}]}`
         }]
-      }], { responseMimeType: 'application/json', maxOutputTokens: 2000 });
+      }], { responseMimeType: 'application/json', maxOutputTokens: 4500 });
 
       const parsed = parseJsonSafely(res.text);
       if (Array.isArray(parsed.items) && parsed.items.length) {
@@ -4194,16 +4255,17 @@ ${scopeInstruction}
 - لشاغل وظيفة (${model.label}) تخصص (${state.currentTeacher.subject || 'عام'}) للعام ${state.schoolMeta.academicYear || '1448هـ'}.
 - اجعل «الداعم الرئيسي» موحدًا من الكوادر الداخلية للمدرسة فقط (مدير المدرسة، وكيل الشؤون التعليمية، منسق مجتمع التعلم المهني PLC / المعلم الخبير، الموجه الطلابي، رائد النشاط) وتجنب المسميات الخارجية.
 - التزم بالإملاء العربي الدقيق (مثل: «بمقارنات قبلية وبعدية» وليس «بقارنات»).
+- اجعل صياغة كل حقل موجزة ومركزة (12 إلى 20 كلمة) لضمان اكتمال جميع العناصر، ولا تستخدم علامة التنصيص المزدوجة (") داخل النصوص العربية نهائيًا واستبدلها بـ «».
 
 البيانات الفعلية لعناصر التقييم مرتبة بالأولوية:
 ${details}
 
-أعد JSON فقط بالهيكل الرسمي لنموذج الدليل (ص 68):
+أعد JSON صحيحًا فقط بالهيكل الرسمي لنموذج الدليل (ص 68):
 {"items":[{"priority":1,"track":"معالجة فجوة (1–2) أو الارتقاء للتميز (3→4) أو استثمار قوة (4–5)","area":"اسم العنصر بالضبط","goal":"الهدف التطويري المحدد","exp70":"نشاط التعلم التجريبي على رأس العمل (70%)","others20":"نشاط التعلم من خلال الآخرين (20%)","direct10":"نشاط التعلم المباشر / الذاتي (10%)","supporter":"وكيل الشؤون التعليمية / منسق مجتمع التعلم المهني (PLC)","endDate":"تاريخ الانتهاء المقترح بالهجري 1448هـ","successCriteria":"معايير النجاح والإجراءات التفصيلية القابلة للقياس"}]}`
         }]
       }], {
         responseMimeType: 'application/json',
-        maxOutputTokens: isComprehensive ? 3800 : 1800
+        maxOutputTokens: isComprehensive ? 6500 : 3200
       });
 
       const parsed = parseJsonSafely(res.text);
