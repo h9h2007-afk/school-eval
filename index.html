@@ -705,15 +705,20 @@
     }
     .print-official-header {
       display: grid;
-      grid-template-columns: 1.15fr 1.2fr 1.15fr;
+      grid-template-columns: 1.15fr 1.25fr 1.1fr;
       align-items: center;
       gap: 14px;
-      padding-bottom: 16px;
-      margin-bottom: 18px;
-      border-bottom: 2px solid #065f46;
+      padding: 12px 16px 15px;
+      margin-bottom: 16px;
+      background: linear-gradient(180deg, #f8fcfb 0%, #ffffff 100%);
+      border: 1px solid #d1fae5;
+      border-top: 4px solid #065f46;
+      border-bottom: 2.5px solid #065f46;
+      border-radius: 12px;
+      box-shadow: 0 3px 0 #e6cf8b;
     }
     .print-ministry-text {
-      font-size: 0.8rem;
+      font-size: 0.79rem;
       line-height: 1.65;
       color: #1e293b;
       font-weight: 700;
@@ -726,26 +731,27 @@
       gap: 6px;
     }
     .print-moe-logo {
-      height: 58px;
+      height: 56px;
       max-width: 165px;
       display: flex;
       align-items: center;
       justify-content: center;
     }
     .print-moe-logo img, .print-moe-logo svg {
-      max-height: 58px;
+      max-height: 56px;
       max-width: 165px;
       object-fit: contain;
     }
     .print-report-title {
       display: inline-block;
-      background: #ecfdf5;
-      border: 1px solid #6ee7b7;
-      color: #064e3b;
-      font-size: 0.96rem;
-      font-weight: 900;
-      padding: 4px 16px;
+      background: linear-gradient(135deg, #064e3b 0%, #0f766e 100%);
+      border: 1.5px solid #c9a227;
+      color: #ffffff;
+      font-size: 0.91rem;
+      font-weight: 800;
+      padding: 5px 18px;
       border-radius: 999px;
+      box-shadow: 0 2px 8px rgba(6, 78, 59, 0.16);
     }
     .print-left-meta {
       text-align: left;
@@ -753,7 +759,7 @@
       flex-direction: column;
       align-items: flex-end;
       gap: 4px;
-      font-size: 0.77rem;
+      font-size: 0.76rem;
       color: #334155;
       font-weight: 600;
     }
@@ -772,22 +778,24 @@
     .report-info-grid {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
-      gap: 8px;
+      gap: 10px;
       background: #f8fafc;
       border: 1px solid #cbd5e1;
-      border-radius: 12px;
-      padding: 12px 14px;
-      margin-bottom: 16px;
+      border-right: 4px solid #065f46;
+      border-radius: 11px;
+      padding: 11px 14px;
+      margin-bottom: 14px;
     }
     .report-info-item .lbl {
-      font-size: 0.7rem;
+      font-size: 0.69rem;
       color: var(--muted);
       font-weight: 700;
     }
     .report-info-item .val {
-      font-size: 0.86rem;
+      font-size: 0.84rem;
       color: var(--text);
       font-weight: 800;
+      margin-top: 1px;
     }
 
     /* مؤشرات الأداء التنفيذية (KPIs) في التقرير */
@@ -795,42 +803,47 @@
       display: grid;
       grid-template-columns: repeat(4, 1fr);
       gap: 10px;
-      margin-bottom: 18px;
+      margin-bottom: 16px;
     }
     .report-kpi {
-      border-radius: 12px;
-      padding: 11px 13px;
-      border: 1px solid #e2e8f0;
+      border-radius: 11px;
+      padding: 10px 10px;
+      border: 1px solid #cbd5e1;
+      border-top: 3px solid #0f766e;
       background: #ffffff;
       text-align: center;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
     }
     .report-kpi.kpi-main {
       background: linear-gradient(135deg, #064e3b, #0f766e);
       color: #fff;
       border-color: #064e3b;
+      border-top: 3px solid #c9a227;
     }
-    .report-kpi .k-lbl { font-size: 0.72rem; opacity: 0.85; font-weight: 700; }
-    .report-kpi .k-val { font-size: 1.25rem; font-weight: 900; line-height: 1.25; margin-top: 2px; }
+    .report-kpi .k-lbl { font-size: 0.7rem; opacity: 0.9; font-weight: 700; white-space: nowrap; }
+    .report-kpi .k-val { font-size: 1.18rem; font-weight: 900; line-height: 1.25; margin-top: 3px; }
 
     /* الرسم البياني الشريطي للأداء في التقرير */
     .report-chart-box {
-      border: 1px solid #e2e8f0;
+      border: 1px solid #cbd5e1;
       border-radius: 12px;
-      padding: 14px 16px;
+      padding: 13px 15px;
       background: #fcfdfd;
-      margin-bottom: 18px;
+      margin-bottom: 16px;
     }
     .chart-row {
       display: grid;
-      grid-template-columns: 245px 1fr 56px;
+      grid-template-columns: 278px 1fr 52px;
       align-items: center;
       gap: 10px;
-      margin-bottom: 7px;
-      font-size: 0.76rem;
+      margin-bottom: 6px;
+      font-size: 0.74rem;
     }
     .chart-row:last-child { margin-bottom: 0; }
     .chart-track {
-      height: 11px;
+      height: 10px;
       border-radius: 999px;
       background: #e2e8f0;
       overflow: hidden;
@@ -844,38 +857,63 @@
       display: flex;
       align-items: center;
       gap: 8px;
-      font-size: 0.92rem;
+      font-size: 0.89rem;
       font-weight: 800;
       color: #064e3b;
-      margin: 18px 0 8px;
-      padding-bottom: 5px;
-      border-bottom: 1.5px solid #d1fae5;
+      margin: 16px 0 9px;
+      padding: 6px 12px;
+      background: linear-gradient(270deg, #ecfdf5 0%, #f8fafc 100%);
+      border-right: 4px solid #065f46;
+      border-bottom: 1.5px solid #d4af37;
+      border-radius: 7px;
       break-after: avoid;
       page-break-after: avoid;
     }
     .report-table th {
       background: #065f46;
       color: #ffffff;
-      font-size: 0.78rem;
+      font-size: 0.76rem;
       border-color: #065f46;
+      border-bottom: 2px solid #c9a227;
+      padding: 7px 8px;
     }
     .report-table td {
-      font-size: 0.79rem;
+      font-size: 0.77rem;
+      line-height: 1.55;
       border-color: #cbd5e1;
+      padding: 7px 8px;
     }
     .report-table tbody tr:nth-child(even) {
       background: #f8fafc;
     }
+    .idp-act-line {
+      margin-bottom: 4px;
+      line-height: 1.5;
+    }
+    .idp-act-line:last-child { margin-bottom: 0; }
+    .idp-pct-tag {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 6px;
+      font-size: 0.69rem;
+      font-weight: 800;
+      margin-left: 4px;
+      white-space: nowrap;
+    }
+    .idp-pct-70 { background: #d1fae5; color: #065f46; }
+    .idp-pct-20 { background: #dbeafe; color: #1e40af; }
+    .idp-pct-10 { background: #f3e8ff; color: #6b21a8; }
+
     .score-chip-print {
       display: inline-block;
       padding: 2px 8px;
       border-radius: 999px;
+      font-size: 0.72rem;
       font-weight: 800;
-      font-size: 0.74rem;
     }
     .sc-1 { background: #fee2e2; color: #991b1b; }
     .sc-2 { background: #fef3c7; color: #92400e; }
-    .sc-3 { background: #e0f2fe; color: #075985; }
+    .sc-3 { background: #dbeafe; color: #1e40af; }
     .sc-4 { background: #d1fae5; color: #065f46; }
     .sc-5 { background: #e0e7ff; color: #3730a3; }
 
@@ -883,14 +921,15 @@
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 10px;
-      margin-bottom: 10px;
+      margin-bottom: 12px;
     }
     .feedback-box-print {
       border: 1px solid #cbd5e1;
       border-radius: 10px;
       padding: 10px 12px;
-      background: #fff;
-      font-size: 0.8rem;
+      background: #f8fafc;
+      font-size: 0.78rem;
+      line-height: 1.65;
     }
     .feedback-box-print h5 {
       margin: 0 0 5px;
@@ -898,7 +937,6 @@
       font-weight: 800;
     }
 
-    /* التواقيع الرسمية الثلاثة والختم */
     .signatures-grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -1066,7 +1104,6 @@
       box-shadow: 0 12px 34px rgba(6, 78, 59, 0.1);
     }
     .page-frame-overlay,
-    .page-frame-running-header,
     .page-frame-running-footer {
       display: none;
     }
@@ -1428,32 +1465,16 @@
         border-radius: 7px;
         pointer-events: none;
       }
-      .has-official-frame .page-frame-running-header {
-        display: flex !important;
-        position: fixed;
-        top: 8px;
-        right: 16px;
-        left: 16px;
-        height: 20px;
-        align-items: center;
-        justify-content: space-between;
-        font-size: 0.67rem;
-        font-weight: 700;
-        color: #065f46;
-        border-bottom: 1px solid #d1fae5;
-        padding-bottom: 2px;
-        z-index: 1000;
-      }
       .has-official-frame .page-frame-running-footer {
         display: flex !important;
         position: fixed;
         bottom: 8px;
         right: 16px;
         left: 16px;
-        height: 19px;
+        height: 18px;
         align-items: center;
         justify-content: space-between;
-        font-size: 0.65rem;
+        font-size: 0.64rem;
         font-weight: 700;
         color: #64748b;
         border-top: 1px solid #e2e8f0;
@@ -1470,11 +1491,11 @@
         padding: 0 !important;
         background: transparent !important;
       }
-      .has-official-frame .print-header-space { height: 11.5mm; }
-      .has-official-frame .print-footer-space { height: 10.5mm; }
+      .has-official-frame .print-header-space { height: 5.5mm; }
+      .has-official-frame .print-footer-space { height: 9.5mm; }
       .has-official-frame .print-page-shell > tbody > tr > td.print-content-cell {
         border: none !important;
-        padding: 0 6.5mm !important;
+        padding: 0 6mm !important;
         background: transparent !important;
       }
 
@@ -2348,11 +2369,59 @@
     }
   }
 
+  function getHijriDateParts(dateObj = new Date()) {
+    try {
+      const parts = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura-nu-latn', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      }).formatToParts(dateObj);
+      const year = Number((parts.find(p => p.type === 'year')?.value || '1448').replace(/[^\d]/g, '')) || 1448;
+      const month = Number((parts.find(p => p.type === 'month')?.value || '7').replace(/[^\d]/g, '')) || 7;
+      const day = Number((parts.find(p => p.type === 'day')?.value || '1').replace(/[^\d]/g, '')) || 1;
+      return { year, month, day };
+    } catch (_) {
+      return { year: 1448, month: 7, day: 1 };
+    }
+  }
+
+  function computeFutureHijriMilestone(index, total = 4) {
+    const today = getHijriDateParts();
+    const startTotalDays = (today.month - 1) * 30 + today.day + 12;
+    const endOfYearDays = Math.max(startTotalDays + 20, 10 * 30 + 20); // حتى 20 ذو القعدة
+    const step = total > 1 ? Math.floor((endOfYearDays - startTotalDays) / (total - 1)) : 0;
+    const targetDays = Math.min(endOfYearDays, startTotalDays + index * Math.max(7, step));
+    const m = Math.min(11, Math.floor((targetDays - 1) / 30) + 1);
+    const d = Math.min(28, Math.max(1, ((targetDays - 1) % 30) + 1));
+    return `${today.year}/${String(m).padStart(2, '0')}/${String(d).padStart(2, '0')} هـ`;
+  }
+
+  function ensureFutureHijriDate(rawDateStr, index, total) {
+    const str = String(rawDateStr || '').trim();
+    const today = getHijriDateParts();
+    const todayScore = today.year * 10000 + today.month * 100 + today.day;
+    const match = str.match(/(14\d{2})\s*[\/\-]\s*(\d{1,2})\s*[\/\-]\s*(\d{1,2})/);
+    if (match) {
+      const y = Number(match[1]);
+      const m = Number(match[2]);
+      const d = Number(match[3]);
+      const dateScore = y * 10000 + m * 100 + d;
+      if (dateScore > todayScore && m >= 1 && m <= 12 && d >= 1 && d <= 30) {
+        return `${y}/${String(m).padStart(2, '0')}/${String(d).padStart(2, '0')} هـ`;
+      }
+      return computeFutureHijriMilestone(index, total);
+    }
+    return str || computeFutureHijriMilestone(index, total);
+  }
+
   function getHijriDateTimeString(dateObj = new Date()) {
     try {
-      const dStr = getHijriDateString(dateObj);
-      const tStr = dateObj.toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' });
-      return `${dStr} • ${tStr}`;
+      const datePart = getHijriDateString(dateObj);
+      const timePart = new Intl.DateTimeFormat('ar-SA-u-nu-latn', {
+        hour: '2-digit',
+        minute: '2-digit'
+      }).format(dateObj);
+      return `${datePart} • ${timePart}`;
     } catch (_) {
       return getHijriDateString(dateObj);
     }
@@ -4589,7 +4658,7 @@ ${details}
               support: { type: 'STRING' },
               indicator: { type: 'STRING' },
               evidence: { type: 'STRING' },
-              status: { type: 'STRING' }
+              status: { type: 'STRING', enum: ['قيد التنفيذ', 'قيد التخطيط', 'مكتمل', 'يحتاج متابعة'] }
             },
             required: [
               'track', 'criterionTitle', 'currentScore', 'reasons', 'strengths',
@@ -4610,11 +4679,12 @@ ${details}
           text: `أنت خبير تربوي معتمد في «الدليل الإرشادي لإدارة الأداء الوظيفي (الإصدار الثاني)». قم ببناء «خطة تحسين فجوة الأداء» وفق النموذج الرسمي في الدليل (ص 11) لشاغل وظيفة (${model.label}) بالاسم (${state.currentTeacher.name || 'الموظف'}).
 
 تعليمات إلزامية صارمة:
-1. يجب توليد **بند مستقل لكل عنصر من العناصر الـ ${selectedCandidates.length} المدرجة أدناه** (ممنوع إرجاع مصفوفة فارغة نهائيًا حتى لو لم توجد درجات 1–2؛ فالعناصر ذات الدرجة 3 تُصنّف بوسم «فرصة ارتقاء (3→4)»).
-2. العناصر بدرجة (1 أو 2) تُوسم بـ «فجوة حرجة (1–2)»، والعناصر بدرجة (3) ذات الشاهد الفردي تُوسم بـ «فرصة ارتقاء — شاهد فردي (3→4)»، وبقية العناصر بدرجة (3) تُوسم بـ «فرصة ارتقاء (3→4)».
-3. وحّد زمن التنفيذ ليكون (${unifiedTimeline}).
-4. اجعل «الشركاء / المساند» من الكوادر الداخلية للمدرسة فقط (مدير المدرسة، وكيل الشؤون التعليمية، منسق مجتمع التعلم المهني PLC / المعلم الخبير، الموجه الطلابي، رائد النشاط).
-5. اجعل كل حقل نصي موجزًا ومركزًا (10 إلى 18 كلمة)، وتجنّب علامات التنصيص المزدوجة (") داخل النصوص العربية واستبدلها بـ «».
+1. يجب توليد **بند مستقل لكل عنصر من العناصر الـ ${selectedCandidates.length} المدرجة أدناه** باستخدام نفس اسم العنصر الرسمي دون إضافات.
+2. حقل "track" مخصص لنوع المسار فقط: «فجوة حرجة (1–2)» أو «فرصة ارتقاء — شاهد فردي (3→4)» أو «فرصة ارتقاء (3→4)».
+3. حقل "status" مخصص لحالة التنفيذ فقط ويجب أن يكون «قيد التنفيذ».
+4. وحّد زمن التنفيذ ليكون (${unifiedTimeline}).
+5. اجعل «الشركاء / المساند» من الكوادر الداخلية للمدرسة فقط (مدير المدرسة، وكيل الشؤون التعليمية، منسق مجتمع التعلم المهني PLC / المعلم الخبير، الموجه الطلابي، رائد النشاط).
+6. اجعل كل حقل نصي موجزًا ومركزًا (10 إلى 18 كلمة)، وتجنّب علامات التنصيص المزدوجة (") داخل النصوص العربية واستبدلها بـ «».
 
 العناصر المستهدفة في الخطة (${selectedCandidates.length} عناصر):
 ${summary}`
@@ -4628,26 +4698,33 @@ ${summary}`
       const parsed = parseJsonSafely(res.text);
       const rawItems = extractPlanItems(parsed);
       if (rawItems.length) {
+        const validStatuses = ['قيد التخطيط', 'قيد التنفيذ', 'مكتمل', 'يحتاج متابعة'];
         state.currentTeacher.gaps = rawItems.map((g, idx) => {
           const fallbackCand = selectedCandidates[idx] || selectedCandidates[0];
-          const sc = Math.min(5, Math.max(1, Math.round(Number(g.currentScore || fallbackCand?.sc || 2))));
-          const title = String(g.criterionTitle || g.title || g.criterion || fallbackCand?.c?.title || '').trim();
+          const sc = Math.min(5, Math.max(1, Math.round(Number(fallbackCand?.sc || g.currentScore || 2))));
+          const officialTitle = fallbackCand?.c?.title || String(g.criterionTitle || g.title || '').trim();
+          const computedTrack = sc <= 2
+            ? 'فجوة حرجة (1–2)'
+            : (fallbackCand?.isSingleEvidence ? 'فرصة ارتقاء — شاهد فردي (3→4)' : 'فرصة ارتقاء (3→4)');
+          const rawStatus = String(g.status || '').trim();
+          const cleanStatus = validStatuses.includes(rawStatus) ? rawStatus : 'قيد التنفيذ';
+
           return {
             criterionId: fallbackCand?.c?.id || '',
-            track: String(g.track || (sc <= 2 ? 'فجوة حرجة (1–2)' : 'فرصة ارتقاء (3→4)')).trim(),
-            criterionTitle: title,
+            track: computedTrack,
+            criterionTitle: officialTitle,
             currentScore: sc,
             reasons: String(g.reasons || g.gapDesc || g.cause || '').trim(),
             strengths: String(g.strengths || 'الالتزام بالمتطلبات الأساسية.').trim(),
             improvementAreas: String(g.improvementAreas || g.improvements || '').trim(),
             action: String(g.action || g.steps || g.procedure || '').trim(),
-            timeline: String(g.timeline || unifiedTimeline).trim(),
+            timeline: unifiedTimeline,
             requirements: String(g.requirements || 'نماذج التوثيق ودعم مجتمع التعلم المهني.').trim(),
             assignee: String(g.assignee || state.currentTeacher.name || 'شاغل الوظيفة').trim(),
-            support: String(g.support || getInternalSchoolSupporter(title)).trim(),
+            support: String(g.support || getInternalSchoolSupporter(officialTitle)).trim(),
             indicator: String(g.indicator || 'تحسن درجة التمكن وتعدد الشواهد الموثقة.').trim(),
             evidence: String(g.evidence || fallbackCand?.c?.examples || 'شواهد موثقة ومراجعة ميدانية').trim(),
-            status: String(g.status || 'قيد التنفيذ').trim()
+            status: cleanStatus
           };
         });
         showToast(`تم بناء خطة تحسين فجوة الأداء (${state.currentTeacher.gaps.length} عناصر) خلال ${res.elapsedSec}ث.`, 'success');
@@ -4700,7 +4777,7 @@ ${summary}`
     renderActiveTab();
   }
 
-  function buildDefaultIdpItemForCriterion(item, priorityNum) {
+  function buildDefaultIdpItemForCriterion(item, priorityNum, totalCount = 11) {
     const { c, sc, isSingleEvidence } = item;
     const isGap = sc > 0 && sc <= 2;
     const isStrength = sc >= 4;
@@ -4712,14 +4789,7 @@ ${summary}`
           ? 'الارتقاء وتعدد الشواهد (3→4)'
           : 'الارتقاء للتميز وقياس الأثر (3→4)';
 
-    const hijriYear = getHijriYearNumeric();
-    const milestoneDates = [
-      `${hijriYear}/07/25 هـ`,
-      `${hijriYear}/08/20 هـ`,
-      `${hijriYear}/09/15 هـ`,
-      `${hijriYear}/10/10 هـ`
-    ];
-    const endDate = milestoneDates[(priorityNum - 1) % milestoneDates.length];
+    const endDate = computeFutureHijriMilestone(priorityNum - 1, totalCount);
 
     return {
       priority: priorityNum,
@@ -4748,7 +4818,7 @@ ${summary}`
   function autoGenerateComprehensiveIdp() {
     const model = getCurrentModel();
     const prioritized = getPrioritizedCriteriaList(model);
-    state.currentTeacher.idp = prioritized.map((item, idx) => buildDefaultIdpItemForCriterion(item, idx + 1));
+    state.currentTeacher.idp = prioritized.map((item, idx) => buildDefaultIdpItemForCriterion(item, idx + 1, prioritized.length));
     renderActiveTab();
     showToast(`تم بناء خطة تطوير فردية شاملة (70-20-10) تغطي جميع العناصر الـ ${model.criteria.length} بنسبة 100%.`, 'success');
   }
@@ -4804,6 +4874,7 @@ ${summary}`
     );
 
     try {
+      const todayHijriStr = getHijriDateString();
       const res = await callGeminiApi([{
         role: 'user',
         parts: [{
@@ -4816,6 +4887,8 @@ ${scopeInstruction}
 
 ضوابط إلزامية:
 - ممنوع إرجاع مصفوفة فارغة نهائيًا؛ أعد البنود المطلوبة كاملةً داخل المفتاح "items".
+- تاريخ اليوم الهجري هو (${todayHijriStr})؛ **يجب أن تكون جميع تواريخ الانتهاء (endDate) مستقبلية بعد تاريخ اليوم** وحتى نهاية العام الدراسي (${getHijriYearNumeric()}/11/15 هـ)، ويُمنع تمامًا كتابة أي تاريخ سابق لتاريخ اليوم.
+- حقل "area" يحتوي على اسم العنصر الرسمي من الدليل، وحقل "track" يحتوي على تصنيف المسار فقط (مثل: «الارتقاء وتعدد الشواهد (3→4)» أو «استثمار قوة ونقل خبرة (4–5)» أو «معالجة فجوة (1–2)») ولا يُكرّر اسم العنصر.
 - لشاغل وظيفة (${model.label}) تخصص (${state.currentTeacher.subject || 'عام'}) للعام ${state.schoolMeta.academicYear || '1448هـ'}.
 - اجعل «الداعم الرئيسي» موحدًا من الكوادر الداخلية للمدرسة فقط (مدير المدرسة، وكيل الشؤون التعليمية، منسق مجتمع التعلم المهني PLC / المعلم الخبير، الموجه الطلابي، رائد النشاط) وتجنب المسميات الخارجية.
 - التزم بالإملاء العربي الدقيق (مثل: «بمقارنات قبلية وبعدية»).
@@ -4833,19 +4906,34 @@ ${details}`
       const parsed = parseJsonSafely(res.text);
       const rawItems = extractPlanItems(parsed);
       if (rawItems.length) {
-        const defaultEndDate = state.currentTeacher.idpMeta?.endDate || `نهاية العام الدراسي ${getHijriYearNumeric()}هـ`;
+        const expectedTotal = isComprehensive ? prioritized.length : rawItems.length;
         let finalItems = rawItems.map((r, idx) => {
-          const areaText = String(r.area || r.criterionTitle || r.domain || prioritized[idx]?.c?.title || '').trim();
+          const pItem = prioritized[idx];
+          const areaText = String(r.area || r.criterionTitle || r.domain || pItem?.c?.title || '').trim();
+          const matchedP = prioritized.find(x => normalizeArabicForMatch(x.c.title) === normalizeArabicForMatch(areaText)) || pItem;
+          const sc = matchedP?.sc || 3;
+          const computedTrack = (sc > 0 && sc <= 2)
+            ? 'معالجة فجوة (1–2)'
+            : sc >= 4
+              ? `استثمار قوة ونقل خبرة (${sc}/5)`
+              : matchedP?.isSingleEvidence
+                ? 'الارتقاء وتعدد الشواهد (3→4)'
+                : 'الارتقاء للتميز (3→4)';
+          const rawTrack = String(r.track || '').trim();
+          const cleanTrack = (!rawTrack || normalizeArabicForMatch(rawTrack) === normalizeArabicForMatch(areaText))
+            ? computedTrack
+            : rawTrack;
+
           return {
             priority: Number(r.priority || (idx + 1)),
-            track: String(r.track || 'الارتقاء للتميز (3→4)').trim(),
+            track: cleanTrack,
             area: areaText,
             goal: String(r.goal || r.program || r.objective || '').trim(),
             exp70: String(r.exp70 || r.experiential70 || r.method || '').trim(),
             others20: String(r.others20 || r.social20 || '').trim(),
             direct10: String(r.direct10 || r.formal10 || '').trim(),
             supporter: String(r.supporter || r.support || getInternalSchoolSupporter(areaText)).trim(),
-            endDate: String(r.endDate || r.timeline || defaultEndDate).trim(),
+            endDate: ensureFutureHijriDate(r.endDate || r.timeline || '', idx, expectedTotal),
             successCriteria: String(r.successCriteria || r.expectedImpact || r.indicator || '').trim()
           };
         });
@@ -4856,10 +4944,14 @@ ${details}`
             const cNorm = normalizeArabicForMatch(pItem.c.title);
             const alreadyCovered = coveredNorms.some(n => n && (n.includes(cNorm) || cNorm.includes(n)));
             if (!alreadyCovered) {
-              finalItems.push(buildDefaultIdpItemForCriterion(pItem, finalItems.length + 1));
+              finalItems.push(buildDefaultIdpItemForCriterion(pItem, finalItems.length + 1, prioritized.length));
             }
           });
-          finalItems = finalItems.map((it, i) => ({ ...it, priority: i + 1 }));
+          finalItems = finalItems.map((it, i) => ({
+            ...it,
+            priority: i + 1,
+            endDate: ensureFutureHijriDate(it.endDate, i, finalItems.length)
+          }));
         }
 
         state.currentTeacher.idp = finalItems;
@@ -4927,20 +5019,14 @@ ${details}`
 
   function wrapWithOfficialPageFrame(innerHtml, metaInfo = {}) {
     const useFrame = state.printOptions.includePageFrame !== false;
-    const headerRight = metaInfo.headerRight || `${state.schoolMeta.schoolName || 'المدرسة'} • ${state.schoolMeta.educationOffice || 'وزارة التعليم'}`;
-    const headerLeft = metaInfo.headerLeft || `${metaInfo.docTitle || 'الأداء الوظيفي'} • ${state.schoolMeta.academicYear || '1448هـ'}`;
     const footerRight = metaInfo.footerRight || 'وفق الدليل الإرشادي لإدارة الأداء الوظيفي لشاغلي الوظائف التعليمية (الإصدار الثاني)';
-    const footerLeft = metaInfo.footerLeft || `${getHijriDateString()}${metaInfo.refCode ? ` • المرجع: ${metaInfo.refCode}` : ''}`;
+    const footerLeft = metaInfo.footerLeft || `تاريخ الإصدار: ${getHijriDateString()}`;
 
     return `
       <section class="print-sheet ${useFrame ? 'has-official-frame' : ''}">
         <div class="print-top-ribbon"></div>
         ${useFrame ? `
           <div class="page-frame-overlay" aria-hidden="true"><div class="page-frame-inner"></div></div>
-          <div class="page-frame-running-header" aria-hidden="true">
-            <span>${escapeHtml(headerRight)}</span>
-            <span>${escapeHtml(headerLeft)}</span>
-          </div>
           <div class="page-frame-running-footer" aria-hidden="true">
             <span>${escapeHtml(footerRight)}</span>
             <span>${escapeHtml(footerLeft)}</span>
@@ -5006,8 +5092,6 @@ ${details}`
         ? 'تخطيط الأداء الوظيفي'
         : 'المراجعة نصف السنوية للأداء الوظيفي';
 
-    const hijriYearNum = getHijriYearNumeric();
-    const refCode = `PF-${hijriYearNum}-${String(t.id || '001').slice(-4).toUpperCase()}`;
     const hijriToday = getHijriDateString();
     const sigTeacher = getSignatureDataUrl('teacher');
     const sigEvaluator = getSignatureDataUrl('evaluator');
@@ -5207,7 +5291,7 @@ ${details}`
                       <td style="width:35%;text-align:left;font-size:9.5pt;">
                         ${schoolLogoHtml ? `${schoolLogoHtml}<br/>` : ''}
                         التاريخ: <strong>${escapeHtml(hijriToday)}</strong><br/>
-                        المرجع: <strong>${refCode}</strong>
+                        العام الدراسي: <strong>${escapeHtml(meta.academicYear || '1448هـ')}</strong>
                       </td>
                     </tr>
                   </table>
@@ -5317,7 +5401,7 @@ ${details}`
             <span class="badge badge-emerald">وثيقة الإقرار والمصادقة الختامية</span>
             <h3>خاتمة واعتماد ملف الإنجاز المهني</h3>
             <div style="font-size:0.8rem;color:var(--muted);font-weight:700;">
-              ${escapeHtml(stageLabel)} • العام الدراسي ${escapeHtml(meta.academicYear || '1448هـ')} • المرجع: ${refCode}
+              ${escapeHtml(stageLabel)} • العام الدراسي ${escapeHtml(meta.academicYear || '1448هـ')} • ${escapeHtml(hijriToday)}
             </div>
           </div>
 
@@ -5409,7 +5493,7 @@ ${details}`
           <div class="portfolio-cover-meta-grid">
             <div class="portfolio-cover-meta-item">
               <div class="lbl">اسم شاغل الوظيفة</div>
-              <div class="val">${escapeHtml(t.name || '........................................')}</div>
+              <div class="val">${escapeHtml(t.name || '........................')}</div>
             </div>
             <div class="portfolio-cover-meta-item">
               <div class="lbl">التخصص / المسار</div>
@@ -5428,8 +5512,8 @@ ${details}`
               <div class="val">${stats.documentedCriteriaCount} من ${stats.totalCriteriaCount} عنصرًا (${stats.totalEvidenceFiles} شاهدًا)</div>
             </div>
             <div class="portfolio-cover-meta-item">
-              <div class="lbl">تاريخ الإصدار والرقم المرجعي</div>
-              <div class="val">${escapeHtml(hijriToday)} • ${refCode}</div>
+              <div class="lbl">تاريخ الإصدار</div>
+              <div class="val">${escapeHtml(hijriToday)}</div>
             </div>
             ${showScores ? `
               <div class="portfolio-cover-meta-item" style="border-right-color:#1d4ed8;background:#eff6ff;">
@@ -5613,12 +5697,8 @@ ${details}`
     `;
 
     return wrapWithOfficialPageFrame(portfolioInnerHtml, {
-      docTitle: `ملف الإنجاز المهني — ${t.name || 'شاغل الوظيفة'}`,
-      headerRight: `${meta.schoolName || 'المدرسة'} • ${meta.educationOffice || 'وزارة التعليم'}`,
-      headerLeft: `ملف الإنجاز المهني: ${t.name || 'شاغل الوظيفة'} • ${meta.academicYear || '1448هـ'}`,
       footerRight: 'وفق الدليل الإرشادي لإدارة الأداء الوظيفي لشاغلي الوظائف التعليمية (الإصدار الثاني)',
-      footerLeft: `${hijriToday} • المرجع: ${refCode}`,
-      refCode
+      footerLeft: `تاريخ الإصدار: ${hijriToday}`
     });
   }
 
@@ -6170,8 +6250,8 @@ ${details}`
             <div class="print-left-meta">
               ${state.branding.schoolLogoDataUrl ? `<div class="print-school-logo"><img src="${state.branding.schoolLogoDataUrl}" alt="شعار المدرسة" /></div>` : ''}
               <div>التاريخ: <strong>${escapeHtml(hijriToday)}</strong></div>
-              <div>المرجع: <strong>${refCode}</strong></div>
-              <div>المرحلة: <strong>${t.stage === 'final' ? 'تقييم الأداء النهائي' : t.stage === 'planning' ? 'تخطيط الأداء الوظيفي' : 'المراجعة المستمرة / نصف السنوية'}</strong></div>
+              <div>العام الدراسي: <strong>${escapeHtml(meta.academicYear || '1448هـ')}</strong></div>
+              <div>المرحلة: <strong>${t.stage === 'final' ? 'تقييم الأداء النهائي' : t.stage === 'planning' ? 'تخطيط الأداء الوظيفي' : 'المراجعة نصف السنوية'}</strong></div>
             </div>
           </div>
 
@@ -6199,7 +6279,7 @@ ${details}`
           ${showCriteriaTable ? `
             <div class="report-kpi-grid">
               <div class="report-kpi kpi-main">
-                <div class="k-lbl">التقدير العام الموزون (ص 66)</div>
+                <div class="k-lbl">التقدير العام الموزون</div>
                 <div class="k-val">${res.score.toFixed(2)} <span style="font-size:0.78rem;opacity:0.85;">/ 5.00</span></div>
               </div>
               <div class="report-kpi">
@@ -6207,12 +6287,12 @@ ${details}`
                 <div class="k-val" style="font-size:1.02rem;color:#065f46;">${escapeHtml(res.band)}</div>
               </div>
               <div class="report-kpi">
-                <div class="k-lbl" style="color:var(--muted);">نطاق تحقق المستهدفات (ص 6)</div>
+                <div class="k-lbl" style="color:var(--muted);">نطاق تحقق المستهدفات</div>
                 <div class="k-val" style="font-size:0.84rem;color:var(--primary-deep);">${escapeHtml(res.targetBandHint || '—')}</div>
               </div>
               <div class="report-kpi">
                 <div class="k-lbl" style="color:var(--muted);">مؤشر التوازن</div>
-                <div class="k-val" style="font-size:0.9rem;color:#334155;">قوة: ${res.strengthsCount} • فجوات: ${res.gapsCount}</div>
+                <div class="k-val" style="font-size:0.88rem;color:#334155;">قوة: ${res.strengthsCount} • فجوات: ${res.gapsCount}</div>
               </div>
             </div>
           ` : ''}
@@ -6338,17 +6418,17 @@ ${details}`
                   <td style="text-align:center;font-weight:800;">${Number(r.priority || (idx + 1))}</td>
                   <td>
                     <strong>${escapeHtml(r.area || '—')}</strong>
-                    ${r.track ? `<div style="font-size:0.69rem;color:#065f46;font-weight:700;margin-top:1px;">${escapeHtml(r.track)}</div>` : ''}
+                    ${r.track && normalizeArabicForMatch(r.track) !== normalizeArabicForMatch(r.area) ? `<div style="font-size:0.69rem;color:#065f46;font-weight:700;margin-top:2px;">${escapeHtml(r.track)}</div>` : ''}
                     <div style="margin-top:2px;">${escapeHtml(r.goal || r.program || '')}</div>
                   </td>
                   <td>
-                    ${r.exp70 ? `<div><strong>• 70% (تجريبي / خبرات):</strong> ${escapeHtml(r.exp70)}</div>` : ''}
-                    ${r.others20 ? `<div style="margin-top:3px;"><strong>• 20% (من الآخرين):</strong> ${escapeHtml(r.others20)}</div>` : ''}
-                    ${r.direct10 ? `<div style="margin-top:3px;"><strong>• 10% (مباشر / ذاتي):</strong> ${escapeHtml(r.direct10)}</div>` : ''}
+                    ${r.exp70 ? `<div class="idp-act-line"><span class="idp-pct-tag idp-pct-70">70% تجريبي</span> ${escapeHtml(r.exp70)}</div>` : ''}
+                    ${r.others20 ? `<div class="idp-act-line"><span class="idp-pct-tag idp-pct-20">20% من الآخرين</span> ${escapeHtml(r.others20)}</div>` : ''}
+                    ${r.direct10 ? `<div class="idp-act-line"><span class="idp-pct-tag idp-pct-10">10% مباشر/ذاتي</span> ${escapeHtml(r.direct10)}</div>` : ''}
                     ${(!r.exp70 && !r.others20 && !r.direct10) ? escapeHtml(r.method || '—') : ''}
                   </td>
                   <td>${escapeHtml(r.supporter || 'الإدارة المدرسية')}</td>
-                  <td>${escapeHtml(r.endDate || r.timeline || '—')}</td>
+                  <td style="white-space:nowrap;">${escapeHtml(r.endDate || r.timeline || '—')}</td>
                   <td>${escapeHtml(r.successCriteria || r.expectedImpact || '—')}</td>
                 </tr>`).join('')}
               </tbody>
@@ -6362,12 +6442,8 @@ ${details}`
     const sheetHtml = isPortfolio
       ? buildTeacherPortfolioHtml(false)
       : wrapWithOfficialPageFrame(standardReportInnerHtml, {
-          docTitle: reportTitle,
-          headerRight: `${meta.schoolName || 'المدرسة'} • ${meta.educationOffice || 'وزارة التعليم'}`,
-          headerLeft: `${reportTitle} • ${t.name || 'شاغل الوظيفة'}`,
           footerRight: 'وفق الدليل الإرشادي لإدارة الأداء الوظيفي لشاغلي الوظائف التعليمية (الإصدار الثاني)',
-          footerLeft: `${hijriToday} • المرجع: ${refCode}`,
-          refCode
+          footerLeft: `تاريخ الإصدار: ${hijriToday}`
         });
 
     return `
