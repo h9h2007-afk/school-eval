@@ -2177,8 +2177,8 @@
 
   function parseJsonSafely(rawText) {
     const cleaned = String(rawText || '')
-      .replace(/^```(?:json)?\s*/i, '')
-      .replace(/\s*```$/i, '')
+      .replace(new RegExp('^`{3}(?:json)?\\s*', 'i'), '')
+      .replace(new RegExp('\\s*`{3}$', 'i'), '')
       .trim();
     try {
       return JSON.parse(cleaned);
@@ -4608,24 +4608,23 @@ ${details}
           </tr>
         </table>` : '';
 
-      return `
-        <html xmlns:o="urn:schemas-microsoft-com:office:office"
-              xmlns:w="urn:schemas-microsoft-com:office:word"
-              xmlns="http://www.w3.org/TR/REC-html40" dir="rtl" lang="ar">
-        <head>
-          <meta charset="utf-8" />
-          <title>ملف الإنجاز المهني — ${escapeHtml(t.name || 'المعلم')}</title>
-          <style>
-            @page WordSection1 {
-              size: 595.3pt 841.9pt;
-              margin: 34pt 34pt 34pt 34pt;
-              mso-page-orientation: portrait;
-            }
-            div.WordSection1 { page: WordSection1; }
-            body { font-family: 'Cairo', 'Traditional Arabic', 'Arial', sans-serif; direction: rtl; color: #0f172a; }
-          </style>
-        </head>
-        <body>
+      // بناء وسوم المستند بشكل مجزأ لتفادي تعارضها مع محلل HTML وبيئة المعاينة داخل وسم السكربت
+      const wordDocStart =
+        '<' + 'html xmlns:o="urn:schemas-microsoft-com:office:office" ' +
+        'xmlns:w="urn:schemas-microsoft-com:office:word" ' +
+        'xmlns="http://www.w3.org/TR/REC-html40" dir="rtl" lang="ar">' +
+        '<' + 'head>' +
+        '<meta charset="utf-8" />' +
+        '<title>ملف الإنجاز المهني — ' + escapeHtml(t.name || 'المعلم') + '</title>' +
+        '<style>' +
+        '@page WordSection1 { size: 595.3pt 841.9pt; margin: 34pt 34pt 34pt 34pt; mso-page-orientation: portrait; } ' +
+        'div.WordSection1 { page: WordSection1; } ' +
+        'body { font-family: "Cairo", "Traditional Arabic", "Arial", sans-serif; direction: rtl; color: #0f172a; }' +
+        '</style>' +
+        '<' + '/head><' + 'body>';
+      const wordDocEnd = '<' + '/body><' + '/html>';
+
+      return `${wordDocStart}
           <div class="WordSection1">
             <!-- صفحة الغلاف -->
             <table style="width:100%;border:2px solid #065f46;border-collapse:collapse;background:#f8fafc;">
@@ -4713,8 +4712,7 @@ ${details}
 
             ${signaturesWordHtml}
           </div>
-        </body>
-        </html>`;
+        ${wordDocEnd}`;
     }
 
     // -----------------------------------------------------------------------
