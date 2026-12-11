@@ -1058,6 +1058,156 @@
       box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.22);
     }
 
+    /* =====================================================================
+       تصميم ملف الإنجاز الإلكتروني للمعلم (الغلاف + الفهرس + الشواهد المصورة)
+       ===================================================================== */
+    .portfolio-cover {
+      border: 2px solid #065f46;
+      border-radius: 18px;
+      padding: 28px 30px;
+      background: linear-gradient(180deg, #f0fdfa 0%, #ffffff 36%, #ffffff 74%, #ecfdf5 100%);
+      text-align: center;
+      position: relative;
+      page-break-after: always;
+      break-after: page;
+    }
+    .portfolio-cover-frame {
+      border: 1.5px solid #99f6e4;
+      border-radius: 14px;
+      padding: 24px 22px;
+    }
+    .portfolio-cover-logos {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 20px;
+      padding-bottom: 14px;
+      border-bottom: 1.5px solid #d1fae5;
+    }
+    .portfolio-cover-title-box {
+      margin: 22px auto 24px;
+      padding: 22px 24px;
+      border-radius: 16px;
+      background: linear-gradient(135deg, #064e3b 0%, #0f766e 100%);
+      color: #ffffff;
+      box-shadow: 0 10px 26px rgba(6, 78, 59, 0.18);
+    }
+    .portfolio-cover-title-box h2 {
+      margin: 6px 0 6px;
+      font-size: 1.55rem;
+      font-weight: 900;
+      letter-spacing: 0.2px;
+    }
+    .portfolio-cover-meta-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 11px;
+      text-align: right;
+      max-width: 720px;
+      margin: 0 auto 20px;
+    }
+    .portfolio-cover-meta-item {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-right: 4px solid #0f766e;
+      border-radius: 11px;
+      padding: 10px 14px;
+    }
+    .portfolio-cover-meta-item .lbl {
+      font-size: 0.74rem;
+      color: var(--muted);
+      font-weight: 700;
+    }
+    .portfolio-cover-meta-item .val {
+      font-size: 0.95rem;
+      color: var(--text);
+      font-weight: 800;
+      margin-top: 2px;
+    }
+    .portfolio-page-break {
+      page-break-after: always;
+      break-after: page;
+    }
+    .portfolio-criterion-block {
+      margin-top: 18px;
+      margin-bottom: 18px;
+    }
+    .portfolio-criterion-banner {
+      background: linear-gradient(135deg, #ecfdf5 0%, #f0fdfa 100%);
+      border: 1px solid #6ee7b7;
+      border-right: 5px solid #065f46;
+      border-radius: 12px;
+      padding: 12px 15px;
+      margin-bottom: 12px;
+      page-break-inside: avoid;
+      break-inside: avoid;
+      page-break-after: avoid;
+      break-after: avoid;
+    }
+    .portfolio-ev-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .portfolio-ev-grid-1 {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+    .portfolio-ev-card {
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      background: #ffffff;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+    .portfolio-ev-card-head {
+      background: #f8fafc;
+      border-bottom: 1px solid #e2e8f0;
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.79rem;
+      font-weight: 800;
+      color: #064e3b;
+    }
+    .portfolio-ev-card-body {
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #ffffff;
+      min-height: 170px;
+    }
+    .portfolio-ev-card-body img {
+      max-width: 100%;
+      max-height: 360px;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      border-radius: 8px;
+      border: 1px solid #e2e8f0;
+    }
+    .portfolio-ev-grid-1 .portfolio-ev-card-body img {
+      max-height: 520px;
+    }
+    .portfolio-ev-placeholder {
+      padding: 22px 16px;
+      text-align: center;
+      color: #334155;
+      background: #f8fafc;
+      border: 1px dashed #cbd5e1;
+      border-radius: 10px;
+      width: 100%;
+    }
+
     @page {
       size: A4 portrait;
       margin: 10mm;
@@ -1078,7 +1228,7 @@
       }
       .print-body { padding: 14px 18px 18px; }
       table { page-break-inside: auto; }
-      tr, .report-kpi-grid, .report-chart-box, .feedback-grid-print, .signatures-grid { page-break-inside: avoid; }
+      tr, .report-kpi-grid, .report-chart-box, .feedback-grid-print, .signatures-grid, .portfolio-ev-card, .portfolio-criterion-banner { page-break-inside: avoid; }
     }
   </style>
 </head>
@@ -1157,7 +1307,7 @@
     <button class="tab-btn" data-tab="midyear" onclick="switchTab('midyear')">2. المراجعة المستمرة والتغذية الراجعة</button>
     <button class="tab-btn" data-tab="gaps" onclick="switchTab('gaps')">3. خطة تحسين فجوة الأداء</button>
     <button class="tab-btn" data-tab="idp" onclick="switchTab('idp')">4. خطة التطوير الفردية (IDP 70-20-10)</button>
-    <button class="tab-btn" data-tab="print" onclick="switchTab('print')">5. الطباعة والمستشار الذكي</button>
+    <button class="tab-btn" data-tab="print" onclick="switchTab('print')">5. الطباعة وملف الإنجاز والمستشار</button>
     <button class="tab-btn" data-tab="settings" onclick="switchTab('settings')">6. السجل والمرجع والإعدادات</button>
   </nav>
 
@@ -1856,7 +2006,10 @@
       includeChart: true,
       includeGap: true,
       includeIdp: true,
-      includeSignatures: true
+      includeSignatures: true,
+      portfolioShowScores: false,
+      portfolioLayout: 'two_per_row',
+      portfolioIncludeEmpty: false
     },
     waedState: {
       teachers: [],
@@ -2209,7 +2362,6 @@
       return;
     }
 
-    // حفظ نسخة خفيفة بدون بيانات الصور الخام الكبيرة لتجنب امتلاء التخزين المحلي
     const recordToStore = JSON.parse(JSON.stringify(t));
     recordToStore.updatedAt = new Date().toISOString();
     for (const cid of Object.keys(recordToStore.attachments || {})) {
@@ -2237,6 +2389,11 @@
   }
 
   function quickGoToPrint() {
+    switchTab('print');
+  }
+
+  function openPortfolioPreview() {
+    state.printOptions.reportType = 'portfolio';
     switchTab('print');
   }
 
@@ -2329,7 +2486,6 @@
       } catch (_) {}
     }
 
-    // الاكتفاء بصورة واحدة عند وجود نص غني، أو صفحتين للملفات المصوّرة لتسريع التحليل
     const maxRenderPages = Math.min(pdf.numPages, combinedText.length >= 350 ? 1 : 2);
     const outputs = [];
     for (let p = 1; p <= maxRenderPages; p++) {
@@ -2543,7 +2699,6 @@ ${filesSummary || 'لا توجد ملفات مرفقة'}
 }`
       }];
 
-      // إرسال بحد أقصى 3 صور ممثلة لتسريع الاستجابة ومنع تجاوز المهلة
       const imageAtts = atts.filter(a => a.base64 && a.mimeType.startsWith('image/')).slice(0, 3);
       for (const img of imageAtts) {
         parts.push({ inlineData: { mimeType: img.mimeType, data: img.base64 } });
@@ -2564,7 +2719,6 @@ ${filesSummary || 'لا توجد ملفات مرفقة'}
         manualNote ? 1 : 0
       );
 
-      // حارس برمجي صارم لمنع منح (4 أو 5) لشاهد فردي واحد أو ممارسة واحدة
       let guardApplied = false;
       let guardReason = '';
       if (suggestedScore >= 4 && realCount <= 1) {
@@ -2613,7 +2767,6 @@ ${filesSummary || 'لا توجد ملفات مرفقة'}
     }
   }
 
-  // تحليل جميع عناصر الأداء الوظيفي دفعة واحدة بالتسلسل الآمن لحماية حصة الذكاء الاصطناعي
   async function analyzeAllCriteriaWithAI() {
     if (state.batchAnalyze.running) return;
     const model = getCurrentModel();
@@ -2667,7 +2820,6 @@ ${filesSummary || 'لا توجد ملفات مرفقة'}
       else state.batchAnalyze.failCount++;
       renderActiveTab();
 
-      // مهلة تهدئة قصيرة بين العناصر لتجنب ضغط الطلبات المتزامنة على خادم Gemini
       if (i < targets.length - 1 && !state.batchAnalyze.cancelRequested) {
         await new Promise(resolve => setTimeout(resolve, 650));
       }
@@ -2915,7 +3067,6 @@ ${filesSummary || 'لا توجد ملفات مرفقة'}
       return;
     }
 
-    // قصّ الحواف الفارغة حول التوقيع تلقائيًا ليظهر متناسقًا وواضحًا في التقرير A4
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const s of sigPadState.strokes) {
       for (const p of s.points) {
@@ -2996,7 +3147,6 @@ ${filesSummary || 'لا توجد ملفات مرفقة'}
         const ctx = canvas.getContext('2d');
         ctx.drawImage(img, 0, 0, w, h);
 
-        // تنظيف الخلفية البيضاء/الفاتحة جدًا في الصور الفوتوغرافية لتندمج بسلاسة في التقرير
         if (shouldCleanBg && !file.type.includes('svg')) {
           try {
             const imgData = ctx.getImageData(0, 0, w, h);
@@ -3223,12 +3373,10 @@ ${question}
       .toLowerCase();
   }
 
-  // التحقق من كون النص معرّف UUID عشوائي حتى لا تُلتقط منه أرقام خاطئة
   function isUuidLike(str) {
     return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(str || '').trim());
   }
 
-  // استخراج جميع الحقول المحتملة لمعرّف أو عنوان أو رقم العنصر من أي كائن قادم من بوابة «واعد»
   function extractWaedCriterionFields(obj = {}, fallbackMeta = null) {
     if (!obj || typeof obj !== 'object') {
       return {
@@ -3316,7 +3464,6 @@ ${question}
       obj.label
     ]);
 
-    // فحص احتياطي لأي خاصية نصية أخرى تدل على اسم العنصر أو المعيار
     if (!rawTitle) {
       for (const [k, v] of Object.entries(obj)) {
         if (typeof v !== 'string' || !v.trim() || isUuidLike(v)) continue;
@@ -3355,7 +3502,6 @@ ${question}
     const norm = normalizeArabicForMatch(rawTitle);
     if (!norm) return '';
 
-    // 1. تمييز دقيق بين عنصر #5 (تحسين نتائج المتعلمين) وعنصر #10 (تحليل نتائج المتعلمين وتشخيص مستوياتهم)
     if (norm.includes('تحليل') && (norm.includes('نتائج') || norm.includes('تشخيص'))) {
       const c10 = model.criteria.find(c => c.id === 'c_analysis');
       if (c10) return c10.id;
@@ -3365,7 +3511,6 @@ ${question}
       if (c5) return c5.id;
     }
 
-    // 2. مطابقة مباشرة مع عناوين الدليل بعد تجريد الترقيم و«ال» التعريف
     for (const c of model.criteria) {
       const cNorm = normalizeArabicForMatch(c.title);
       if (cNorm === norm || cNorm.includes(norm) || norm.includes(cNorm)) {
@@ -3373,7 +3518,6 @@ ${question}
       }
     }
 
-    // 3. قاموس الصياغات الشائعة لعناصر المعلم الـ 11 في بوابة «واعد»
     const teacherAliasMap = [
       { id: 'c_duties', patterns: ['واجبات وظيفيه', 'اداء واجبات'] },
       { id: 'c_plc', patterns: ['مجتمع مهني', 'مجتمعات تعلم'] },
@@ -3393,7 +3537,6 @@ ${question}
       }
     }
 
-    // 4. تطابق بالكلمات المفتاحية المميزة
     const tokens = norm.split(' ').filter(w => w.length >= 3);
     let bestId = '';
     let bestScore = 0;
@@ -3412,9 +3555,7 @@ ${question}
     return bestId;
   }
 
-  // مطابقة شاملة ومتعددة الطبقات لمعرّف العنصر القادم من «واعد» (عنوان عربي ← مفتاح t1..t11/criterion_1 ← رقم/فهرس ← مسار التخزين)
   function matchWaedCriterionId(rawKey, rawTitle, rawIndex, model = getCurrentModel(), extraPath = '', isZeroBased = false) {
-    // الطبقة 1: مطابقة العنوان العربي (أعلى أولوية وأعلى دقة)
     if (rawTitle) {
       const byTitle = matchArabicTitleToCriterionId(rawTitle, model);
       if (byTitle) return byTitle;
@@ -3423,19 +3564,16 @@ ${question}
     const keyStr = String(rawKey ?? '').trim();
     const keyLower = keyStr.toLowerCase();
 
-    // إذا كان المفتاح نفسه نصًا عربيًا
     if (keyStr && /[\u0600-\u06FF]/.test(keyStr)) {
       const byArabicKey = matchArabicTitleToCriterionId(keyStr, model);
       if (byArabicKey) return byArabicKey;
     }
 
-    // الطبقة 2: مطابقة المعرّفات المباشرة والمنظمة (مع تجاهل UUID تمامًا لمنع التوزيع العشوائي)
     if (keyLower && !isUuidLike(keyLower)) {
       if (model.criteria.some(c => c.id === keyLower)) {
         return keyLower;
       }
 
-      // مطابقة المفاتيح الرقمية المنظمة مثل: t1..t11 أو c1..c11 أو criterion_5 أو element-8 أو 1..11
       const structuredMatch = keyLower.match(/^(?:t|c|e|item|elem|element|criterion|criteria|standard|std|indicator|q|num|n)?[_\-\s]?(\d{1,2})$/);
       if (structuredMatch) {
         const num = Number(structuredMatch[1]);
@@ -3445,7 +3583,6 @@ ${question}
         }
       }
 
-      // مطابقة المفاتيح الإنجليزية الدلالية إن وُجدت
       const englishSlugMap = [
         { id: 'c_duties', re: /duties|job_duty|responsibilit/ },
         { id: 'c_plc', re: /plc|community|professional/ },
@@ -3466,7 +3603,6 @@ ${question}
       }
     }
 
-    // الطبقة 3: مطابقة رقم/ترتيب العنصر الصريح (rawIndex)
     if (rawIndex !== null && rawIndex !== undefined && rawIndex !== '' && !Number.isNaN(Number(rawIndex))) {
       const n = Number(rawIndex);
       const idx = isZeroBased ? n : (n >= 1 ? n - 1 : n);
@@ -3475,7 +3611,6 @@ ${question}
       }
     }
 
-    // الطبقة 4: فحص مجلدات مسار الملف في التخزين (إن احتوى المسار على مفتاح عنصر مثل /t4/ أو /criterion_7/)
     if (extraPath) {
       let decodedPath = String(extraPath);
       try { decodedPath = decodeURIComponent(decodedPath); } catch (_) {}
@@ -3611,19 +3746,16 @@ ${question}
 
       const model = getCurrentModel(newRec);
 
-      // استخراج مصفوفة العناصر من أي بنية معتمدة في استجابة الجسر
       const rawCriteriaSource =
         d.criteria || d.items || d.elements || d.standards || d.evaluations || d.scores ||
         reviewObj.criteria || reviewObj.items || reviewObj.elements || [];
       const rawCriteria = normalizeWaedCollection(rawCriteriaSource);
 
-      // استخراج مصفوفة الشواهد المسطحة من أي بنية معتمدة
       const flatEvidenceSource =
         d.evidence || d.evidences || d.attachments || d.files || d.documents ||
         reviewObj.evidence || reviewObj.evidences || reviewObj.attachments || reviewObj.files || [];
       const flatEvidence = Array.isArray(flatEvidenceSource) ? flatEvidenceSource : [];
 
-      // اكتشاف ما إذا كانت الأرقام المفهرسة تبدأ من 0 (0..10) أم من 1 (1..11)
       const allNumericIndexes = [];
       for (const obj of [...rawCriteria, ...flatEvidence]) {
         const fields = extractWaedCriterionFields(obj);
@@ -3631,12 +3763,10 @@ ${question}
       }
       const isZeroBased = allNumericIndexes.length > 0 && Math.min(...allNumericIndexes) === 0;
 
-      // بناء خريطة ربط دقيقة بين معرّفات «واعد» ومعرّفات المنصة
       const criteriaMetaByRawId = new Map();
       for (let i = 0; i < rawCriteria.length; i++) {
         const rc = rawCriteria[i];
         const fields = extractWaedCriterionFields(rc);
-        // في حال عدم وجود عنوان أو مفتاح صريح على rc نعتمد ترتيبه التسلسلي داخل مصفوفة الـ 11 عنصرًا
         const effectiveIndex = fields.rawIndex !== null ? fields.rawIndex : (rawCriteria.length === model.criteria.length ? (isZeroBased ? i : i + 1) : null);
         const matchedId = matchWaedCriterionId(fields.rawKey, fields.rawTitle, effectiveIndex, model, fields.extraPath, isZeroBased);
         const meta = { ...fields, rawIndex: effectiveIndex, matchedId };
@@ -3657,7 +3787,6 @@ ${question}
         }
       }
 
-      // جمع جميع ملفات الشواهد دون تكرار (سواء متداخلة داخل العناصر أو في مصفوفة مسطحة)
       const evidenceQueue = [];
       const seenKeys = new Set();
 
@@ -3716,7 +3845,6 @@ ${question}
         progBox.textContent = `⏳ جاري سحب وتجهيز ${evidenceQueue.length} شاهد بالتوازي من بوابة «واعد»...`;
       }
 
-      // تحميل وضغط ملفات الشواهد على دفعات متوازية (4 ملفات معًا) لسرعة فائقة
       const batchSize = 4;
       let matchedFilesCount = 0;
       for (let i = 0; i < evidenceQueue.length; i += batchSize) {
@@ -3982,7 +4110,6 @@ ${details}
     }
   }
 
-  // تحديد جهة الدعم الداخلية المعتمدة داخل المدرسة وفق تنظيم تمكين المدارس
   function getInternalSchoolSupporter(criterionTitle = '') {
     const title = String(criterionTitle || '');
     if (/أولياء|السلوك|الانضباط|توجيه|نفسي|اجتماعي|الحالات|المتفوقين|المتأخرين/.test(title)) {
@@ -4000,7 +4127,6 @@ ${details}
     return 'وكيل الشؤون التعليمية / منسق مجتمع التعلم المهني (PLC)';
   }
 
-  // ترتيب العناصر حسب الأولوية التربوية: الفجوات (1-2) أولًا، ثم الشاهد الفردي (3)، ثم الوزن الأعلى
   function getPrioritizedCriteriaList(model = getCurrentModel()) {
     return model.criteria
       .map((c, idx) => {
@@ -4164,7 +4290,6 @@ ${summary}
     renderActiveTab();
   }
 
-  // بناء بند IDP متكامل بمنهجية 70-20-10 لأي عنصر (يُستخدم في التوليد الشامل الفوري وكضمان اكتمال الـ 11 عنصرًا)
   function buildDefaultIdpItemForCriterion(item, priorityNum) {
     const { c, sc, isSingleEvidence } = item;
     const isGap = sc > 0 && sc <= 2;
@@ -4210,7 +4335,6 @@ ${summary}
     };
   }
 
-  // توليد فوري شامل لجميع عناصر النموذج (100% من العناصر الـ 11) بدون انتظار
   function autoGenerateComprehensiveIdp() {
     const model = getCurrentModel();
     const prioritized = getPrioritizedCriteriaList(model);
@@ -4246,7 +4370,7 @@ ${summary}
         parts: [{
           text: `وفق النموذج الرسمي لـ «خطة التطوير الفردية (IDP)» في الدليل الإرشادي لإدارة الأداء الوظيفي (الإصدار الثاني — ص 67 و 68)، تُبنى الخطة على **منهجية التعلم 70-20-10**:
 - 70% التعلم من خلال التجارب والخبرات (التعلم التجريبي على رأس العمل: مجتمعات التعلم المهنية، تطبيق ممارسات جديدة، فرق عمل تنفيذية).
-- 20% التعلم من خلال الآخرين (الزيارات التبادلية، الإرشاد من الزملاء الخبراء، الدورات والندوات التفاعلية).
+- 20% التعلم من خلال الآخرين (الزيارات التبادلية، الإرشاد والتوجيه من الزملاء الخبراء، الدورات والندوات التفاعلية).
 - 10% التعلم المباشر / الذاتي (التعلم النظامي، الدورات الإلكترونية، القراءة التحليلية والاطلاع).
 
 ${scopeInstruction}
@@ -4272,10 +4396,9 @@ ${details}
       if (Array.isArray(parsed.items) && parsed.items.length) {
         let finalItems = parsed.items;
 
-        // ضمان شمول 100% من العناصر في الوضع الشامل حتى لو اختصر النموذج عنصرًا أو عنصرين
         if (isComprehensive && finalItems.length < prioritized.length) {
           const coveredNorms = finalItems.map(it => normalizeArabicForMatch(it.area || ''));
-          prioritized.forEach((pItem, pIdx) => {
+          prioritized.forEach((pItem) => {
             const cNorm = normalizeArabicForMatch(pItem.c.title);
             const alreadyCovered = coveredNorms.some(n => n && (n.includes(cNorm) || cNorm.includes(n)));
             if (!alreadyCovered) {
@@ -4302,6 +4425,561 @@ ${details}
       state.sectionBusy.idp = { loading: false, sec: 0 };
       renderActiveTab();
     }
+  }
+
+  // =========================================================================
+  // 9-ب. وحدة ملف الإنجاز الإلكتروني للمعلم (معاينة A4 + تصدير Word .doc)
+  // =========================================================================
+  function getPortfolioStats() {
+    const t = state.currentTeacher;
+    const model = getCurrentModel(t);
+    let documentedCriteriaCount = 0;
+    let totalEvidenceFiles = 0;
+    let totalImagePreviews = 0;
+    let hasFilesWithoutBase64 = false;
+
+    for (const c of model.criteria) {
+      const atts = t.attachments[c.id] || [];
+      const uniqueCnt = countUniqueEvidenceFiles(atts);
+      if (uniqueCnt > 0) {
+        documentedCriteriaCount++;
+        totalEvidenceFiles += uniqueCnt;
+      }
+      for (const a of atts) {
+        if (a.base64) totalImagePreviews++;
+        else hasFilesWithoutBase64 = true;
+      }
+    }
+
+    return {
+      documentedCriteriaCount,
+      totalCriteriaCount: model.criteria.length,
+      totalEvidenceFiles,
+      totalImagePreviews,
+      hasFilesWithoutBase64
+    };
+  }
+
+  function buildTeacherPortfolioHtml(forWord = false) {
+    const t = state.currentTeacher;
+    const model = getCurrentModel(t);
+    const res = computeWeightedScore(t);
+    const meta = state.schoolMeta;
+    const opts = state.printOptions;
+    const stats = getPortfolioStats();
+
+    const showScores = Boolean(opts.portfolioShowScores);
+    const isOnePerRow = opts.portfolioLayout === 'one_per_row';
+    const includeEmpty = Boolean(opts.portfolioIncludeEmpty);
+    const stageLabel = t.stage === 'final'
+      ? 'تقييم الأداء الوظيفي النهائي'
+      : t.stage === 'planning'
+        ? 'تخطيط الأداء الوظيفي'
+        : 'المراجعة نصف السنوية للأداء الوظيفي';
+
+    const hijriYearNum = getHijriYearNumeric();
+    const refCode = `PF-${hijriYearNum}-${String(t.id || '001').slice(-4).toUpperCase()}`;
+    const hijriToday = getHijriDateString();
+    const sigTeacher = getSignatureDataUrl('teacher');
+    const sigEvaluator = getSignatureDataUrl('evaluator');
+    const sigPrincipal = getSignatureDataUrl('principal');
+
+    const showcasedCriteria = model.criteria
+      .map((c, idx) => ({ c, idx, atts: t.attachments[c.id] || [] }))
+      .filter(entry => entry.atts.length > 0 || includeEmpty);
+
+    // -----------------------------------------------------------------------
+    // 1. صيغة التصدير إلى Microsoft Word (.doc) بجداول متوافقة 100%
+    // -----------------------------------------------------------------------
+    if (forWord) {
+      const imgWidthPx = isOnePerRow ? 460 : 230;
+      const moeLogoHtml = state.branding?.moeLogoDataUrl
+        ? `<img src="${state.branding.moeLogoDataUrl}" width="110" alt="شعار وزارة التعليم" />`
+        : `<strong style="font-size:14pt;color:#064e3b;">وزارة التعليم</strong>`;
+      const schoolLogoHtml = state.branding?.schoolLogoDataUrl
+        ? `<img src="${state.branding.schoolLogoDataUrl}" width="75" alt="شعار المدرسة" />`
+        : '';
+
+      const indexRowsHtml = model.criteria.map((c, i) => {
+        const atts = t.attachments[c.id] || [];
+        const cnt = countUniqueEvidenceFiles(atts);
+        const sc = Number(t.scores[c.id] || 0);
+        const statusText = cnt === 0
+          ? 'لم يُرفق شاهد'
+          : cnt === 1
+            ? 'شاهد فردي (1)'
+            : `موثّق ومتعدد (${cnt})`;
+        return `
+          <tr>
+            <td style="border:1px solid #cbd5e1;padding:6px;text-align:center;font-weight:bold;">${i + 1}</td>
+            <td style="border:1px solid #cbd5e1;padding:6px;font-weight:bold;">${escapeHtml(c.title)}</td>
+            <td style="border:1px solid #cbd5e1;padding:6px;text-align:center;">${c.weight}%</td>
+            <td style="border:1px solid #cbd5e1;padding:6px;text-align:center;">${cnt}</td>
+            <td style="border:1px solid #cbd5e1;padding:6px;text-align:center;">${statusText}</td>
+            ${showScores ? `<td style="border:1px solid #cbd5e1;padding:6px;text-align:center;font-weight:bold;">${sc ? escapeHtml(SCORE_SHORT_LABELS[sc]) : 'غير مقيم'}</td>` : ''}
+          </tr>`;
+      }).join('');
+
+      const sectionsHtml = showcasedCriteria.map(({ c, idx, atts }) => {
+        const uniqueCnt = countUniqueEvidenceFiles(atts);
+        const sc = Number(t.scores[c.id] || 0);
+        const note = (t.notes[c.id] || '').trim();
+
+        let cardsTableHtml = '';
+        if (!atts.length) {
+          cardsTableHtml = `<p style="color:#64748b;font-size:10pt;padding:8px;border:1px dashed #cbd5e1;">لا توجد شواهد مرفقة لهذا العنصر.</p>`;
+        } else if (isOnePerRow) {
+          cardsTableHtml = atts.map((a, aIdx) => `
+            <table style="width:100%;border-collapse:collapse;margin-bottom:10px;">
+              <tr>
+                <td style="background:#f1f5f9;border:1px solid #cbd5e1;padding:6px 10px;font-weight:bold;color:#064e3b;font-size:10pt;">
+                  شاهد (${aIdx + 1}): ${escapeHtml(a.name)}
+                </td>
+              </tr>
+              <tr>
+                <td style="border:1px solid #cbd5e1;padding:10px;text-align:center;">
+                  ${a.base64
+                    ? `<img src="data:${a.mimeType};base64,${a.base64}" width="${imgWidthPx}" alt="${escapeHtml(a.name)}" />`
+                    : `<div style="padding:14px;color:#475569;font-size:10pt;">📄 مستند مرفق: ${escapeHtml(a.name)}${a.extractedText ? `<br/><span style="font-size:9pt;color:#64748b;">${escapeHtml(a.extractedText.slice(0, 220))}</span>` : ''}</div>`}
+                </td>
+              </tr>
+            </table>`).join('');
+        } else {
+          const rows = [];
+          for (let i = 0; i < atts.length; i += 2) {
+            const pair = [atts[i], atts[i + 1] || null];
+            rows.push(`
+              <tr>
+                ${pair.map((a, subIdx) => a ? `
+                  <td style="width:50%;border:1px solid #cbd5e1;vertical-align:top;padding:0;">
+                    <div style="background:#f1f5f9;border-bottom:1px solid #cbd5e1;padding:5px 8px;font-weight:bold;color:#064e3b;font-size:9.5pt;">
+                      شاهد (${i + subIdx + 1}): ${escapeHtml(a.name)}
+                    </div>
+                    <div style="padding:8px;text-align:center;">
+                      ${a.base64
+                        ? `<img src="data:${a.mimeType};base64,${a.base64}" width="${imgWidthPx}" alt="${escapeHtml(a.name)}" />`
+                        : `<div style="padding:12px;color:#475569;font-size:9.5pt;">📄 ${escapeHtml(a.name)}</div>`}
+                    </div>
+                  </td>` : `<td style="width:50%;border:none;"></td>`).join('')}
+              </tr>`);
+          }
+          cardsTableHtml = `<table style="width:100%;border-collapse:separate;border-spacing:8px;">${rows.join('')}</table>`;
+        }
+
+        return `
+          <div style="margin-top:16px;">
+            <table style="width:100%;border-collapse:collapse;margin-bottom:8px;">
+              <tr>
+                <td style="background:#ecfdf5;border:1px solid #6ee7b7;border-right:5px solid #065f46;padding:8px 12px;">
+                  <div style="font-size:11.5pt;font-weight:bold;color:#064e3b;">
+                    ${idx + 1}. ${escapeHtml(c.title)} (الوزن: ${c.weight}% • الشواهد: ${uniqueCnt})
+                    ${showScores && sc ? ` — التقدير: ${escapeHtml(SCORE_SHORT_LABELS[sc])}` : ''}
+                  </div>
+                  <div style="font-size:9.5pt;color:#334155;margin-top:3px;">${escapeHtml(c.desc)}</div>
+                  ${showScores && note ? `<div style="font-size:9.5pt;color:#065f46;margin-top:4px;font-weight:bold;">ملاحظة المقوّم: ${escapeHtml(note)}</div>` : ''}
+                </td>
+              </tr>
+            </table>
+            ${cardsTableHtml}
+          </div>`;
+      }).join('');
+
+      const signaturesWordHtml = opts.includeSignatures ? `
+        <table style="width:100%;border-collapse:separate;border-spacing:10px;margin-top:20px;">
+          <tr>
+            <td style="width:33.3%;border:1px solid #cbd5e1;background:#f8fafc;padding:10px;text-align:center;">
+              <div style="font-weight:bold;color:#064e3b;font-size:10pt;">شاغل الوظيفة</div>
+              <div style="font-weight:bold;font-size:10pt;margin-top:4px;">${escapeHtml(t.name || '........................')}</div>
+              <div style="margin:8px 0;">${sigTeacher ? `<img src="${sigTeacher}" width="130" alt="توقيع" />` : '<br/><br/>'}</div>
+              <div style="border-top:1px dotted #64748b;padding-top:4px;font-size:8.5pt;color:#64748b;">التوقيع والتاريخ ${sigTeacher ? `• ${escapeHtml(hijriToday)}` : ''}</div>
+            </td>
+            <td style="width:33.3%;border:1px solid #cbd5e1;background:#f8fafc;padding:10px;text-align:center;">
+              <div style="font-weight:bold;color:#064e3b;font-size:10pt;">المقوّم / وكيل الشؤون التعليمية</div>
+              <div style="font-weight:bold;font-size:10pt;margin-top:4px;">${escapeHtml(meta.evaluatorName || '........................')}</div>
+              <div style="margin:8px 0;">${sigEvaluator ? `<img src="${sigEvaluator}" width="130" alt="توقيع" />` : '<br/><br/>'}</div>
+              <div style="border-top:1px dotted #64748b;padding-top:4px;font-size:8.5pt;color:#64748b;">التوقيع والتاريخ ${sigEvaluator ? `• ${escapeHtml(hijriToday)}` : ''}</div>
+            </td>
+            <td style="width:33.3%;border:1px solid #cbd5e1;background:#f8fafc;padding:10px;text-align:center;">
+              <div style="font-weight:bold;color:#064e3b;font-size:10pt;">مدير المدرسة (الاعتماد)</div>
+              <div style="font-weight:bold;font-size:10pt;margin-top:4px;">${escapeHtml(meta.principalName || '........................')}</div>
+              <div style="margin:8px 0;">${sigPrincipal ? `<img src="${sigPrincipal}" width="130" alt="توقيع" />` : '<br/><br/>'}</div>
+              <div style="border-top:1px dotted #64748b;padding-top:4px;font-size:8.5pt;color:#64748b;">التوقيع والختم الرسمي ${sigPrincipal ? `• ${escapeHtml(hijriToday)}` : ''}</div>
+            </td>
+          </tr>
+        </table>` : '';
+
+      return `
+        <html xmlns:o="urn:schemas-microsoft-com:office:office"
+              xmlns:w="urn:schemas-microsoft-com:office:word"
+              xmlns="http://www.w3.org/TR/REC-html40" dir="rtl" lang="ar">
+        <head>
+          <meta charset="utf-8" />
+          <title>ملف الإنجاز المهني — ${escapeHtml(t.name || 'المعلم')}</title>
+          <style>
+            @page WordSection1 {
+              size: 595.3pt 841.9pt;
+              margin: 34pt 34pt 34pt 34pt;
+              mso-page-orientation: portrait;
+            }
+            div.WordSection1 { page: WordSection1; }
+            body { font-family: 'Cairo', 'Traditional Arabic', 'Arial', sans-serif; direction: rtl; color: #0f172a; }
+          </style>
+        </head>
+        <body>
+          <div class="WordSection1">
+            <!-- صفحة الغلاف -->
+            <table style="width:100%;border:2px solid #065f46;border-collapse:collapse;background:#f8fafc;">
+              <tr>
+                <td style="padding:20px;">
+                  <table style="width:100%;border-collapse:collapse;border-bottom:1.5px solid #065f46;padding-bottom:10px;">
+                    <tr>
+                      <td style="width:35%;text-align:right;font-size:10pt;font-weight:bold;">
+                        المملكة العربية السعودية<br/>وزارة التعليم<br/>${escapeHtml(meta.educationOffice || '')}<br/>${escapeHtml(meta.schoolName || '')}
+                      </td>
+                      <td style="width:30%;text-align:center;">${moeLogoHtml}</td>
+                      <td style="width:35%;text-align:left;font-size:9.5pt;">
+                        ${schoolLogoHtml ? `${schoolLogoHtml}<br/>` : ''}
+                        التاريخ: <strong>${escapeHtml(hijriToday)}</strong><br/>
+                        المرجع: <strong>${refCode}</strong>
+                      </td>
+                    </tr>
+                  </table>
+
+                  <div style="background:#065f46;color:#ffffff;text-align:center;padding:18px;margin:20px 0;">
+                    <div style="font-size:10pt;">${escapeHtml(showScores ? 'ملف توثيقي رسمي بالدرجات والملاحظات' : 'ملف الإنجاز الشخصي والمهني لشاغل الوظيفة')}</div>
+                    <div style="font-size:18pt;font-weight:bold;margin:6px 0;">ملف الإنجاز المهني لشاغل الوظيفة التعليمية</div>
+                    <div style="font-size:11pt;">${escapeHtml(stageLabel)} • العام الدراسي ${escapeHtml(meta.academicYear || '1448هـ')}</div>
+                  </div>
+
+                  <table style="width:100%;border-collapse:collapse;background:#ffffff;">
+                    <tr>
+                      <td style="width:50%;border:1px solid #cbd5e1;padding:8px;"><strong>اسم شاغل الوظيفة:</strong> ${escapeHtml(t.name || '........................')}</td>
+                      <td style="width:50%;border:1px solid #cbd5e1;padding:8px;"><strong>التخصص / المسار:</strong> ${escapeHtml(t.subject || '........................')}</td>
+                    </tr>
+                    <tr>
+                      <td style="border:1px solid #cbd5e1;padding:8px;"><strong>النموذج الوظيفي:</strong> ${escapeHtml(model.label)} (${model.criteria.length} عنصرًا)</td>
+                      <td style="border:1px solid #cbd5e1;padding:8px;"><strong>مرحلة دورة الأداء:</strong> ${escapeHtml(stageLabel)}</td>
+                    </tr>
+                    <tr>
+                      <td style="border:1px solid #cbd5e1;padding:8px;"><strong>العناصر الموثقة:</strong> ${stats.documentedCriteriaCount} من ${stats.totalCriteriaCount} عنصرًا</td>
+                      <td style="border:1px solid #cbd5e1;padding:8px;"><strong>إجمالي الشواهد المرفقة:</strong> ${stats.totalEvidenceFiles} شاهدًا</td>
+                    </tr>
+                    ${showScores ? `
+                    <tr>
+                      <td style="border:1px solid #cbd5e1;padding:8px;"><strong>التقدير العام الموزون:</strong> ${res.score.toFixed(2)} / 5.00</td>
+                      <td style="border:1px solid #cbd5e1;padding:8px;"><strong>مستوى التقدير العام:</strong> ${escapeHtml(res.band)}</td>
+                    </tr>` : ''}
+                  </table>
+
+                  <p style="text-align:center;font-size:9.5pt;color:#475569;margin-top:16px;">
+                    أُعدّ هذا الملف وفق معايير «الدليل الإرشادي لإدارة الأداء الوظيفي لشاغلي الوظائف التعليمية — الإصدار الثاني» بوزارة التعليم.
+                  </p>
+                </td>
+              </tr>
+            </table>
+
+            <br clear="all" style="page-break-before:always;" />
+
+            <!-- صفحة الفهرس وملخص الشواهد -->
+            <h3 style="color:#064e3b;border-bottom:2px solid #065f46;padding-bottom:5px;">📑 فهرس عناصر الأداء الوظيفي وملخص توثيق الشواهد</h3>
+            <table style="width:100%;border-collapse:collapse;font-size:10pt;margin-bottom:14px;">
+              <thead>
+                <tr style="background:#065f46;color:#ffffff;">
+                  <th style="border:1px solid #065f46;padding:6px;width:36px;">م</th>
+                  <th style="border:1px solid #065f46;padding:6px;">عنصر التقييم (وفق الدليل الإرشادي)</th>
+                  <th style="border:1px solid #065f46;padding:6px;width:60px;">الوزن</th>
+                  <th style="border:1px solid #065f46;padding:6px;width:75px;">الشواهد</th>
+                  <th style="border:1px solid #065f46;padding:6px;width:120px;">حالة التوثيق</th>
+                  ${showScores ? '<th style="border:1px solid #065f46;padding:6px;width:110px;">التقدير</th>' : ''}
+                </tr>
+              </thead>
+              <tbody>${indexRowsHtml}</tbody>
+            </table>
+
+            <br clear="all" style="page-break-before:always;" />
+
+            <!-- صفحات عرض الشواهد -->
+            <h3 style="color:#064e3b;border-bottom:2px solid #065f46;padding-bottom:5px;">🖼️ عرض شواهد الأداء الوظيفي المصورة حسب العناصر</h3>
+            ${sectionsHtml || '<p style="color:#64748b;">لا توجد شواهد مرفقة لعرضها.</p>'}
+
+            ${showScores && (t.midyear.strengths || t.midyear.improvements || t.midyear.recommendations) ? `
+              <h3 style="color:#064e3b;border-bottom:2px solid #065f46;padding-bottom:5px;margin-top:18px;">📋 خلاصة المراجعة المستمرة والتغذية الراجعة</h3>
+              <table style="width:100%;border-collapse:collapse;font-size:10pt;">
+                <tr>
+                  <td style="width:50%;border:1px solid #cbd5e1;padding:8px;vertical-align:top;"><strong>نقاط القوة والتميز:</strong><br/>${escapeHtml(t.midyear.strengths || '—').replace(/\n/g, '<br/>')}</td>
+                  <td style="width:50%;border:1px solid #cbd5e1;padding:8px;vertical-align:top;"><strong>فرص التحسين والتطوير:</strong><br/>${escapeHtml(t.midyear.improvements || '—').replace(/\n/g, '<br/>')}</td>
+                </tr>
+              </table>` : ''}
+
+            ${signaturesWordHtml}
+          </div>
+        </body>
+        </html>`;
+    }
+
+    // -----------------------------------------------------------------------
+    // 2. المعاينة الفاخرة والطباعة المباشرة بصيغة PDF (A4)
+    // -----------------------------------------------------------------------
+    const completionPct = stats.totalCriteriaCount
+      ? Math.round((stats.documentedCriteriaCount / stats.totalCriteriaCount) * 100)
+      : 0;
+
+    return `
+      <section class="print-sheet">
+        <div class="print-top-ribbon"></div>
+        <div class="print-body">
+          <!-- الصفحة 1: صفحة الغلاف الرسمية -->
+          <div class="portfolio-cover">
+            <div class="portfolio-cover-frame">
+              <div class="portfolio-cover-logos">
+                <div class="print-ministry-text" style="text-align:right;">
+                  المملكة العربية السعودية<br />
+                  وزارة التعليم<br />
+                  ${escapeHtml(meta.educationOffice || 'الإدارة العامة للتعليم')}<br />
+                  ${escapeHtml(meta.schoolName || 'المدرسة')}
+                </div>
+                <div class="print-moe-logo">${getMoeLogoMarkup()}</div>
+                <div style="text-align:left;min-width:95px;">
+                  ${state.branding.schoolLogoDataUrl
+                    ? `<div class="print-school-logo"><img src="${state.branding.schoolLogoDataUrl}" alt="شعار المدرسة" /></div>`
+                    : `<span class="badge badge-emerald">${escapeHtml(meta.academicYear || '1448هـ')}</span>`}
+                </div>
+              </div>
+
+              <div class="portfolio-cover-title-box">
+                <div style="font-size:0.8rem;opacity:0.9;font-weight:700;">
+                  ${showScores ? 'وثيقة رسمية معتمدة بالدرجات والملاحظات الميدانية' : 'ملف الإنجاز الشخصي والمهني لشاغل الوظيفة التعليمية'}
+                </div>
+                <h2>ملف الإنجاز المهني لشاغل الوظيفة</h2>
+                <div style="font-size:0.94rem;font-weight:700;opacity:0.95;">
+                  ${escapeHtml(stageLabel)} • العام الدراسي ${escapeHtml(meta.academicYear || '1448هـ')}
+                </div>
+              </div>
+
+              <div class="portfolio-cover-meta-grid">
+                <div class="portfolio-cover-meta-item">
+                  <div class="lbl">اسم شاغل الوظيفة</div>
+                  <div class="val">${escapeHtml(t.name || '........................................')}</div>
+                </div>
+                <div class="portfolio-cover-meta-item">
+                  <div class="lbl">التخصص / المسار</div>
+                  <div class="val">${escapeHtml(t.subject || '........................................')}</div>
+                </div>
+                <div class="portfolio-cover-meta-item">
+                  <div class="lbl">النموذج الوظيفي المعتمد</div>
+                  <div class="val">${escapeHtml(model.label)} (${model.criteria.length} عنصرًا)</div>
+                </div>
+                <div class="portfolio-cover-meta-item">
+                  <div class="lbl">مرحلة دورة الأداء</div>
+                  <div class="val">${escapeHtml(stageLabel)}</div>
+                </div>
+                <div class="portfolio-cover-meta-item">
+                  <div class="lbl">نطاق التوثيق بالشواهد</div>
+                  <div class="val">${stats.documentedCriteriaCount} من ${stats.totalCriteriaCount} عنصرًا (${stats.totalEvidenceFiles} شاهدًا)</div>
+                </div>
+                <div class="portfolio-cover-meta-item">
+                  <div class="lbl">تاريخ الإصدار والرقم المرجعي</div>
+                  <div class="val">${escapeHtml(hijriToday)} • ${refCode}</div>
+                </div>
+                ${showScores ? `
+                  <div class="portfolio-cover-meta-item" style="border-right-color:#1d4ed8;background:#eff6ff;">
+                    <div class="lbl">التقدير العام الموزون (ص 66)</div>
+                    <div class="val" style="color:#1e40af;">${res.score.toFixed(2)} / 5.00</div>
+                  </div>
+                  <div class="portfolio-cover-meta-item" style="border-right-color:#1d4ed8;background:#eff6ff;">
+                    <div class="lbl">مستوى التقدير العام</div>
+                    <div class="val" style="color:#1e40af;">${escapeHtml(res.band)}</div>
+                  </div>
+                ` : ''}
+              </div>
+
+              <div style="font-size:0.78rem;color:var(--muted);font-weight:700;padding-top:10px;border-top:1px dashed #cbd5e1;">
+                أُعدّ هذا الملف وفق معايير وعناصر «الدليل الإرشادي لإدارة الأداء الوظيفي لشاغلي الوظائف التعليمية — الإصدار الثاني» بوزارة التعليم.
+              </div>
+            </div>
+          </div>
+
+          <!-- الصفحة 2: الفهرس وملخص توثيق الشواهد -->
+          <div class="portfolio-page-break">
+            <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #065f46;padding-bottom:8px;margin-bottom:14px;font-size:0.8rem;">
+              <div><strong>ملف الإنجاز المهني:</strong> ${escapeHtml(t.name || 'شاغل الوظيفة')} • ${escapeHtml(meta.schoolName || '')}</div>
+              <div style="color:var(--muted);font-weight:700;">${escapeHtml(hijriToday)} • ${refCode}</div>
+            </div>
+
+            <div class="report-kpi-grid" style="grid-template-columns:repeat(${showScores ? 4 : 3}, 1fr);">
+              <div class="report-kpi kpi-main">
+                <div class="k-lbl">العناصر الموثقة بالشواهد</div>
+                <div class="k-val">${stats.documentedCriteriaCount} <span style="font-size:0.8rem;opacity:0.85;">/ ${stats.totalCriteriaCount}</span></div>
+              </div>
+              <div class="report-kpi">
+                <div class="k-lbl" style="color:var(--muted);">إجمالي الشواهد المرفقة</div>
+                <div class="k-val" style="color:#065f46;">${stats.totalEvidenceFiles} <span style="font-size:0.78rem;">شاهد</span></div>
+              </div>
+              <div class="report-kpi">
+                <div class="k-lbl" style="color:var(--muted);">نسبة شمول التوثيق</div>
+                <div class="k-val" style="color:#0f766e;">${completionPct}%</div>
+              </div>
+              ${showScores ? `
+                <div class="report-kpi">
+                  <div class="k-lbl" style="color:var(--muted);">التقدير العام الموزون</div>
+                  <div class="k-val" style="font-size:1.05rem;color:#1e40af;">${res.score.toFixed(2)}/5 (${escapeHtml(res.band)})</div>
+                </div>
+              ` : ''}
+            </div>
+
+            <div class="report-section-title">📑 أولًا: فهرس عناصر الأداء الوظيفي وملخص توثيق الشواهد</div>
+            <table class="report-table">
+              <thead>
+                <tr>
+                  <th style="width:36px;">م</th>
+                  <th>عنصر التقييم (وفق الدليل الإرشادي — الإصدار الثاني)</th>
+                  <th style="width:62px;">الوزن</th>
+                  <th style="width:82px;">الشواهد</th>
+                  <th style="width:130px;">حالة التوثيق</th>
+                  ${showScores ? '<th style="width:110px;">الدرجة والتقدير</th>' : ''}
+                </tr>
+              </thead>
+              <tbody>
+                ${model.criteria.map((c, i) => {
+                  const cnt = countUniqueEvidenceFiles(t.attachments[c.id] || []);
+                  const sc = Number(t.scores[c.id] || 0);
+                  const statusBadge = cnt === 0
+                    ? '<span class="badge badge-slate">لم يُرفق شاهد</span>'
+                    : cnt === 1
+                      ? '<span class="badge badge-amber">شاهد فردي (1)</span>'
+                      : `<span class="badge badge-emerald">موثّق ومتعدد (${cnt})</span>`;
+                  return `
+                    <tr>
+                      <td style="text-align:center;font-weight:700;">${i + 1}</td>
+                      <td style="font-weight:700;">${escapeHtml(c.title)}</td>
+                      <td style="text-align:center;">${c.weight}%</td>
+                      <td style="text-align:center;font-weight:800;">${cnt}</td>
+                      <td style="text-align:center;">${statusBadge}</td>
+                      ${showScores ? `<td style="text-align:center;">${sc ? `<span class="score-chip-print sc-${sc}">${SCORE_SHORT_LABELS[sc]}</span>` : '<span style="color:#94a3b8;">غير مقيم</span>'}</td>` : ''}
+                    </tr>`;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+
+          <!-- الصفحات التالية: عرض الشواهد المصورة مرتبة حسب عناصر الأداء -->
+          <div class="report-section-title">🖼️ ثانيًا: شواهد الأداء الوظيفي المصوّرة مرتبةً حسب العناصر</div>
+          ${showcasedCriteria.length ? showcasedCriteria.map(({ c, idx, atts }) => {
+            const uniqueCnt = countUniqueEvidenceFiles(atts);
+            const sc = Number(t.scores[c.id] || 0);
+            const note = (t.notes[c.id] || '').trim();
+            return `
+              <div class="portfolio-criterion-block">
+                <div class="portfolio-criterion-banner">
+                  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+                    <div style="font-size:0.94rem;font-weight:800;color:#064e3b;">
+                      ${idx + 1}. ${escapeHtml(c.title)}
+                    </div>
+                    <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+                      <span class="badge badge-emerald">الوزن: ${c.weight}%</span>
+                      <span class="badge badge-indigo">📎 ${uniqueCnt} شاهد</span>
+                      ${showScores && sc ? `<span class="score-chip-print sc-${sc}">${SCORE_SHORT_LABELS[sc]}</span>` : ''}
+                    </div>
+                  </div>
+                  <div style="font-size:0.78rem;color:#334155;margin-top:4px;">${escapeHtml(c.desc)}</div>
+                  ${showScores && note ? `<div style="font-size:0.79rem;color:#065f46;font-weight:700;margin-top:6px;padding-top:5px;border-top:1px dashed #a7f3d0;">📝 ملاحظة المقوّم: ${escapeHtml(note)}</div>` : ''}
+                </div>
+
+                ${atts.length ? `
+                  <div class="${isOnePerRow ? 'portfolio-ev-grid-1' : 'portfolio-ev-grid-2'}">
+                    ${atts.map((a, aIdx) => `
+                      <div class="portfolio-ev-card">
+                        <div class="portfolio-ev-card-head">
+                          <span>شاهد (${aIdx + 1}): ${escapeHtml(a.name)}</span>
+                          ${a.sizeBytes ? `<span style="color:var(--muted);font-weight:600;font-size:0.71rem;">${formatBytes(a.sizeBytes)}</span>` : ''}
+                        </div>
+                        <div class="portfolio-ev-card-body">
+                          ${a.base64
+                            ? `<img src="data:${a.mimeType};base64,${a.base64}" alt="${escapeHtml(a.name)}" />`
+                            : `<div class="portfolio-ev-placeholder">
+                                <div style="font-size:1.5rem;margin-bottom:4px;">📄</div>
+                                <div style="font-weight:800;font-size:0.83rem;">${escapeHtml(a.name)}</div>
+                                ${a.extractedText ? `<div style="font-size:0.74rem;color:var(--muted);margin-top:5px;text-align:right;">${escapeHtml(a.extractedText.slice(0, 220))}...</div>` : '<div style="font-size:0.73rem;color:var(--muted);margin-top:4px;">شاهد محفوظ بالبيانات الوصفية</div>'}
+                              </div>`}
+                        </div>
+                      </div>
+                    `).join('')}
+                  </div>
+                ` : `
+                  <div style="padding:12px;border:1px dashed #cbd5e1;border-radius:10px;text-align:center;color:var(--muted);font-size:0.8rem;">
+                    لا توجد شواهد مرفقة لهذا العنصر حاليًا.
+                  </div>
+                `}
+              </div>`;
+          }).join('') : `
+            <div style="padding:26px;text-align:center;border:1px dashed #cbd5e1;border-radius:12px;color:var(--muted);font-size:0.86rem;">
+              لا توجد شواهد مرفقة حاليًا لعرضها في ملف الإنجاز. استورد شواهد المعلم من بوابة «واعد» أو أرفق الملفات في التبويب الأول.
+            </div>
+          `}
+
+          <!-- خلاصة المراجعة والتغذية الراجعة (تظهر عند تفعيل إظهار الدرجات والملاحظات) -->
+          ${showScores && (t.midyear.strengths || t.midyear.improvements || t.midyear.recommendations) ? `
+            <div class="report-section-title">📋 ثالثًا: خلاصة المراجعة المستمرة والتغذية الراجعة</div>
+            <div class="feedback-grid-print">
+              <div class="feedback-box-print" style="border-right:4px solid #059669;">
+                <h5 style="color:#065f46;">أبرز نقاط القوة والتميز</h5>
+                <div style="white-space:pre-line;">${escapeHtml(t.midyear.strengths || '—')}</div>
+              </div>
+              <div class="feedback-box-print" style="border-right:4px solid #d97706;">
+                <h5 style="color:#92400e;">فرص التحسين والتطوير</h5>
+                <div style="white-space:pre-line;">${escapeHtml(t.midyear.improvements || '—')}</div>
+              </div>
+            </div>
+          ` : ''}
+
+          <!-- التواقيع الرسمية الثلاثة -->
+          ${opts.includeSignatures ? `
+            <div class="signatures-grid">
+              <div class="sig-box">
+                <div class="sig-role">شاغل الوظيفة</div>
+                <div class="sig-name">${escapeHtml(t.name || '................................')}</div>
+                ${sigTeacher
+                  ? `<div class="sig-img-wrap"><img src="${sigTeacher}" alt="توقيع شاغل الوظيفة" /></div>`
+                  : `<div class="no-print" style="margin-top:8px;"><button type="button" class="btn btn-outline btn-sm" style="font-size:0.71rem;padding:3px 9px;" onclick="openSignatureModal('teacher')">✍️ أضف توقيعًا</button></div>`}
+                <div class="sig-line ${sigTeacher ? 'has-sig' : ''}">التوقيع والتاريخ ${sigTeacher ? `• ${escapeHtml(hijriToday)}` : ''}</div>
+              </div>
+              <div class="sig-box">
+                <div class="sig-role">المقوّم / وكيل الشؤون التعليمية</div>
+                <div class="sig-name">${escapeHtml(meta.evaluatorName || '................................')}</div>
+                ${sigEvaluator
+                  ? `<div class="sig-img-wrap"><img src="${sigEvaluator}" alt="توقيع المقوّم" /></div>`
+                  : `<div class="no-print" style="margin-top:8px;"><button type="button" class="btn btn-outline btn-sm" style="font-size:0.71rem;padding:3px 9px;" onclick="openSignatureModal('evaluator')">✍️ أضف توقيعًا</button></div>`}
+                <div class="sig-line ${sigEvaluator ? 'has-sig' : ''}">التوقيع والتاريخ ${sigEvaluator ? `• ${escapeHtml(hijriToday)}` : ''}</div>
+              </div>
+              <div class="sig-box">
+                <div class="sig-role">مدير المدرسة (الاعتماد)</div>
+                <div class="sig-name">${escapeHtml(meta.principalName || '................................')}</div>
+                ${sigPrincipal
+                  ? `<div class="sig-img-wrap"><img src="${sigPrincipal}" alt="توقيع مدير المدرسة" /></div>`
+                  : `<div class="no-print" style="margin-top:8px;"><button type="button" class="btn btn-outline btn-sm" style="font-size:0.71rem;padding:3px 9px;" onclick="openSignatureModal('principal')">✍️ أضف توقيعًا</button></div>`}
+                <div class="sig-line ${sigPrincipal ? 'has-sig' : ''}">التوقيع والختم الرسمي ${sigPrincipal ? `• ${escapeHtml(hijriToday)}` : ''}</div>
+              </div>
+            </div>
+          ` : ''}
+        </div>
+      </section>
+    `;
+  }
+
+  function exportPortfolioToWord() {
+    const wordHtml = buildTeacherPortfolioHtml(true);
+    const safeName = (state.currentTeacher.name || 'المعلم').trim().replace(/[\\/:*?"<>|]/g, '_');
+    const yearNum = getHijriYearNumeric();
+    const blob = new Blob(['\ufeff', wordHtml], { type: 'application/msword;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ملف_إنجاز_${safeName}_${yearNum}.doc`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast('✅ تم توليد وتنزيل ملف الإنجاز بصيغة Word (.doc) بنجاح.', 'success', 4500);
   }
 
   // =========================================================================
@@ -4491,6 +5169,7 @@ ${details}
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;">
           <button class="btn btn-soft-waed btn-sm" onclick="openWaedModal()">☁️ استيراد شواهد من «واعد»</button>
+          <button class="btn btn-soft-emerald btn-sm" onclick="openPortfolioPreview()">📁 توليد ملف إنجاز المعلم</button>
           <button class="btn btn-outline btn-sm" onclick="openModal('charterModal')">📋 مقياس التصنيف وضوابط الأثر</button>
         </div>
       </div>
@@ -4656,7 +5335,6 @@ ${details}
                   <button class="btn btn-danger-soft btn-sm" onclick="state.currentTeacher.gaps.splice(${i},1); renderActiveTab();">حذف ✕</button>
                 </div>
 
-                <!-- تحليل مستوى الأداء الحالي (ص 11) -->
                 <div style="font-size:0.78rem;font-weight:800;color:var(--primary-deep);margin-bottom:6px;">أ. تحليل مستوى الأداء الحالي:</div>
                 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:12px;">
                   <div class="field"><label>أسباب الحصول على هذه الدرجة</label><textarea rows="2" oninput="state.currentTeacher.gaps[${i}].reasons = this.value">${escapeHtml(g.reasons || g.gapDesc || '')}</textarea></div>
@@ -4664,7 +5342,6 @@ ${details}
                   <div class="field"><label>الجوانب التي تحتاج إلى التحسين</label><textarea rows="2" oninput="state.currentTeacher.gaps[${i}].improvementAreas = this.value">${escapeHtml(g.improvementAreas || '')}</textarea></div>
                 </div>
 
-                <!-- خطة العمل لإنجاز التحسين (ص 11) -->
                 <div style="font-size:0.78rem;font-weight:800;color:var(--primary-deep);margin-bottom:6px;">ب. خطة العمل لإنجاز عملية التحسين للأداء:</div>
                 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;">
                   <div class="field"><label>الخطوات الإجرائية</label><textarea rows="2" oninput="state.currentTeacher.gaps[${i}].action = this.value">${escapeHtml(g.action || '')}</textarea></div>
@@ -4767,7 +5444,7 @@ ${details}
               </tbody>
             </table>
           </div>
-        ` : '<div style="text-align:center;padding:28px;color:var(--muted);">لم تُضف أهداف تطوير فردية بعد. اضغط «🤖 توليد خطة IDP (70-20-10)» أو أضف هدفًا يدويًا.</div>'}
+        ` : '<div style="text-align:center;padding:28px;color:var(--muted);">لم تُضف أهداف تطوير فردية بعد. اضغط «🤖 خطة مركّزة» أو «🌐 خطة شاملة» أو أضف هدفًا يدويًا.</div>'}
       </div>
     `;
   }
@@ -4778,9 +5455,12 @@ ${details}
     const res = computeWeightedScore(t);
     const meta = state.schoolMeta;
     const opts = state.printOptions;
+    const isPortfolio = opts.reportType === 'portfolio';
+    const portfolioStats = isPortfolio ? getPortfolioStats() : null;
 
     const reportTitles = {
       full: t.stage === 'final' ? 'التقرير الشامل لتقييم الأداء الوظيفي النهائي' : t.stage === 'planning' ? 'وثيقة تخطيط الأداء الوظيفي وميثاق العناصر' : 'التقرير الشامل للمراجعة نصف السنوية للأداء الوظيفي',
+      portfolio: 'ملف الإنجاز المهني الشامل لشاغل الوظيفة التعليمية',
       midyear: 'نموذج المراجعة نصف السنوية (المستمرة)',
       final: 'نموذج التقييم النهائي للأداء الوظيفي',
       gaps_only: 'خطة تحسين فجوة الأداء (وفق الدليل الإرشادي — ص 11)',
@@ -4808,125 +5488,9 @@ ${details}
     const sigEvaluator = getSignatureDataUrl('evaluator');
     const sigPrincipal = getSignatureDataUrl('principal');
 
-    return `
-      <!-- شريط التحكم بالتقرير والطباعة -->
-      <div class="card no-print">
-        <div class="card-header">
-          <div>
-            <h2 class="card-title">🖨️ إعدادات التقرير الرسمي والطباعة (A4)</h2>
-            <p class="card-subtitle">اختر نوع التقرير والمرفقات والشعارات ثم اضغط طباعة أو حفظ كملف PDF</p>
-          </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button class="btn btn-outline btn-sm" onclick="switchTab('settings')">🖼️ تعديل الشعارات والبيانات</button>
-            <button class="btn btn-primary" onclick="window.print()">🖨️ طباعة / حفظ التقرير PDF (A4)</button>
-          </div>
-        </div>
-        <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;background:#f8fafc;padding:12px 14px;border-radius:12px;border:1px solid var(--border);">
-          <div class="field" style="min-width:250px;margin:0;">
-            <label>نوع التقرير الرسمي</label>
-            <select onchange="state.printOptions.reportType = this.value; renderActiveTab();">
-              <option value="full" ${opts.reportType === 'full' ? 'selected' : ''}>التقرير المتكامل الشامل</option>
-              <option value="midyear" ${opts.reportType === 'midyear' ? 'selected' : ''}>نموذج المراجعة نصف السنوية فقط</option>
-              <option value="final" ${opts.reportType === 'final' ? 'selected' : ''}>نموذج التقييم النهائي فقط</option>
-              <option value="gaps_only" ${opts.reportType === 'gaps_only' ? 'selected' : ''}>تقرير خطة معالجة الفجوات فقط</option>
-              <option value="idp_only" ${opts.reportType === 'idp_only' ? 'selected' : ''}>تقرير خطة التطوير المهني (IDP) فقط</option>
-            </select>
-          </div>
-          <div style="display:flex;flex-wrap:wrap;gap:14px;font-size:0.83rem;font-weight:700;">
-            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
-              <input type="checkbox" ${opts.includeChart ? 'checked' : ''} onchange="state.printOptions.includeChart = this.checked; renderActiveTab();" />
-              الرسم البياني للأداء
-            </label>
-            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
-              <input type="checkbox" ${opts.includeGap ? 'checked' : ''} onchange="state.printOptions.includeGap = this.checked; renderActiveTab();" />
-              خطة معالجة الفجوات
-            </label>
-            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
-              <input type="checkbox" ${opts.includeIdp ? 'checked' : ''} onchange="state.printOptions.includeIdp = this.checked; renderActiveTab();" />
-              خطة التطوير (IDP)
-            </label>
-            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
-              <input type="checkbox" ${opts.includeSignatures ? 'checked' : ''} onchange="state.printOptions.includeSignatures = this.checked; renderActiveTab();" />
-              التواقيع الرسمية الثلاثة
-            </label>
-          </div>
-        </div>
-      </div>
-
-      <!-- بطاقة التوقيعات الإلكترونية (توقيع بالشاشة أو إرفاق صورة) -->
-      <div class="card no-print">
-        <div class="card-header" style="margin-bottom:10px;">
-          <div>
-            <h3 class="card-title">✍️ التوقيعات الإلكترونية للتقرير (توقيع مباشر على الشاشة أو إرفاق صورة)</h3>
-            <p class="card-subtitle">توقيع المقوّم ومدير المدرسة يُحفظان تلقائيًا لجميع التقارير، بينما توقيع شاغل الوظيفة يُحفظ مع سجله الخاص</p>
-          </div>
-        </div>
-        <div class="sig-cards-grid">
-          ${[
-            { role: 'teacher', title: 'شاغل الوظيفة', person: t.name || 'لم يُحدد الاسم بعد', dataUrl: sigTeacher },
-            { role: 'evaluator', title: 'المقوّم / وكيل الشؤون التعليمية', person: meta.evaluatorName || 'يُحدد من الإعدادات', dataUrl: sigEvaluator },
-            { role: 'principal', title: 'مدير المدرسة (الاعتماد)', person: meta.principalName || 'يُحدد من الإعدادات', dataUrl: sigPrincipal }
-          ].map(item => `
-            <div class="sig-control-card">
-              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;">
-                <div>
-                  <div style="font-size:0.84rem;font-weight:800;color:var(--primary-deep);">${item.title}</div>
-                  <div style="font-size:0.74rem;color:var(--muted);">${escapeHtml(item.person)} • ${SIG_ROLE_META[item.role].scopeHint}</div>
-                </div>
-                ${item.dataUrl ? '<span class="badge badge-emerald">موقّع ✓</span>' : '<span class="badge badge-slate">بلا توقيع</span>'}
-              </div>
-              <div class="sig-thumb-box">
-                ${item.dataUrl
-                  ? `<img src="${item.dataUrl}" alt="توقيع ${item.title}" />`
-                  : '<span style="font-size:0.75rem;color:var(--muted);">لم يُضف توقيع إلكتروني بعد</span>'}
-              </div>
-              <div style="display:flex;flex-wrap:wrap;gap:6px;">
-                <button type="button" class="btn btn-primary btn-sm" style="flex:1;" onclick="openSignatureModal('${item.role}')">✍️ توقيع بالشاشة</button>
-                <label class="btn btn-outline btn-sm" style="cursor:pointer;margin:0;flex:1;">
-                  🖼️ إرفاق صورة
-                  <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" style="display:none"
-                    onchange="handleSignatureImageUpload('${item.role}', this.files[0], false); this.value='';" />
-                </label>
-                ${item.dataUrl ? `<button type="button" class="btn btn-danger-soft btn-sm" title="مسح التوقيع" onclick="clearSignature('${item.role}')">🗑️</button>` : ''}
-              </div>
-            </div>
-          `).join('')}
-        </div>
-      </div>
-
-      <!-- المستشار الذكي للرئيس المباشر -->
-      <div class="card no-print" style="background:linear-gradient(135deg,#ffffff,#f0fdfa);border-color:#99f6e4;">
-        <div class="card-header" style="margin-bottom:10px;">
-          <div>
-            <h3 class="card-title" style="color:var(--primary-deep);">🧠 المستشار الذكي للرئيس المباشر</h3>
-            <p class="card-subtitle">اطلب ملخصًا تنفيذيًا، أو نقاط نقاش لجلسة المراجعة، أو توجيهًا تربويًا مخصصًا بناءً على نتائج التقييم</p>
-          </div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button class="btn btn-soft-emerald btn-sm" ${state.advisorState.loading ? 'disabled' : ''} onclick="runSmartAdvisor('اكتب ملخصًا تنفيذيًا مهنيًا من فقرة واحدة لمستوى أداء شاغل الوظيفة يصلح لإرفاقه في التقرير الرسمي.')">✍️ ملخص تنفيذي</button>
-            <button class="btn btn-soft-emerald btn-sm" ${state.advisorState.loading ? 'disabled' : ''} onclick="runSmartAdvisor('اقترح 4 محاور مركزة لمناقشتها مع شاغل الوظيفة في جلسة التغذية الراجعة نصف السنوية بأسلوب محفز وموضوعي.')">💬 محاور جلسة المراجعة</button>
-          </div>
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <input type="text" style="flex:1;min-width:240px;padding:9px 12px;border:1px solid #cbd5e1;border-radius:10px;font-family:inherit;font-size:0.85rem;"
-            placeholder="اسأل المستشار الذكي حول هذه الحالة (مثال: كيف نرفع عنصر تحليل النتائج من 2 إلى 4؟)..."
-            value="${escapeHtml(state.advisorState.prompt)}"
-            oninput="state.advisorState.prompt = this.value" />
-          <button class="btn btn-primary btn-sm" ${state.advisorState.loading ? 'disabled' : ''} onclick="runSmartAdvisor()">
-            ${state.advisorState.loading ? '⏳ جاري الصياغة...' : '✨ استشارة المستشار'}
-          </button>
-        </div>
-        ${state.advisorState.reply ? `
-          <div style="margin-top:12px;background:#fff;border:1px solid #a7f3d0;border-radius:11px;padding:13px;font-size:0.85rem;white-space:pre-line;">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-              <strong style="color:var(--primary-dark);">توصية المستشار التربوي:</strong>
-              <span class="badge badge-blue">${escapeHtml(state.advisorState.meta)}</span>
-            </div>
-            ${escapeHtml(state.advisorState.reply)}
-          </div>
-        ` : ''}
-      </div>
-
-      <!-- ورقة التقرير الرسمية الفاخرة A4 -->
+    const sheetHtml = isPortfolio
+      ? buildTeacherPortfolioHtml(false)
+      : `
       <section class="print-sheet">
         <div class="print-top-ribbon"></div>
         <div class="print-body">
@@ -5165,7 +5729,160 @@ ${details}
             </div>
           ` : ''}
         </div>
-      </section>
+      </section>`;
+
+    return `
+      <!-- شريط التحكم بالتقرير وملف الإنجاز والطباعة -->
+      <div class="card no-print">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">🖨️ إعدادات التقارير وملف الإنجاز الإلكتروني للمعلم (A4 / Word)</h2>
+            <p class="card-subtitle">اختر «📁 ملف الإنجاز الشامل للمعلم (بالشواهد المصورة)» أو أي تقرير رسمي ثم اطبعه PDF أو نزّله بصيغة Word</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-outline btn-sm" onclick="switchTab('settings')">🖼️ تعديل الشعارات والبيانات</button>
+            <button class="btn btn-waed btn-sm" onclick="exportPortfolioToWord()">📝 تنزيل ملف الإنجاز Word (.doc)</button>
+            <button class="btn btn-primary" onclick="window.print()">🖨️ طباعة / حفظ PDF (A4)</button>
+          </div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;background:#f8fafc;padding:12px 14px;border-radius:12px;border:1px solid var(--border);">
+          <div class="field" style="min-width:290px;margin:0;">
+            <label>نوع الوثيقة / التقرير الرسمي</label>
+            <select onchange="state.printOptions.reportType = this.value; renderActiveTab();">
+              <option value="full" ${opts.reportType === 'full' ? 'selected' : ''}>التقرير المتكامل الشامل للأداء الوظيفي</option>
+              <option value="portfolio" ${opts.reportType === 'portfolio' ? 'selected' : ''}>📁 ملف الإنجاز الشامل للمعلم (بالشواهد المصورة)</option>
+              <option value="midyear" ${opts.reportType === 'midyear' ? 'selected' : ''}>نموذج المراجعة نصف السنوية فقط</option>
+              <option value="final" ${opts.reportType === 'final' ? 'selected' : ''}>نموذج التقييم النهائي فقط</option>
+              <option value="gaps_only" ${opts.reportType === 'gaps_only' ? 'selected' : ''}>تقرير خطة معالجة الفجوات فقط</option>
+              <option value="idp_only" ${opts.reportType === 'idp_only' ? 'selected' : ''}>تقرير خطة التطوير المهني (IDP) فقط</option>
+            </select>
+          </div>
+
+          ${isPortfolio ? `
+            <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;font-size:0.83rem;font-weight:700;">
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;background:#ffffff;padding:6px 10px;border-radius:9px;border:1px solid #cbd5e1;" title="عند الإلغاء يصدر كملف إنجاز شخصي للمعلم بدون درجات، وعند التفعيل يصدر كملف توثيقي رسمي بالدرجات والملاحظات">
+                <input type="checkbox" ${opts.portfolioShowScores ? 'checked' : ''} onchange="state.printOptions.portfolioShowScores = this.checked; renderActiveTab();" />
+                📊 إظهار الدرجات وملاحظات المقوّم
+              </label>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <span>تخطيط الشواهد:</span>
+                <select style="padding:5px 8px;border:1px solid #cbd5e1;border-radius:8px;font-family:inherit;font-size:0.8rem;background:#fff;" onchange="state.printOptions.portfolioLayout = this.value; renderActiveTab();">
+                  <option value="two_per_row" ${opts.portfolioLayout === 'two_per_row' ? 'selected' : ''}>شاهدان في الصف</option>
+                  <option value="one_per_row" ${opts.portfolioLayout === 'one_per_row' ? 'selected' : ''}>شاهد كبير في الصف</option>
+                </select>
+              </div>
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+                <input type="checkbox" ${opts.portfolioIncludeEmpty ? 'checked' : ''} onchange="state.printOptions.portfolioIncludeEmpty = this.checked; renderActiveTab();" />
+                تضمين العناصر بدون شواهد
+              </label>
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+                <input type="checkbox" ${opts.includeSignatures ? 'checked' : ''} onchange="state.printOptions.includeSignatures = this.checked; renderActiveTab();" />
+                التواقيع الرسمية
+              </label>
+            </div>
+          ` : `
+            <div style="display:flex;flex-wrap:wrap;gap:14px;font-size:0.83rem;font-weight:700;">
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+                <input type="checkbox" ${opts.includeChart ? 'checked' : ''} onchange="state.printOptions.includeChart = this.checked; renderActiveTab();" />
+                الرسم البياني للأداء
+              </label>
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+                <input type="checkbox" ${opts.includeGap ? 'checked' : ''} onchange="state.printOptions.includeGap = this.checked; renderActiveTab();" />
+                خطة معالجة الفجوات
+              </label>
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+                <input type="checkbox" ${opts.includeIdp ? 'checked' : ''} onchange="state.printOptions.includeIdp = this.checked; renderActiveTab();" />
+                خطة التطوير (IDP)
+              </label>
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+                <input type="checkbox" ${opts.includeSignatures ? 'checked' : ''} onchange="state.printOptions.includeSignatures = this.checked; renderActiveTab();" />
+                التواقيع الرسمية الثلاثة
+              </label>
+            </div>
+          `}
+        </div>
+
+        ${isPortfolio && portfolioStats?.hasFilesWithoutBase64 ? `
+          <div class="diag-box diag-info" style="margin-top:10px;">
+            💡 <strong>ملاحظة:</strong> هذا السجل محمّل من الذاكرة المحلية ويحتوي على أسماء الشواهد فقط؛ لعرض صور الشواهد الكاملة داخل صفحات ملف الإنجاز، أعد استيراد المعلم من بوابة «واعد» أو أرفق الملفات في التبويب الأول.
+          </div>
+        ` : ''}
+      </div>
+
+      <!-- بطاقة التوقيعات الإلكترونية (توقيع بالشاشة أو إرفاق صورة) -->
+      <div class="card no-print">
+        <div class="card-header" style="margin-bottom:10px;">
+          <div>
+            <h3 class="card-title">✍️ التوقيعات الإلكترونية للتقرير (توقيع مباشر على الشاشة أو إرفاق صورة)</h3>
+            <p class="card-subtitle">توقيع المقوّم ومدير المدرسة يُحفظان تلقائيًا لجميع التقارير، بينما توقيع شاغل الوظيفة يُحفظ مع سجله الخاص</p>
+          </div>
+        </div>
+        <div class="sig-cards-grid">
+          ${[
+            { role: 'teacher', title: 'شاغل الوظيفة', person: t.name || 'لم يُحدد الاسم بعد', dataUrl: sigTeacher },
+            { role: 'evaluator', title: 'المقوّم / وكيل الشؤون التعليمية', person: meta.evaluatorName || 'يُحدد من الإعدادات', dataUrl: sigEvaluator },
+            { role: 'principal', title: 'مدير المدرسة (الاعتماد)', person: meta.principalName || 'يُحدد من الإعدادات', dataUrl: sigPrincipal }
+          ].map(item => `
+            <div class="sig-control-card">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;">
+                <div>
+                  <div style="font-size:0.84rem;font-weight:800;color:var(--primary-deep);">${item.title}</div>
+                  <div style="font-size:0.74rem;color:var(--muted);">${escapeHtml(item.person)} • ${SIG_ROLE_META[item.role].scopeHint}</div>
+                </div>
+                ${item.dataUrl ? '<span class="badge badge-emerald">موقّع ✓</span>' : '<span class="badge badge-slate">بلا توقيع</span>'}
+              </div>
+              <div class="sig-thumb-box">
+                ${item.dataUrl
+                  ? `<img src="${item.dataUrl}" alt="توقيع ${item.title}" />`
+                  : '<span style="font-size:0.75rem;color:var(--muted);">لم يُضف توقيع إلكتروني بعد</span>'}
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                <button type="button" class="btn btn-primary btn-sm" style="flex:1;" onclick="openSignatureModal('${item.role}')">✍️ توقيع بالشاشة</button>
+                <label class="btn btn-outline btn-sm" style="cursor:pointer;margin:0;flex:1;">
+                  🖼️ إرفاق صورة
+                  <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" style="display:none"
+                    onchange="handleSignatureImageUpload('${item.role}', this.files[0], false); this.value='';" />
+                </label>
+                ${item.dataUrl ? `<button type="button" class="btn btn-danger-soft btn-sm" title="مسح التوقيع" onclick="clearSignature('${item.role}')">🗑️</button>` : ''}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+
+      <!-- المستشار الذكي للرئيس المباشر -->
+      <div class="card no-print" style="background:linear-gradient(135deg,#ffffff,#f0fdfa);border-color:#99f6e4;">
+        <div class="card-header" style="margin-bottom:10px;">
+          <div>
+            <h3 class="card-title" style="color:var(--primary-deep);">🧠 المستشار الذكي للرئيس المباشر</h3>
+            <p class="card-subtitle">اطلب ملخصًا تنفيذيًا، أو نقاط نقاش لجلسة المراجعة، أو توجيهًا تربويًا مخصصًا بناءً على نتائج التقييم</p>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="btn btn-soft-emerald btn-sm" ${state.advisorState.loading ? 'disabled' : ''} onclick="runSmartAdvisor('اكتب ملخصًا تنفيذيًا مهنيًا من فقرة واحدة لمستوى أداء شاغل الوظيفة يصلح لإرفاقه في التقرير الرسمي.')">✍️ ملخص تنفيذي</button>
+            <button class="btn btn-soft-emerald btn-sm" ${state.advisorState.loading ? 'disabled' : ''} onclick="runSmartAdvisor('اقترح 4 محاور مركزة لمناقشتها مع شاغل الوظيفة في جلسة التغذية الراجعة نصف السنوية بأسلوب محفز وموضوعي.')">💬 محاور جلسة المراجعة</button>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <input type="text" style="flex:1;min-width:240px;padding:9px 12px;border:1px solid #cbd5e1;border-radius:10px;font-family:inherit;font-size:0.85rem;"
+            placeholder="اسأل المستشار الذكي حول هذه الحالة (مثال: كيف نرفع عنصر تحليل النتائج من 2 إلى 4؟)..."
+            value="${escapeHtml(state.advisorState.prompt)}"
+            oninput="state.advisorState.prompt = this.value" />
+          <button class="btn btn-primary btn-sm" ${state.advisorState.loading ? 'disabled' : ''} onclick="runSmartAdvisor()">
+            ${state.advisorState.loading ? '⏳ جاري الصياغة...' : '✨ استشارة المستشار'}
+          </button>
+        </div>
+        ${state.advisorState.reply ? `
+          <div style="margin-top:12px;background:#fff;border:1px solid #a7f3d0;border-radius:11px;padding:13px;font-size:0.85rem;white-space:pre-line;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <strong style="color:var(--primary-dark);">توصية المستشار التربوي:</strong>
+              <span class="badge badge-blue">${escapeHtml(state.advisorState.meta)}</span>
+            </div>
+            ${escapeHtml(state.advisorState.reply)}
+          </div>
+        ` : ''}
+      </div>
+
+      ${sheetHtml}
     `;
   }
 
@@ -5190,7 +5907,6 @@ ${details}
         </div>
 
         <div class="logo-uploader-grid">
-          <!-- شعار وزارة التعليم -->
           <div class="logo-uploader-card">
             <div class="logo-preview-box">${getMoeLogoMarkup()}</div>
             <div style="flex:1;">
@@ -5209,7 +5925,6 @@ ${details}
             </div>
           </div>
 
-          <!-- شعار المدرسة -->
           <div class="logo-uploader-card">
             <div class="logo-preview-box">
               ${state.branding.schoolLogoDataUrl
