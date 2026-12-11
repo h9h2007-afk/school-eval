@@ -5445,6 +5445,36 @@ ${details}
     });
   }
 
+  function exportPortfolioToWord() {
+    try {
+      const htmlContent = buildTeacherPortfolioHtml(true);
+      const blob = new Blob(['\ufeff', htmlContent], {
+        type: 'application/msword;charset=utf-8'
+      });
+      const safeName = String(state.currentTeacher.name || 'المعلم')
+        .replace(/[\\/:*?"<>|]/g, '')
+        .trim() || 'المعلم';
+      const fileName = `ملف_الإنجاز_${safeName}_${getHijriYearNumeric()}هـ.doc`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      showToast(`تم تنزيل ملف الإنجاز بصيغة Word (${fileName}) بنجاح.`, 'success');
+    } catch (err) {
+      showToast(`تعذر تصدير ملف Word: ${err.message}`, 'error');
+    }
+  }
+
+  function updateTabsUi() {
+    document.querySelectorAll('#mainTabs .tab-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.tab === state.activeTab);
+    });
+  }
+
   function switchTab(tab) {
     state.activeTab = tab;
     updateTabsUi();
@@ -6645,6 +6675,7 @@ ${details}
 
   // التهيئة عند فتح الصفحة
   syncTopBarSummary();
+  updateTabsUi();
   renderActiveTab();
 </script>
 </body>
