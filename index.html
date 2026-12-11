@@ -2403,9 +2403,14 @@
   }
 
   function salvageItemsArrayFromBrokenJson(text) {
-    const itemsKeyIdx = text.indexOf('"items"');
-    if (itemsKeyIdx === -1) return null;
-    const arrStart = text.indexOf('[', itemsKeyIdx);
+    const str = String(text || '');
+    let arrStart = -1;
+    const keyMatch = str.match(/"(?:items|gaps|plan|idp|goals|criteria|rows|data|elements|objectives)"\s*:\s*\[/i);
+    if (keyMatch && typeof keyMatch.index === 'number') {
+      arrStart = str.indexOf('[', keyMatch.index);
+    } else {
+      arrStart = str.indexOf('[');
+    }
     if (arrStart === -1) return null;
 
     const salvaged = [];
@@ -2414,8 +2419,8 @@
     let depth = 0;
     let objStart = -1;
 
-    for (let i = arrStart + 1; i < text.length; i++) {
-      const ch = text[i];
+    for (let i = arrStart + 1; i < str.length; i++) {
+      const ch = str[i];
       if (inStr) {
         if (esc) {
           esc = false;
@@ -2435,10 +2440,10 @@
       } else if (ch === '}') {
         depth--;
         if (depth === 0 && objStart !== -1) {
-          const candidate = text.slice(objStart, i + 1).replace(/,\s*([}\]])/g, '$1');
+          const candidate = str.slice(objStart, i + 1).replace(/,\s*([}\]])/g, '$1');
           try {
             const parsedObj = JSON.parse(candidate);
-            if (parsedObj && typeof parsedObj === 'object') {
+            if (parsedObj && typeof parsedObj === 'object' && !Array.isArray(parsedObj)) {
               salvaged.push(parsedObj);
             }
           } catch (_) {}
@@ -2452,16 +2457,61 @@
     return salvaged.length ? { items: salvaged } : null;
   }
 
+  function extractPlanItems(parsed) {
+    if (!parsed) return [];
+    if (Array.isArray(parsed)) {
+      return parsed.filter(it => it && typeof it === 'object');
+    }
+    if (typeof parsed !== 'object') return [];
+
+    const preferredKeys = [
+      'items', 'gaps', 'gapPlan', 'plan', 'idp', 'goals',
+      'criteria', 'rows', 'data', 'elements', 'objectives', 'developmentPlan'
+    ];
+    for (const k of preferredKeys) {
+      if (Array.isArray(parsed[k]) && parsed[k].length) {
+        return parsed[k].filter(it => it && typeof it === 'object');
+      }
+    }
+
+    // البحث عن أي مصفوفة كائنات داخل الاستجابة أو متداخلة بمستوى واحد
+    for (const val of Object.values(parsed)) {
+      if (Array.isArray(val) && val.some(it => it && typeof it === 'object')) {
+        return val.filter(it => it && typeof it === 'object');
+      }
+      if (val && typeof val === 'object' && !Array.isArray(val)) {
+        const nested = extractPlanItems(val);
+        if (nested.length) return nested;
+      }
+    }
+
+    // في حال أعاد النموذج عنصرًا مفردًا مباشرة بدل وضعه داخل مصفوفة
+    if (parsed.criterionTitle || parsed.area || parsed.goal || parsed.action) {
+      return [parsed];
+    }
+    return [];
+  }
+
   function parseJsonSafely(rawText) {
     const cleaned = String(rawText || '')
       .replace(new RegExp('^`{3}(?:json)?\\s*', 'i'), '')
       .replace(new RegExp('\\s*`{3}$', 'i'), '')
+      .replace(/[\u201C\u201D]/g, '"')
       .trim();
     try {
       return JSON.parse(cleaned);
     } catch (_) {
-      const start = cleaned.indexOf('{');
-      const end = cleaned.lastIndexOf('}');
+      const objStart = cleaned.indexOf('{');
+      const arrStart = cleaned.indexOf('[');
+      let start = -1;
+      let end = -1;
+      if (arrStart !== -1 && (objStart === -1 || arrStart < objStart)) {
+        start = arrStart;
+        end = cleaned.lastIndexOf(']');
+      } else if (objStart !== -1) {
+        start = objStart;
+        end = cleaned.lastIndexOf('}');
+      }
       const slice = start !== -1 ? cleaned.slice(start, end > start ? end + 1 : cleaned.length) : cleaned;
       const normalized = slice
         .replace(/,\s*([}\]])/g, '$1')
@@ -2470,7 +2520,7 @@
       try {
         return JSON.parse(normalized);
       } catch (innerErr) {
-        const salvaged = salvageItemsArrayFromBrokenJson(normalized);
+        const salvaged = salvageItemsArrayFromBrokenJson(normalized) || salvageItemsArrayFromBrokenJson(cleaned);
         if (salvaged) return salvaged;
         throw new Error(`تعذر قراءة استجابة الذكاء الاصطناعي بصيغة JSON (${innerErr.message}).`);
       }
@@ -2838,16 +2888,17 @@
     const directKey = (state.aiConfig.directApiKey || '').trim();
     const timeoutMs = Number(options.timeoutMs || 56000);
 
-    const payload = {
+    const buildPayload = (includeSchema) => ({
       contents,
       ...(options.systemInstruction
         ? { systemInstruction: { parts: [{ text: options.systemInstruction }] } }
         : {}),
       generationConfig: {
         maxOutputTokens: options.maxOutputTokens || 1400,
-        ...(options.responseMimeType ? { responseMimeType: options.responseMimeType } : {})
+        ...(options.responseMimeType ? { responseMimeType: options.responseMimeType } : {}),
+        ...(includeSchema && options.responseSchema ? { responseSchema: options.responseSchema } : {})
       }
-    };
+    });
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -2863,14 +2914,29 @@
         headers['X-School-Code'] = schoolCode;
       }
 
-      const res = await fetch(url, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(payload),
-        signal: controller.signal
-      });
+      const sendOnce = async (includeSchema) => {
+        const response = await fetch(url, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(buildPayload(includeSchema)),
+          signal: controller.signal
+        });
+        const data = await response.json().catch(() => ({}));
+        return { response, data };
+      };
 
-      const data = await res.json().catch(() => ({}));
+      let { response: res, data } = await sendOnce(Boolean(options.responseSchema));
+
+      // إذا رفض الخادم أو النموذج responseSchema برمز 400 نعيد المحاولة تلقائيًا بدونه
+      if (
+        !res.ok &&
+        res.status === 400 &&
+        options.responseSchema &&
+        /schema|responseSchema|response_schema/i.test(data?.error?.message || '')
+      ) {
+        ({ response: res, data } = await sendOnce(false));
+      }
+
       if (!res.ok) {
         const errMsg =
           data?.error?.message ||
@@ -4482,47 +4548,114 @@ ${details}
     if (state.sectionBusy.gaps.loading) return;
     const model = getCurrentModel();
     const prioritized = getPrioritizedCriteriaList(model);
-    const candidates = prioritized.filter(x => x.sc > 0 && x.sc <= 3).slice(0, 5);
+    let candidates = prioritized.filter(x => x.sc > 0 && x.sc <= 3).slice(0, 5);
+
+    // إذا كانت جميع العناصر المقيمة بدرجة 4–5 نختار أبرز 3 عناصر لتعزيز الاستدامة والتميز
+    if (!candidates.length) {
+      candidates = prioritized.filter(x => x.sc > 0).slice(0, 3);
+    }
 
     if (!candidates.length) {
-      showToast('قيّم العناصر أولًا ليتمكن الذكاء الاصطناعي من بناء خطة تحسين فجوة الأداء.', 'warn');
+      showToast('قيّم عنصرًا واحدًا على الأقل أولًا ليتمكن الذكاء الاصطناعي من بناء خطة تحسين فجوة الأداء.', 'warn');
       return;
     }
 
     const unifiedTimeline = (state.currentTeacher.gapPeriod || '4–6 أسابيع دراسية').trim();
-    const summary = candidates.map(x =>
+    const targetCount = Math.min(candidates.length, 4);
+    const selectedCandidates = candidates.slice(0, targetCount);
+
+    const summary = selectedCandidates.map(x =>
       `- [أولوية ${x.priorityRank}] ${x.c.title} (الوزن ${x.c.weight}% | درجة التمكن ${x.sc}/5 | عدد الملفات: ${x.filesCnt}${x.isSingleEvidence ? ' — شاهد فردي واحد' : ''}): القوة: ${state.currentTeacher.aiAnalyses[x.c.id]?.strengths || 'التزام أساسي'} | الفجوة/الملاحظة: ${state.currentTeacher.aiAnalyses[x.c.id]?.gaps || state.currentTeacher.notes[x.c.id] || 'أداء روتيني'}`
     ).join('\n');
+
+    const gapSchema = {
+      type: 'OBJECT',
+      properties: {
+        items: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              track: { type: 'STRING' },
+              criterionTitle: { type: 'STRING' },
+              currentScore: { type: 'INTEGER' },
+              reasons: { type: 'STRING' },
+              strengths: { type: 'STRING' },
+              improvementAreas: { type: 'STRING' },
+              action: { type: 'STRING' },
+              timeline: { type: 'STRING' },
+              requirements: { type: 'STRING' },
+              assignee: { type: 'STRING' },
+              support: { type: 'STRING' },
+              indicator: { type: 'STRING' },
+              evidence: { type: 'STRING' },
+              status: { type: 'STRING' }
+            },
+            required: [
+              'track', 'criterionTitle', 'currentScore', 'reasons', 'strengths',
+              'improvementAreas', 'action', 'timeline', 'requirements',
+              'assignee', 'support', 'indicator', 'evidence', 'status'
+            ]
+          }
+        }
+      },
+      required: ['items']
+    };
 
     const timer = startSectionTimer('gaps', 'btnGenGapsAI', 'جاري بناء خطة التحسين');
     try {
       const res = await callGeminiApi([{
         role: 'user',
         parts: [{
-          text: `أنت خبير تربوي معتمد في «الدليل الإرشادي لإدارة الأداء الوظيفي (الإصدار الثاني)». قم ببناء «خطة تحسين فجوة الأداء» وفق النموذج الرسمي في الدليل (ص 11) لشاغل وظيفة (${model.label}) بالاسم (${state.currentTeacher.name || 'الموظف'}) بالترتيب الصارم التالي:
-1. جميع العناصر ذات الفجوة الحرجة (درجة 1 أو 2) أولًا بوسم «فجوة حرجة (1–2)».
-2. ثم العناصر الحاصلة على (3) ذات الشاهد الفردي الواحد (عدد الملفات: 1) والأعلى وزنًا بوسم «فرصة ارتقاء — شاهد فردي (3→4)» (اختر أهم 2 إلى 3 عناصر منها).
-3. وحّد زمن التنفيذ ليتوافق مع الفترة المحددة (${unifiedTimeline}).
+          text: `أنت خبير تربوي معتمد في «الدليل الإرشادي لإدارة الأداء الوظيفي (الإصدار الثاني)». قم ببناء «خطة تحسين فجوة الأداء» وفق النموذج الرسمي في الدليل (ص 11) لشاغل وظيفة (${model.label}) بالاسم (${state.currentTeacher.name || 'الموظف'}).
+
+تعليمات إلزامية صارمة:
+1. يجب توليد **بند مستقل لكل عنصر من العناصر الـ ${selectedCandidates.length} المدرجة أدناه** (ممنوع إرجاع مصفوفة فارغة نهائيًا حتى لو لم توجد درجات 1–2؛ فالعناصر ذات الدرجة 3 تُصنّف بوسم «فرصة ارتقاء (3→4)»).
+2. العناصر بدرجة (1 أو 2) تُوسم بـ «فجوة حرجة (1–2)»، والعناصر بدرجة (3) ذات الشاهد الفردي تُوسم بـ «فرصة ارتقاء — شاهد فردي (3→4)»، وبقية العناصر بدرجة (3) تُوسم بـ «فرصة ارتقاء (3→4)».
+3. وحّد زمن التنفيذ ليكون (${unifiedTimeline}).
 4. اجعل «الشركاء / المساند» من الكوادر الداخلية للمدرسة فقط (مدير المدرسة، وكيل الشؤون التعليمية، منسق مجتمع التعلم المهني PLC / المعلم الخبير، الموجه الطلابي، رائد النشاط).
-5. اجعل كل حقل نصي موجزًا ومركزًا (10 إلى 18 كلمة)، ولا تستخدم علامة التنصيص المزدوجة (") داخل النصوص العربية نهائيًا واستبدلها بـ «».
+5. اجعل كل حقل نصي موجزًا ومركزًا (10 إلى 18 كلمة)، وتجنّب علامات التنصيص المزدوجة (") داخل النصوص العربية واستبدلها بـ «».
 
-البيانات الفعلية للعناصر مرتبة حسب الأولوية:
-${summary}
-
-أعد JSON صحيحًا فقط بالهيكل الرسمي لنموذج الدليل (ص 11):
-{"items":[{"track":"فجوة حرجة (1–2)","criterionTitle":"اسم المعيار","currentScore":2,"reasons":"أسباب الحصول على هذه الدرجة","strengths":"نقاط القوة الحالية","improvementAreas":"الجوانب التي تحتاج إلى التحسين","action":"الخطوات الإجرائية العملية","timeline":"${unifiedTimeline}","requirements":"متطلبات التنفيذ والاحتياجات","assignee":"${state.currentTeacher.name || 'شاغل الوظيفة'}","support":"وكيل الشؤون التعليمية / منسق مجتمع التعلم المهني (PLC)","indicator":"مؤشر الأداء","evidence":"شواهد الإنجاز والتقويم","status":"قيد التنفيذ"}]}`
+العناصر المستهدفة في الخطة (${selectedCandidates.length} عناصر):
+${summary}`
         }]
-      }], { responseMimeType: 'application/json', maxOutputTokens: 4500 });
+      }], {
+        responseMimeType: 'application/json',
+        responseSchema: gapSchema,
+        maxOutputTokens: 4500
+      });
 
       const parsed = parseJsonSafely(res.text);
-      if (Array.isArray(parsed.items) && parsed.items.length) {
-        state.currentTeacher.gaps = parsed.items;
-        showToast(`تم بناء خطة تحسين فجوة الأداء (${parsed.items.length} عناصر) وفق أولوية الفجوات والشواهد الفردية خلال ${res.elapsedSec}ث.`, 'success');
+      const rawItems = extractPlanItems(parsed);
+      if (rawItems.length) {
+        state.currentTeacher.gaps = rawItems.map((g, idx) => {
+          const fallbackCand = selectedCandidates[idx] || selectedCandidates[0];
+          const sc = Math.min(5, Math.max(1, Math.round(Number(g.currentScore || fallbackCand?.sc || 2))));
+          const title = String(g.criterionTitle || g.title || g.criterion || fallbackCand?.c?.title || '').trim();
+          return {
+            criterionId: fallbackCand?.c?.id || '',
+            track: String(g.track || (sc <= 2 ? 'فجوة حرجة (1–2)' : 'فرصة ارتقاء (3→4)')).trim(),
+            criterionTitle: title,
+            currentScore: sc,
+            reasons: String(g.reasons || g.gapDesc || g.cause || '').trim(),
+            strengths: String(g.strengths || 'الالتزام بالمتطلبات الأساسية.').trim(),
+            improvementAreas: String(g.improvementAreas || g.improvements || '').trim(),
+            action: String(g.action || g.steps || g.procedure || '').trim(),
+            timeline: String(g.timeline || unifiedTimeline).trim(),
+            requirements: String(g.requirements || 'نماذج التوثيق ودعم مجتمع التعلم المهني.').trim(),
+            assignee: String(g.assignee || state.currentTeacher.name || 'شاغل الوظيفة').trim(),
+            support: String(g.support || getInternalSchoolSupporter(title)).trim(),
+            indicator: String(g.indicator || 'تحسن درجة التمكن وتعدد الشواهد الموثقة.').trim(),
+            evidence: String(g.evidence || fallbackCand?.c?.examples || 'شواهد موثقة ومراجعة ميدانية').trim(),
+            status: String(g.status || 'قيد التنفيذ').trim()
+          };
+        });
+        showToast(`تم بناء خطة تحسين فجوة الأداء (${state.currentTeacher.gaps.length} عناصر) خلال ${res.elapsedSec}ث.`, 'success');
       } else {
-        throw new Error('لم يُرجع النموذج بنودًا كافية.');
+        throw new Error('لم يُرجع النموذج بنودًا كافية؛ جرّب إعادة المحاولة أو استخدم زر التوليد الفوري.');
       }
     } catch (err) {
-      showToast(`تعذر بناء خطة التحسين الذكية: ${err.message}`, 'error');
+      showToast(`تعذر بناء خطة التحسين الذكية: ${err.message}`, 'error', 6000);
     } finally {
       clearInterval(timer);
       state.sectionBusy.gaps = { loading: false, sec: 0 };
@@ -4628,12 +4761,41 @@ ${summary}
 
     const details = prioritized.map((x, idx) => {
       const gapNote = state.currentTeacher.aiAnalyses[x.c.id]?.gaps || state.currentTeacher.notes[x.c.id] || '';
-      return `${idx + 1}. ${x.c.title} (الوزن ${x.c.weight}% | الدرجة ${x.sc || '-'}/5 | ملفات: ${x.filesCnt}${x.isSingleEvidence ? ' — شاهد فردي' : ''}) ${gapNote ? `| ملاحظة: ${gapNote.slice(0, 95)}` : ''}`;
+      return `${idx + 1}. ${x.c.title} (الوزن ${x.c.weight}% | الدرجة ${x.sc || '-'}/5 | ملفات: ${x.filesCnt}${x.isSingleEvidence ? ' — شاهد فردي' : ''}) ${gapNote ? `| ملاحظة: ${gapNote.slice(0, 85)}` : ''}`;
     }).join('\n');
 
     const scopeInstruction = isComprehensive
       ? `قم ببناء **خطة تطوير فردية شاملة تغطي جميع عناصر النموذج كاملةً (${model.criteria.length} عنصرًا دون استثناء — بند مستقل لكل عنصر بالترتيب المرفق)**، بحيث يحصل شاغل الوظيفة على خارطة طريق واضحة لكل عنصر من العناصر الـ ${model.criteria.length}.`
       : `قم ببناء **خطة تطوير فردية مركّزة بالأولويات (3 إلى 4 أهداف تطويرية)** تغطي: (1) معالجة الفجوات (1–2) إن وُجدت، (2) الارتقاء بأهم العناصر الحاصلة على (3) ذات الشاهد الفردي أو الوزن العالي نحو (4–5)، (3) استثمار نقاط القوة (4–5) في نقل الخبرة.`;
+
+    const idpSchema = {
+      type: 'OBJECT',
+      properties: {
+        items: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              priority: { type: 'INTEGER' },
+              track: { type: 'STRING' },
+              area: { type: 'STRING' },
+              goal: { type: 'STRING' },
+              exp70: { type: 'STRING' },
+              others20: { type: 'STRING' },
+              direct10: { type: 'STRING' },
+              supporter: { type: 'STRING' },
+              endDate: { type: 'STRING' },
+              successCriteria: { type: 'STRING' }
+            },
+            required: [
+              'priority', 'track', 'area', 'goal', 'exp70',
+              'others20', 'direct10', 'supporter', 'endDate', 'successCriteria'
+            ]
+          }
+        }
+      },
+      required: ['items']
+    };
 
     const timer = startSectionTimer(
       'idp',
@@ -4653,25 +4815,40 @@ ${summary}
 ${scopeInstruction}
 
 ضوابط إلزامية:
+- ممنوع إرجاع مصفوفة فارغة نهائيًا؛ أعد البنود المطلوبة كاملةً داخل المفتاح "items".
 - لشاغل وظيفة (${model.label}) تخصص (${state.currentTeacher.subject || 'عام'}) للعام ${state.schoolMeta.academicYear || '1448هـ'}.
 - اجعل «الداعم الرئيسي» موحدًا من الكوادر الداخلية للمدرسة فقط (مدير المدرسة، وكيل الشؤون التعليمية، منسق مجتمع التعلم المهني PLC / المعلم الخبير، الموجه الطلابي، رائد النشاط) وتجنب المسميات الخارجية.
-- التزم بالإملاء العربي الدقيق (مثل: «بمقارنات قبلية وبعدية» وليس «بقارنات»).
-- اجعل صياغة كل حقل موجزة ومركزة (12 إلى 20 كلمة) لضمان اكتمال جميع العناصر، ولا تستخدم علامة التنصيص المزدوجة (") داخل النصوص العربية نهائيًا واستبدلها بـ «».
+- التزم بالإملاء العربي الدقيق (مثل: «بمقارنات قبلية وبعدية»).
+- اجعل صياغة كل حقل موجزة ومركزة (10 إلى 18 كلمة) لضمان اكتمال جميع العناصر، وتجنّب علامات التنصيص المزدوجة (") داخل النصوص العربية واستبدلها بـ «».
 
 البيانات الفعلية لعناصر التقييم مرتبة بالأولوية:
-${details}
-
-أعد JSON صحيحًا فقط بالهيكل الرسمي لنموذج الدليل (ص 68):
-{"items":[{"priority":1,"track":"معالجة فجوة (1–2) أو الارتقاء للتميز (3→4) أو استثمار قوة (4–5)","area":"اسم العنصر بالضبط","goal":"الهدف التطويري المحدد","exp70":"نشاط التعلم التجريبي على رأس العمل (70%)","others20":"نشاط التعلم من خلال الآخرين (20%)","direct10":"نشاط التعلم المباشر / الذاتي (10%)","supporter":"وكيل الشؤون التعليمية / منسق مجتمع التعلم المهني (PLC)","endDate":"تاريخ الانتهاء المقترح بالهجري 1448هـ","successCriteria":"معايير النجاح والإجراءات التفصيلية القابلة للقياس"}]}`
+${details}`
         }]
       }], {
         responseMimeType: 'application/json',
-        maxOutputTokens: isComprehensive ? 6500 : 3200
+        responseSchema: idpSchema,
+        maxOutputTokens: isComprehensive ? 8192 : 4096
       });
 
       const parsed = parseJsonSafely(res.text);
-      if (Array.isArray(parsed.items) && parsed.items.length) {
-        let finalItems = parsed.items;
+      const rawItems = extractPlanItems(parsed);
+      if (rawItems.length) {
+        const defaultEndDate = state.currentTeacher.idpMeta?.endDate || `نهاية العام الدراسي ${getHijriYearNumeric()}هـ`;
+        let finalItems = rawItems.map((r, idx) => {
+          const areaText = String(r.area || r.criterionTitle || r.domain || prioritized[idx]?.c?.title || '').trim();
+          return {
+            priority: Number(r.priority || (idx + 1)),
+            track: String(r.track || 'الارتقاء للتميز (3→4)').trim(),
+            area: areaText,
+            goal: String(r.goal || r.program || r.objective || '').trim(),
+            exp70: String(r.exp70 || r.experiential70 || r.method || '').trim(),
+            others20: String(r.others20 || r.social20 || '').trim(),
+            direct10: String(r.direct10 || r.formal10 || '').trim(),
+            supporter: String(r.supporter || r.support || getInternalSchoolSupporter(areaText)).trim(),
+            endDate: String(r.endDate || r.timeline || defaultEndDate).trim(),
+            successCriteria: String(r.successCriteria || r.expectedImpact || r.indicator || '').trim()
+          };
+        });
 
         if (isComprehensive && finalItems.length < prioritized.length) {
           const coveredNorms = finalItems.map(it => normalizeArabicForMatch(it.area || ''));
@@ -4693,10 +4870,10 @@ ${details}
           'success'
         );
       } else {
-        throw new Error('لم يُرجع النموذج بنود خطة التطوير.');
+        throw new Error('لم يُرجع النموذج بنود خطة التطوير؛ جرّب إعادة المحاولة أو استخدم زر التوليد الفوري.');
       }
     } catch (err) {
-      showToast(`تعذر توليد خطة التطوير: ${err.message}`, 'error');
+      showToast(`تعذر توليد خطة التطوير: ${err.message}`, 'error', 6000);
     } finally {
       clearInterval(timer);
       state.sectionBusy.idp = { loading: false, sec: 0 };
