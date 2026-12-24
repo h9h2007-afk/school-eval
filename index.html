@@ -134,6 +134,16 @@
     .report-detail p{margin:4px 0}
     .report-detail ul{padding-right:17px;margin:4px 0;list-style:disc}
     .report-detail .evidence-list{font-size:10px;color:#4d6178}
+    .advisory-inline{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+    .advisory-overview{background:#f7fbfa;border:1px solid #d7e5e0;border-radius:12px;padding:12px;color:#1d2739}
+    .advisory-overview-title{display:flex;justify-content:space-between;gap:8px;margin-bottom:10px;font-size:13px}
+    .advisory-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+    .advisory-cell{padding:7px 9px;min-width:87px;border:1px solid #c8d9d7;border-radius:9px;display:flex;flex-direction:column;gap:3px;background:#f3f7f7;color:#223c46;text-align:center}
+    .advisory-cell small{font-size:10px;line-height:1.4}.advisory-cell strong{font-size:19px;line-height:1.2;font-weight:850}
+    .advisory-good{background:#e4f4ed;border-color:#a8d4bd;color:#15563e}
+    .advisory-provisional{background:#fff3d8;border-color:#e7c987;color:#725014}
+    .advisory-wait{background:#eef3f6;border-color:#d6e0e5;color:#52667a}
+    .advisory-overview p{font-size:11px;color:#52667a;margin:8px 0 0}
     .report-sign{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px;text-align:center;break-inside:avoid}
     .report-sign-card{padding:8px 4px;border:1px solid #dfe7ed;border-top:3px solid #3CB5B1;border-radius:7px;min-width:0;font-size:10px;overflow-wrap:anywhere}
     .report-sign-card:last-child{border-top-color:#4BA46E}
@@ -259,6 +269,7 @@
           <button type="button" onclick="listWaedTeachers()" class="px-3.5 py-2 rounded-xl bg-slate-800 text-white font-bold">🔎 جلب قائمة المعلمين</button>
           <button type="button" onclick="submitWaedImport()" class="px-4 py-2 rounded-xl bg-emerald-700 text-white font-bold">⬇️ سحب الشواهد الآن</button>
         </div>
+        <label class="flex gap-2 items-center text-sm font-bold"><input type="checkbox" id="waedAutoAdvisory" checked> تحليل الشواهد وتعبئة الدرجات الاسترشادية تلقائيًا بعد الاستيراد</label><p class="text-xs text-slate-600">يستخدم التحليل خدمة الذكاء الاصطناعي للمعلم المحدد فقط. لا يغير الدرجات الرسمية.</p>
         <div id="waedTeachersList" class="max-h-48 overflow-y-auto border rounded-xl divide-y bg-slate-50"></div>
         <div id="waedImportDiagnostics" class="text-[11px] text-slate-600 bg-emerald-50/70 border border-emerald-200 rounded-xl p-2.5">
           جاهز لجلب المعلمين وسحب الشواهد عبر <code>/api/waed</code> مع دعم التصنيف التلقائي واليدوي.
@@ -327,8 +338,8 @@
 
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.21-report-signatures';
-    const BUILD_REF_COMMIT = 'report-signatures';
+    const BUILD_VERSION = 'v2.22-auto-advisory';
+    const BUILD_REF_COMMIT = 'auto-advisory';
 
     const TEACHER_CRITERIA = [
       { id: 'c_duties', title: 'أداء الواجبات الوظيفية', weight: 10 },
@@ -653,7 +664,30 @@
       const auditInput=materializeAudit(c,raw,results);
       return {...validateAudit(c,auditInput,results),auditInput};
     }
-    function advisory(a,c){return a?.auditVersion===3&&a.results&&a.auditInput?validateAudit(c,a.auditInput,a.results):null;}
+    function advisory(a,c){
+      if(!Array.isArray(a?.results)||!a.results.some(x=>x?.ok))return null;
+      if(a.auditVersion===3&&a.auditInput)return validateAudit(c,a.auditInput,a.results);
+      // A failed or legacy audit must not require manual entry or invent a result.
+      // Use only direct positive rubric support in the existing observations.
+      const local=validateAudit(c,{checks:[],practice:null},a.results);
+      if(local.score==null||!local.checks?.length)return null;
+      return {...local,kind:'provisional',confidence:Math.min(55,local.confidence),reason:'تقدير استرشادي محلي مؤقت من الشواهد المقروءة؛ لم يكتمل التدقيق الذكي المستقل. '+local.reason};
+    }
+    function currentAnalysis(rec,c){
+      const files=rec?.attachments?.[c.id]||[],a=rec?.aiAnalyses?.[c.id];
+      if(!files.length||!a||a.totalEvidence!==files.length||!Array.isArray(a.results)||a.results.length!==files.length)return null;
+      if(a.results.some((result,i)=>result?.name!==(files[i]?.name||('شاهد '+(i+1)))))return null;
+      return a;
+    }
+    function liveAdvisory(rec,c){return advisory(currentAnalysis(rec,c),c);}
+    function missingAnalysisCriteria(rec){return TEACHER_CRITERIA.filter(c=>(rec?.attachments?.[c.id]||[]).length&&!currentAnalysis(rec,c));}
+    function autoAdvisoryState(rec,c){
+      const a=currentAnalysis(rec,c),adv=advisory(a,c),files=rec?.attachments?.[c.id]||[];
+      if(adv?.score!=null)return {label:adv.score+'/5',note:adv.kind==='supported'?'مدعومة • '+adv.confidence+'%':'أولية • '+adv.confidence+'%',cls:adv.kind==='supported'?'advisory-good':'advisory-provisional'};
+      if(!files.length)return {label:'—',note:'لا شواهد',cls:'advisory-wait'};
+      if(!a)return {label:'—',note:activeAnalysis?.teacher===rec?'بانتظار التحليل':'لم يُحلل بعد',cls:'advisory-wait'};
+      return {label:'—',note:'يحتاج تحققًا',cls:'advisory-wait'};
+    }
     function auditedScore(a,c){return advisory(a,c)?.score??null;}
     async function reAuditScores(){
       if(activeAnalysis)return;
@@ -669,7 +703,7 @@
           try{
             const audit=await auditCriterionScore(c,a.results);
             if(!job.cancelled&&state.currentTeacher===r){a.suggestedScore=audit.score;a.reason=audit.reason;a.checks=audit.checks||[];a.auditVersion=3;a.auditInput=audit.auditInput;a.summary=String(a.summary||'').split('\n\nمبرر الدرجة الاسترشادية:')[0]+'\n\nمبرر الدرجة الاسترشادية: '+audit.reason+'\nتظل الدرجة الرسمية بيد المقوّم.';persistLocal();job.success++;}
-          }catch(e){a.suggestedScore=null;a.auditVersion=3;delete a.auditInput;a.reason='تعذر التدقيق الآلي؛ يلزم مراجعة بشرية.';a.summary=String(a.summary||'').split('\n\nمبرر الدرجة الاسترشادية:')[0]+'\n\nمبرر الدرجة الاسترشادية: '+a.reason;persistLocal();job.failed++;}
+          }catch(e){if(!job.cancelled&&state.currentTeacher===r&&!a.auditInput){a.reason='تعذر التدقيق الآلي؛ يُعرض الاسترشادي المحلي إن توفر سند مباشر.';persistLocal();}job.failed++;}
           job.done++;renderActiveTab();updateAnalysisProgress(job);
         }}
         await Promise.all([worker(),worker()]);
@@ -721,7 +755,7 @@
       if(job.cancelled || state.currentTeacher!==r)return;
       const summary='إجمالي الشواهد: '+evs.length+' | تحليل بالمرفقات: '+visual+' | تحليل نصي: '+textual+' | لم يكتمل: '+failed+'\n'+results.map((a,i)=>'الشاهد '+(i+1)+' — '+a.name+'\n'+(a.ok?a.summary:'تعذر: '+a.summary)).join('\n\n')+'\n\nمبرر الدرجة الاسترشادية: '+reason+'\nتظل الدرجة الرسمية بيد المقوّم.';
       r.aiAnalyses={...(r.aiAnalyses||{}),[c.id]:{mode:visual?'vision':'text_or_meta',totalEvidence:evs.length,visualCount:visual,textCount:textual,failedCount:failed,summary,suggestedScore,reason,checks,results,auditInput,auditVersion:3,at:new Date().toISOString()}};
-      persistLocal();renderActiveTab();updateAnalysisProgress(job);
+      persistLocal();renderActiveTab();updateAnalysisProgress(job);if(!document.getElementById('reportModal')?.classList.contains('hidden'))renderReport();
     }
     async function runEvidenceAnalysis(criteria){
       if(activeAnalysis)return showToast('التحليل جارٍ بالفعل','warn');
@@ -741,6 +775,8 @@
     }
     function analyzeCriterionWithGemini(cid){return runEvidenceAnalysis(TEACHER_CRITERIA.filter(c=>c.id===cid));}
     function analyzeAllCriteria(){return runEvidenceAnalysis(TEACHER_CRITERIA);}
+    function analyzeMissingCriteria(){const work=missingAnalysisCriteria(state.currentTeacher);return work.length?runEvidenceAnalysis(work):showToast('لا توجد عناصر جديدة؛ يمكنك إعادة تحليل عنصر أو تدقيق النتائج عند الحاجة.','info');}
+    function startAutoAdvisory(rec){if(state.currentTeacher!==rec||activeAnalysis)return;const work=missingAnalysisCriteria(rec);if(work.length)void runEvidenceAnalysis(work);}
     function stopAnalysis(){if(activeAnalysis){activeAnalysis.cancelled=true;updateAnalysisProgress(activeAnalysis);}}
 
     function persistLocal() {
@@ -1005,6 +1041,7 @@
 
     async function importWaedTeacher(teacherId, teacherName = '', teacherSubject = '') {
       const code = getProxySchoolCode();
+      const autoAdvisory=document.getElementById('waedAutoAdvisory')?.checked!==false;
       showToast(`⏳ جاري سحب شواهد «${teacherName || teacherId}» من واعد...`, 'info');
       try {
         const res = await fetch('/api/waed', {
@@ -1022,7 +1059,11 @@
         if (payload?.teacher?.id && String(payload.teacher.id)!==String(teacherId)) throw Error('هوية المعلم المسترجعة غير مطابقة.');
         if (!list.length) throw Error('لم تُسترجع شواهد قابلة للاستيراد. بقي السجل الحالي دون تغيير.');
         if(activeAnalysis) throw Error('أوقف التحليل الجاري قبل استيراد معلم آخر.');
-        const nextRec = newBlankTeacherRecord();
+        const selected=state.currentTeacher?.waedTeacherId===String(teacherId)?state.currentTeacher:null;
+        const candidates=state.roster.filter(r=>String(r.waedTeacherId||'')===String(teacherId));
+        const existing=selected||(candidates.length===1?candidates[0]:null);
+        if(!selected&&candidates.length>1)throw Error('يوجد أكثر من سجل لهذا المعلم؛ اختر السجل الصحيح من السجلات المحفوظة أولًا.');
+        const nextRec = existing?{...existing,aiAnalyses:{...(existing.aiAnalyses||{})}}:newBlankTeacherRecord();
         nextRec.waedTeacherId=String(teacherId);
         const tObj = payload?.teacher || payload?.profile || {};
         nextRec.name = String(tObj?.name || tObj?.fullName || teacherName || '').trim();
@@ -1040,12 +1081,17 @@
             matched++;
           }
         });
+        if(existing){
+          const evidenceKey=files=>JSON.stringify((files||[]).map(f=>[f.evidenceId||'',f.storagePath||'',f.name||'',f.sourceUrl||'',f.extractedText||'']));
+          for(const c of TEACHER_CRITERIA)if(evidenceKey(existing.attachments?.[c.id])!==evidenceKey(nextRec.attachments?.[c.id]))delete nextRec.aiAnalyses[c.id];
+        }
         state.currentTeacher = nextRec;
         persistLocal();
         syncTopSummary();
         closeModal('waedImportModal');
         switchTab('eval');
         showToast(`✅ تم استيراد ${list.length} شاهد (مصنّف: ${matched} • بانتظار التصنيف: ${nextRec.unmatchedEvidence.length}).`, 'success');
+        if(autoAdvisory)startAutoAdvisory(nextRec);
       } catch (e) {
         showToast(e?.message || 'فشل الاستيراد من واعد.', 'error');
       }
@@ -1289,7 +1335,7 @@
 
     function assignUnmatchedEvidenceToCriterion(idx, cid) {
       const r = state.currentTeacher;
-      if (!r) return;
+      if (!r || activeAnalysis) return;
       const list = Array.isArray(r.unmatchedEvidence) ? r.unmatchedEvidence : [];
       const item = list[idx];
       if (!item || !cid) return;
@@ -1389,8 +1435,8 @@
         const sc = Number(r.scores?.[c.id] || 0);
         const evs = Array.isArray(r.attachments?.[c.id]) ? r.attachments[c.id] : [];
         const badge = getCriterionConfidenceBadge(c.id, r);
-        const ai = r.aiAnalyses?.[c.id];
-        const adv=advisory(ai,c);
+        const ai = currentAnalysis(r,c);
+        const adv=advisory(ai,c),auto=autoAdvisoryState(r,c);
         return `
           <div class="card space-y-2.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -1398,11 +1444,11 @@
                 <span class="text-sm font-extrabold text-slate-900">#${idx + 1} ${escapeHtml(c.title)} <span class="text-xs text-slate-400">(${c.weight}%)</span></span>
                 <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${badge.cls}">${escapeHtml(badge.label)}</span>
               </div>
-              <div class="flex items-center gap-1">
+              <div class="advisory-inline"><div class="advisory-cell ${auto.cls}"><small>الاسترشادية (تلقائية)</small><strong>${auto.label}</strong><small>${auto.note}</small></div><div><small class="block text-xs text-slate-600 mb-1">الرسمية (يدوية)</small><div class="flex items-center gap-1">
                 ${[1,2,3,4,5].map(n => `
                   <button type="button" onclick="setScore('${c.id}', ${n})" ${activeAnalysis?'disabled':''} class="w-8 h-8 rounded-lg text-xs font-extrabold ${sc === n ? 'bg-emerald-700 text-white' : 'bg-slate-100 text-slate-700'}">${n}</button>
                 `).join('')}
-              </div>
+              </div></div></div>
             </div>
             <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div class="flex flex-wrap gap-2">
@@ -1427,7 +1473,7 @@
                   ${adv?.score?`<span class="font-bold">مؤشر الثقة بالشواهد: ${adv.confidence}%</span>`:''}
                 </div>
                 ${adv?.score?`<div class="h-2 bg-slate-200 rounded mb-2"><div class="h-2 rounded ${adv.confidence>=70?'bg-emerald-500':'bg-amber-500'}" style="width:${adv.confidence}%"></div></div>`:''}
-                <div class="font-bold">مبرر الاقتراح: ${escapeHtml(adv?.reason||'أعد تدقيق النتائج لتحديد المستوى.')}</div>
+                <div class="font-bold">مبرر الاقتراح: ${escapeHtml(adv?.reason||'لا تتوافر ملاحظات كافية لتحديد مستوى استرشادي؛ لا تُسجل درجة صفر أو درجة منخفضة تلقائيًا.')}</div>
                 ${adv?.practice?`<div class="mt-1 text-slate-700">الممارسة الموثقة • ${escapeHtml(ai.results?.[adv.practice.file-1]?.name||'الشاهد')}: «${escapeHtml(adv.practice.quote)}»</div>`:''}
                 ${adv?.checks?.length?`<div class="mt-2 border-t pt-2 font-semibold">متطلبات المستوى المدعومة</div>${adv.checks.map(k=>`<div class="mt-1">• ${escapeHtml(k.requirement)} — ${escapeHtml(ai.results?.[k.file-1]?.name||'الشاهد')}<div class="text-slate-600">«${escapeHtml(k.quote)}»</div></div>`).join('')}`:''}
                 <details class="mt-2"><summary class="cursor-pointer font-bold text-indigo-900">عرض تفاصيل قراءة الشواهد</summary><div class="mt-2">${escapeHtml(ai.summary.split('\n\nمبرر الدرجة الاسترشادية:')[0])}</div></details>
@@ -1437,18 +1483,20 @@
         `;
       }).join('');
 
-      const aiLevels=TEACHER_CRITERIA.filter(c=>auditedScore(r.aiAnalyses?.[c.id],c) && r.aiAnalyses[c.id].totalEvidence===(r.attachments?.[c.id]||[]).length);
-      const aiWeighted=aiLevels.length===11?aiLevels.reduce((sum,c)=>sum+auditedScore(r.aiAnalyses[c.id],c)*c.weight/100,0).toFixed(2)+'/5':'غير مكتملة ('+aiLevels.length+'/11)';
-      const aiConfidence=aiLevels.length===11?Math.round(aiLevels.reduce((sum,c)=>sum+advisory(r.aiAnalyses[c.id],c).confidence*c.weight/100,0)):null;
+      const aiLevels=TEACHER_CRITERIA.filter(c=>liveAdvisory(r,c)?.score!=null);
+      const aiWeighted=aiLevels.length===11?aiLevels.reduce((sum,c)=>sum+liveAdvisory(r,c).score*c.weight/100,0).toFixed(2)+'/5':'غير مكتملة ('+aiLevels.length+'/11)';
+      const aiConfidence=aiLevels.length===11?Math.round(aiLevels.reduce((sum,c)=>sum+liveAdvisory(r,c).confidence*c.weight/100,0)):null;
       const visualAuditSummary = `
         <div class="card bg-slate-900 text-white text-xs flex flex-wrap items-center justify-between gap-2">
           <div class="w-full flex flex-wrap items-center justify-between gap-2">
-            <button type="button" onclick="analyzeAllCriteria()" ${activeAnalysis?'disabled':''} class="px-4 py-2 rounded-xl bg-indigo-600 text-white font-bold disabled:opacity-50">🔬 تحليل جميع العناصر</button>
+            <button type="button" onclick="analyzeAllCriteria()" ${activeAnalysis?'disabled':''} class="px-4 py-2 rounded-xl bg-indigo-600 text-white font-bold disabled:opacity-50">🔬 إعادة تحليل جميع العناصر</button>
+            <button type="button" onclick="analyzeMissingCriteria()" ${activeAnalysis?'disabled':''} class="px-3 py-2 rounded-xl bg-teal-700 text-white font-bold disabled:opacity-50">استكمال التحليل الناقص</button>
             <button type="button" onclick="reAuditScores()" ${activeAnalysis?'disabled':''} class="px-3 py-2 rounded-xl bg-slate-700 text-white font-bold disabled:opacity-50">تدقيق الدرجات الاسترشادية</button>
             ${activeAnalysis?'<button type="button" onclick="stopAnalysis()" class="px-3 py-2 rounded-xl bg-amber-700 text-white">إيقاف التحليل</button>':''}
             <span>الدرجة الاسترشادية الموزونة: ${aiWeighted} ${aiConfidence!==null?' • مؤشر الثقة الموزون: '+aiConfidence+'%':''} • للمناقشة فقط، مستقلة عن التقييم الرسمي.</span>
           </div>
           ${activeAnalysis?'<div class="w-full"><p id="analysisProgress" role="status" class="mb-1"></p><div class="h-2 rounded bg-slate-700"><div id="analysisBar" class="h-2 rounded bg-emerald-400" style="width:0%"></div></div></div>':''}
+          <div class="advisory-overview w-full"><div class="advisory-overview-title"><strong>الدرجات الاسترشادية التلقائية</strong><span>${aiLevels.length} / 11 عنصرًا</span></div><div class="advisory-grid">${TEACHER_CRITERIA.map(c=>{const x=autoAdvisoryState(r,c);return `<div class="advisory-cell ${x.cls}"><small>${escapeHtml(c.title)}</small><strong>${x.label}</strong><small>${x.note}</small></div>`;}).join('')}</div><p>تظهر فور انتهاء تحليل كل عنصر، ولا تنتقل إلى درجات التقييم الرسمي. الشرطة تعني عدم توافر سند كافٍ، وليس صفرًا.</p></div>
           <div class="w-full text-slate-200">الثقة = (20% لوجود ممارسة ذات صلة + 70% × نسبة متطلبات المستوى المدعومة) × نسبة القراءة البصرية. مقياس سند الشواهد، وليس احتمال صحة الدرجة. لا تتحول الدرجات الأولية إلى تقييم رسمي.</div><div class="font-bold">🧾 ورقة التحقق البصري (A4): العناصر المحللة ذكيًا ${Object.values(r.aiAnalyses || {}).filter(a=>a?.visualCount || a?.textCount).length} / ${TEACHER_CRITERIA.length}</div>
           <div class="text-emerald-300">إجمالي الشواهد المصنّفة: ${Object.values(r.attachments || {}).reduce((acc, arr) => acc + (Array.isArray(arr) ? arr.length : 0), 0)} • بانتظار التصنيف: ${unmatchedList.length}</div>
         </div>
@@ -1462,7 +1510,7 @@
     function reportRows(rec){
       return TEACHER_CRITERIA.map(c=>{
         const files=Array.isArray(rec?.attachments?.[c.id])?rec.attachments[c.id]:[];
-        const a=rec?.aiAnalyses?.[c.id],adv=a?.totalEvidence===files.length?advisory(a,c):null;
+        const a=currentAnalysis(rec,c),adv=advisory(a,c);
         const sc=validSuggestion(Number(rec?.scores?.[c.id]));
         const visual=Math.min(files.length,Math.max(0,Number(a?.visualCount||0)));
         return {c,files,adv,sc,visual,a};
