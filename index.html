@@ -152,6 +152,11 @@
       <div><span>شواهد غير مصنفة</span><strong id="overviewUnmatched">—</strong></div>
       <div><span>اكتمال التقييم</span><strong id="overviewProgress">—</strong></div>
     </section>
+    <section class="card no-print" aria-label="توزيع مستويات الأداء">
+      <h2 class="font-extrabold text-lg mb-2">خريطة الأداء حسب المعيار</h2>
+      <p class="text-sm text-slate-600 mb-4">الدرجات المدخلة بواسطة المقوّم فقط؛ المعايير غير المقيمة لا تُحسب صفراً.</p>
+      <div id="performanceBars" class="grid grid-cols-1 lg:grid-cols-2 gap-4"></div>
+    </section>
     <div id="tabContent" class="space-y-4"></div>
   </main>
 
@@ -229,7 +234,7 @@
 
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.10-coverage';
+    const BUILD_VERSION = 'v2.11-performance-map';
     const BUILD_REF_COMMIT = '0c2ec64';
 
     const TEACHER_CRITERIA = [
@@ -498,6 +503,12 @@
 
     function syncTopSummary() {
       const res = computeSummary();
+      const bars = document.getElementById('performanceBars');
+      if (bars) bars.innerHTML = TEACHER_CRITERIA.map(c => {
+        const n = Number(state.currentTeacher?.scores?.[c.id]);
+        const rated = Number.isInteger(n) && n>=1 && n<=5;
+        return '<div class="border rounded-xl p-3"><div class="flex justify-between gap-2 text-sm font-bold"><span>'+escapeHtml(c.title)+'</span><span>'+ (rated?n+'/5':'غير مقيم')+'</span></div><div class="h-2 mt-3 rounded-full bg-slate-100 overflow-hidden" role="img" aria-label="'+(rated?n+' من 5':'غير مقيم')+'"><div class="h-full rounded-full bg-teal-600" style="width:'+(rated?n*20:0)+'%"></div></div></div>';
+      }).join('');
       const rec = state.currentTeacher;
       setTxt('overviewRated', res.rated + ' / ' + TEACHER_CRITERIA.length);
       setTxt('overviewEvidence', Object.values(rec?.attachments || {}).reduce((n,a)=>n+(Array.isArray(a)?a.length:0),0));
