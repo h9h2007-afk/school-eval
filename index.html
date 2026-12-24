@@ -644,7 +644,9 @@
         payload?.axes,
         payload?.domains,
         payload?.teacher?.criteria,
-        payload?.data?.criteria
+        payload?.data?.criteria,
+        payload?.result?.criteria,
+        payload?.payload?.criteria
       ].filter(Array.isArray);
 
       for (const list of lists) {
@@ -745,6 +747,8 @@
       visitGroups(payload?.categories);
       visitGroups(payload?.teacher?.criteria);
       visitGroups(payload?.data?.criteria);
+      visitGroups(payload?.result?.criteria);
+      visitGroups(payload?.payload?.criteria);
 
       // 2) القوائم المباشرة أو المفهرسة ككائنات { c_duties: [...] }
       const flatSources = [
@@ -759,7 +763,11 @@
         payload?.teacher?.evidence,
         payload?.teacher?.evidences,
         payload?.data?.evidence,
-        payload?.data?.evidences
+        payload?.data?.evidences,
+        payload?.result?.evidence,
+        payload?.result?.evidences,
+        payload?.payload?.evidence,
+        payload?.payload?.evidences
       ];
 
       for (const src of flatSources) {
@@ -779,7 +787,34 @@
         }
       }
 
-      // إرجاع جميع الشواهد المستخرجة دون إسقاط الملفات التي تعتمد على storagePath أو توقيع لاحق
+      // 3) فحص احتياطي عميق لأي مصفوفة تحتوي كائنات شواهد داخل الرد (بحد أقصى 4 مستويات)
+      if (!result.length && payload && typeof payload === 'object') {
+        const visitedObjs = new Set();
+        const scanDeep = (node, depth = 0, parentMeta = null) => {
+          if (!node || typeof node !== 'object' || depth > 4 || visitedObjs.has(node)) return;
+          visitedObjs.add(node);
+          if (Array.isArray(node)) {
+            node.forEach(el => {
+              if (el && typeof el === 'object' && (pickUrl(el) || el.storagePath || el.storage_path || el.fileName || el.file_name || el.originalName || el.original_name)) {
+                pushIfFile(el, parentMeta);
+              } else {
+                scanDeep(el, depth + 1, parentMeta);
+              }
+            });
+            return;
+          }
+          const nextMeta = {
+            title: String(node.title || node.name || node.criterionTitle || node.criterion_title || parentMeta?.title || '').trim(),
+            key: String(node.key || node.code || node.criterionKey || parentMeta?.key || '').trim(),
+            order: node.order ?? node.index ?? parentMeta?.order ?? null
+          };
+          for (const v of Object.values(node)) {
+            scanDeep(v, depth + 1, nextMeta);
+          }
+        };
+        scanDeep(payload, 0, null);
+      }
+
       return result;
     }
 
@@ -1138,9 +1173,20 @@
         const resp = await res.json().catch(() => ({}));
         if (!res.ok || !resp.ok) throw new Error(resp.error || 'تعذر جلب الشواهد');
         const rawData = resp.data || {};
-        const payload = (rawData && typeof rawData === 'object' && (rawData.criteria || rawData.evidence || rawData.evidences || rawData.files || rawData.items))
-          ? rawData
-          : (rawData.data && typeof rawData.data === 'object' ? rawData.data : rawData);
+        const unwrapPayload = (obj) => {
+          if (!obj || typeof obj !== 'object') return {};
+          if (obj.criteria || obj.evidence || obj.evidences || obj.files || obj.items || obj.elements || obj.attachments) return obj;
+          for (const k of ['data', 'result', 'payload', 'record']) {
+            if (obj[k] && typeof obj[k] === 'object') {
+              const inner = unwrapPayload(obj[k]);
+              if (inner.criteria || inner.evidence || inner.evidences || inner.files || inner.items || inner.elements || inner.attachments) {
+                return inner;
+              }
+            }
+          }
+          return obj;
+        };
+        const payload = unwrapPayload(rawData);
 
         // 1) بناء جدول المعايير من رد «واعد» واستخراج ملفات الشواهد الفعلية فقط
         const criteriaLookup = buildWaedCriteriaLookup(payload);
@@ -1179,10 +1225,16 @@
         syncTopSummary();
         closeModal('waedImportModal');
         switchTab('eval');
-        showToast(
-          `✅ تم نقل ${rawList.length} شاهد حرفيًا لـ «${nextRec.name}» وفق توزيع المعلم (موزعة: ${matched}${unmatched ? ` | بدون تصنيف في واعد: ${unmatched}` : ''}).`,
-          rawList.length ? 'success' : 'warn'
-        );
+        if (!rawList.length) {
+          const keysInfo = Object.keys(payload || {}).slice(0, 8).join(', ') || 'فارغ';
+          console.warn('WAED empty evidence payload keys:', keysInfo, rawData);
+          showToast(`⚠️ لم يُعثر على ملفات شواهد في رد «واعد» (المفاتيح: ${keysInfo}).`, 'warn');
+        } else {
+          showToast(
+            `✅ تم نقل ${rawList.length} شاهد حرفيًا لـ «${nextRec.name}» وفق توزيع المعلم (موزعة: ${matched}${unmatched ? ` | بدون تصنيف في واعد: ${unmatched}` : ''}).`,
+            'success'
+          );
+        }
       } catch (err) {
         showToast(err.message, 'error');
       }
