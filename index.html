@@ -515,16 +515,18 @@
           if (sc <= 2) gaps++;
         }
       }
+      // مقياس التصنيف في الدليل الإرشادي (ص 6): نسبة التحقق = (الدرجة الموزونة / 5) * 100
+      const attainmentPct = rated > 0 ? (total / 5) * 100 : 0;
       let band = 'غير مقيم بعد';
       let bandCls = 'bg-slate-100 text-slate-700';
       if (rated > 0) {
-        if (total >= 4.5) { band = 'مثالي'; bandCls = 'bg-indigo-100 text-indigo-800'; }
-        else if (total >= 3.5) { band = 'تخطى التوقعات'; bandCls = 'bg-emerald-100 text-emerald-800'; }
-        else if (total >= 2.5) { band = 'وافق التوقعات'; bandCls = 'bg-sky-100 text-sky-800'; }
-        else if (total >= 1.5) { band = 'بحاجة إلى تطوير'; bandCls = 'bg-amber-100 text-amber-800'; }
+        if (attainmentPct >= 90) { band = 'مثالي'; bandCls = 'bg-indigo-100 text-indigo-800'; }
+        else if (attainmentPct >= 80) { band = 'تخطى التوقعات'; bandCls = 'bg-emerald-100 text-emerald-800'; }
+        else if (attainmentPct >= 70) { band = 'وافق التوقعات'; bandCls = 'bg-sky-100 text-sky-800'; }
+        else if (attainmentPct >= 60) { band = 'بحاجة إلى تطوير'; bandCls = 'bg-amber-100 text-amber-800'; }
         else { band = 'غير مرضٍ'; bandCls = 'bg-rose-100 text-rose-800'; }
       }
-      return { score: total, rated, strengths, gaps, band, bandCls };
+      return { score: total, attainmentPct, rated, strengths, gaps, band, bandCls };
     }
 
     function syncTopSummary() {
@@ -1424,6 +1426,66 @@ ${details}
       showToast(`تم إلحاق الشاهد «${item.name}» بنجاح.`, 'success');
     }
 
+    // بناء معايير التميز والابتكار والأثر لكل عنصر وفق الدليل الإرشادي (ص 19–25 و67–68)
+    function buildGuidelineExcellencePlan(rec = state.currentTeacher) {
+      const idpFrames = {
+        c_duties: { exp70: 'قيادة مبادرة تعزز الانضباط والالتزام المؤسسي داخل المدرسة', soc20: 'تبادل ممارسات الحوكمة مع الزملاء', form10: 'دورة في أخلاقيات المهنة والأنظمة التعليمية' },
+        c_plc: { exp70: 'تنسيق مجتمع تعلم مهني أو ورشة تطبيقية موثقة الأثر', soc20: 'زيارات تبادلية ومشاركة خبرات مع المنسوبين', form10: 'برنامج تدريبي في التطوير المهني التشاركي' },
+        c_parents: { exp70: 'تفعيل قناة تواصل تفاعلية دورية مع الأسر وقياس أثرها', soc20: 'لقاءات تشاورية مشتركة لمتابعة التعلم', form10: 'ورشة في الشراكة الأسرية الفعالة' },
+        c_strategies: { exp70: 'تطبيق استراتيجيات تدريس متمايزة مع مقارنة قبلية وبعدية', soc20: 'ملاحظة صفية متبادلة لممارسات التعلم النشط', form10: 'برنامج في تصميم التدريس المتمايز' },
+        c_improve_results: { exp70: 'تنفيذ خطط علاجية وإثرائية مبنية على البيانات مع قياس الفاقد', soc20: 'مراجعة دورية للنتائج مع فريق التخصص', form10: 'دورة في قياس الأثر وتحسين التحصيل' },
+        c_lesson_plan: { exp70: 'بناء خطط تعلم مرنة مرتبطة بنواتج التشخيص والتقويم', soc20: 'مراجعة تشاركية للخطط الأسبوعية مع الزملاء', form10: 'ورشة في التخطيط القائم على نواتج التعلم' },
+        c_tech: { exp70: 'ابتكار نشاط أو أداة رقمية تفاعلية ترفع تفاعل المتعلمين', soc20: 'تبادل نماذج التوظيف التقني داخل القسم', form10: 'دورة في توظيف التقنيات التعليمية الحديثة' },
+        c_environment: { exp70: 'تصميم بيئة صفية آمنة وداعمة للانضباط الذاتي وقياس أثرها', soc20: 'جولات إرشادية داخلية لتبادل تهيئة البيئة', form10: 'برنامج في إدارة المناخ الصفي الإيجابي' },
+        c_classroom_mgmt: { exp70: 'تطبيق آلية ضبط صفي إيجابي تعزز المشاركة وتخفض المشتتات', soc20: 'مشاركة تجارب إدارة الصف مع المعلمين الجدد', form10: 'ورشة في استراتيجيات الإدارة الصفية' },
+        c_analysis: { exp70: 'إعداد لوحة تحليل تشخيصي للمهارات وبناء معالجات موجهة', soc20: 'قراءة جماعية لبيانات الاختبارات مع التخصص', form10: 'دورة في تحليل البيانات التربوية' },
+        c_assessment: { exp70: 'تنويع أدوات التقويم التكويني والختامي مع تغذية راجعة موثقة', soc20: 'معايرة مشتركة للمهمات الأدائية والمحكات', form10: 'ورشة في بناء أدوات التقويم الصادقة' }
+      };
+
+      return TEACHER_CRITERIA.map((c, idx) => {
+        const score = Number(rec?.scores?.[c.id] || 0);
+        const evCount = (rec?.attachments?.[c.id] || []).length;
+        const frames = idpFrames[c.id] || {
+          exp70: 'تنفيذ مبادرة صفية موثقة الأثر',
+          soc20: 'مشاركة الخبرات مع الزملاء',
+          form10: 'برنامج تطوير مهني تخصصي'
+        };
+
+        let priority = 'متابعة دورية';
+        let targetLevel = score >= 4 ? 5 : 4;
+        let requirement = 'توثيق الاستدامة ونشر الممارسة كنموذج مرجعي (المستوى 5).';
+
+        if (score > 0 && score <= 2) {
+          priority = 'أولوية قصوى (فجوة أداء)';
+          targetLevel = 3;
+          requirement = 'معالجة الفجوة عبر خطة تصحيحية عاجلة وإرفاق شواهد موثقة للوصول إلى (3) ثم (4).';
+        } else if (score === 3 || score === 0) {
+          priority = evCount <= 1 ? 'أولوية مرتفعة (تثليث الشواهد)' : 'ارتقاء إلى المستوى 4';
+          targetLevel = 4;
+          requirement = evCount <= 1
+            ? 'إضافة شواهد متنوعة (تثليث الأدلة) وإثبات جودة واتساق التنفيذ للارتقاء إلى (4).'
+            : 'إثبات اتساق التطبيق وتجاوز الحد الأدنى مع مؤشر تحسن واضح للوصول إلى (4).';
+        } else if (score === 4) {
+          priority = 'ارتقاء للتميز (المستوى 5)';
+          targetLevel = 5;
+          requirement = 'تقديم مبادرة نوعية أو ممارسة مبتكرة مع قياس أثر موثّق ومستدام على نواتج التعلم.';
+        }
+
+        return {
+          order: idx + 1,
+          id: c.id,
+          title: c.title,
+          weight: c.weight,
+          score,
+          evCount,
+          priority,
+          targetLevel,
+          requirement,
+          ...frames
+        };
+      });
+    }
+
     function renderActiveTab() {
       const root = document.getElementById('tabContent');
       if (!root) return;
@@ -1539,10 +1601,96 @@ ${details}
 
       if (state.activeTab === 'gaps' || state.activeTab === 'idp') {
         const isGaps = state.activeTab === 'gaps';
-        root.innerHTML = `
-          <div class="card">
-            <h2 class="text-lg font-extrabold text-emerald-950 mb-2">${isGaps ? '🎯 خطة تحسين فجوة الأداء' : '📚 خطة التطوير الفردية (IDP 70-20-10)'}</h2>
-            <p class="text-sm text-slate-600">يمكنك مراجعة العناصر ذات الدرجة المنخفضة (1–2) أو الشاهد الفردي وبناء الإجراءات التطويرية المناسبة.</p>
+        const planRows = buildGuidelineExcellencePlan(r);
+        const priorityRows = [...planRows].sort((a, b) => {
+          const rank = (row) => (row.score > 0 && row.score <= 2 ? 0 : row.evCount <= 1 ? 1 : row.score === 3 ? 2 : 3);
+          return rank(a) - rank(b) || a.order - b.order;
+        });
+
+        root.innerHTML = isGaps ? `
+          <div class="card space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <div>
+                <h2 class="text-lg font-extrabold text-emerald-950">🎯 خطة تحسين فجوة الأداء وشروط التميز والابتكار والأثر</h2>
+                <p class="text-xs text-slate-600 mt-0.5">مبنية على الدليل الإرشادي (ص 11، 19–25): المستوى (4) يتطلب اتساقًا وجودة، والمستوى (5) يشترط مبادرة/ابتكارًا وأثرًا موثّقًا.</p>
+              </div>
+              <span class="px-3 py-1 rounded-full bg-emerald-50 text-emerald-900 border border-emerald-200 text-xs font-extrabold">
+                شروط التميز: الابتكار • المبادرة • الأثر الموثق
+              </span>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+              <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <div class="font-extrabold text-slate-900 mb-1">1. شرط التثليث (قبل الدرجة 4)</div>
+                <p class="text-slate-600">تعدد مصادر التحقق وتنوع الشواهد الميدانية بدل الاكتفاء بشاهد فردي واحد.</p>
+              </div>
+              <div class="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200">
+                <div class="font-extrabold text-emerald-950 mb-1">2. شرط الابتكار والمبادرة (للمستوى 5)</div>
+                <p class="text-emerald-900">ممارسة أو مبادرة نوعية تتجاوز الروتين اليومي وتُعتمد كنموذج مرجعي.</p>
+              </div>
+              <div class="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200">
+                <div class="font-extrabold text-indigo-950 mb-1">3. شرط قياس الأثر (للمستوى 5)</div>
+                <p class="text-indigo-900">دليل كمي أو نوعي موثّق يثبت تحسن نواتج التعلم أو استدامة الأداء.</p>
+              </div>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs border-collapse">
+                <thead>
+                  <tr class="bg-emerald-900 text-white">
+                    <th class="p-2.5 border text-right">العنصر</th>
+                    <th class="p-2.5 border text-center">الحالي</th>
+                    <th class="p-2.5 border text-center">الشواهد</th>
+                    <th class="p-2.5 border text-center">المستهدف</th>
+                    <th class="p-2.5 border text-right">الأولوية</th>
+                    <th class="p-2.5 border text-right">متطلب الارتقاء وشروط التميز والأثر</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${priorityRows.map(row => `
+                    <tr class="hover:bg-slate-50">
+                      <td class="p-2.5 border font-bold text-slate-900">#${row.order} ${escapeHtml(row.title)} <span class="text-slate-400">(${row.weight}%)</span></td>
+                      <td class="p-2.5 border text-center font-extrabold">${row.score || '—'}/5</td>
+                      <td class="p-2.5 border text-center font-bold">${row.evCount}</td>
+                      <td class="p-2.5 border text-center font-extrabold text-emerald-800">${row.targetLevel}/5</td>
+                      <td class="p-2.5 border font-bold text-amber-900">${escapeHtml(row.priority)}</td>
+                      <td class="p-2.5 border text-slate-700">${escapeHtml(row.requirement)}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>` : `
+          <div class="card space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <div>
+                <h2 class="text-lg font-extrabold text-emerald-950">📚 خطة التطوير الفردية (IDP 70-20-10)</h2>
+                <p class="text-xs text-slate-600 mt-0.5">مواءمة مع الدليل الإرشادي (ص 67–68) عبر ربط التعلم التجريبي (70%) والاجتماعي (20%) والنظامي (10%) بشروط التميز والأثر.</p>
+              </div>
+              <span class="px-3 py-1 rounded-full bg-indigo-50 text-indigo-900 border border-indigo-200 text-xs font-extrabold">
+                11 عنصرًا • أثر موثّق
+              </span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs border-collapse">
+                <thead>
+                  <tr class="bg-slate-900 text-white">
+                    <th class="p-2.5 border text-right">العنصر</th>
+                    <th class="p-2.5 border text-right">التعلم التجريبي (70%) — مبادرة وأثر</th>
+                    <th class="p-2.5 border text-right">التعلم الاجتماعي (20%)</th>
+                    <th class="p-2.5 border text-right">التعلم النظامي (10%)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${planRows.map(row => `
+                    <tr class="hover:bg-slate-50">
+                      <td class="p-2.5 border font-bold text-slate-900">#${row.order} ${escapeHtml(row.title)}</td>
+                      <td class="p-2.5 border text-emerald-950 font-medium">${escapeHtml(row.exp70)}</td>
+                      <td class="p-2.5 border text-slate-700">${escapeHtml(row.soc20)}</td>
+                      <td class="p-2.5 border text-slate-700">${escapeHtml(row.form10)}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
           </div>`;
         return;
       }
