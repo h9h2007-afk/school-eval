@@ -234,7 +234,7 @@
 
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.15-audited-review';
+    const BUILD_VERSION = 'v2.16-traceable-review';
     const BUILD_REF_COMMIT = '0c2ec64';
 
     const TEACHER_CRITERIA = [
@@ -448,20 +448,26 @@
       c_assessment:{3:['أدوات مناسبة على أسس علمية','أساليب مرتبطة بالأهداف والمخرجات'],4:['تقويم متنوع مرتبط بالأهداف','تتبع منتظم للتقدم','تحسين التدريس','مشاركة النتائج'],5:['أدوات مبتكرة متبناة','مبادرات توظف نتائج التقويم استراتيجيا','أثر مستدام']}
     };
     const normalizeQuote=v=>String(v||'').replace(/\s+/g,' ').trim();
+    function supportsCondition(req,quote) {
+      if(/مواعيد/.test(req) && !/(?:سجل (?:دوام|حضور)|التزم (?:بالمواعيد|بالوقت)|في الوقت المحدد|في موعده|حضور موثق|حضر في الوقت|التزام زمني)/.test(quote))return false;
+      if(/بيئة تعزز الفهم/.test(req) && !/(?:نفذ|تنفيذ|طبق|تطبيق|مارس|ممارسة|شارك|مشاركة|ملاحظة صفية|صور توثيقية|نشاط فعلي)/.test(quote))return false;
+      if(/بيئة تعزز الفهم/.test(req) && /(?:تخطيط|إعداد خطة|مقياس أنماط)/.test(quote) && !/(?:نفذ (?:النشاط|الإجراء|الدرس)|تنفيذ (?:الأنشطة|الإجراءات|الدرس)|مشاركة الطلاب|ملاحظة صفية|تحسن الفهم)/.test(quote))return false;
+      return true;
+    }
     function validateAudit(c, result, evidence) {
       const score=validSuggestion(result?.score);
-      if(score===null || score<3)return {score:null,reason:'لم يثبت مستوى إيجابي كامل من الشواهد؛ أي ملاحظة قصور تتطلب تحقق المقوّم البشري.'};
+      if(score===null || score<3)return {score:null,reason:'لم يثبت مستوى إيجابي كامل من الشواهد؛ أي ملاحظة قصور تتطلب تحقق المقوّم البشري. '+(typeof result?.reason==='string'?result.reason.slice(0,900):'')};
       const requirements=SCORE_REQUIREMENTS[c.id]?.[score]||[];
       const checks=result.checks;
-      const approved=requirements.length&&Array.isArray(checks)&&requirements.every((req,i)=>{
-        const check=checks.find(x=>x.index===i+1);
+      const missing=requirements.filter((req,i)=>{
+        const check=Array.isArray(checks)?checks.find(x=>x.index===i+1):null;
         const n=check?.file, quote=normalizeQuote(check?.quote);
-        return check?.supported===true && Number.isInteger(n)&&n>=1&&n<=evidence.length&&quote.length>=12 &&
+        return !(check?.supported===true && supportsCondition(req,quote) && Number.isInteger(n)&&n>=1&&n<=evidence.length&&quote.length>=12 &&
           normalizeQuote(evidence[n-1].summary).includes(quote) &&
           (!/(منتظم|دوري|مستدام|مستمرة|انتظام)/.test(req) || /(?:تواريخ|أسبوعي|اسبوعي|يومي|شهري|على مدار|خلال عدة|مرات|متكرر|فترات|أسابيع|اسابيع|فصلين|متابعة مستمرة|مقارنات زمنية)/.test(quote)) &&
-          !/(لا (يثبت|يوضح|يظهر|يوفر|يدل|يؤكد)|لم (يثبت|يظهر|يتضح|يتم|تظهر|تتوفر)|غير (واضح|متوفر|كاف)|نقص|غياب|يفتقر)/.test(quote);
+          !/(لا (يثبت|يوضح|يظهر|يوفر|يدل|يؤكد)|لم (يثبت|يظهر|يتضح|يتم|تظهر|تتوفر)|غير (واضح|متوفر|كاف)|نقص|غياب|يفتقر)/.test(quote));
       });
-      if(!approved)return {score:null,reason:'لم يثبت التدقيق جميع متطلبات المستوى بأقوال موثقة من الملاحظات. تحتاج النتيجة إلى مراجعة بشرية.'};
+      if(!requirements.length||missing.length)return {score:null,reason:'تحتاج المراجعة إلى إثبات: '+(missing.join('، ')||'وصف المستوى')+'. لا يُستنتج قصور من ذلك.'};
       return {score,reason:result.reason||'تطابقت المتطلبات مع الملاحظات الموثقة.',checks};
     }
     async function auditCriterionScore(c,results){
@@ -474,7 +480,7 @@
       const result=JSON.parse(answer.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));
       return validateAudit(c,result,results);
     }
-    function auditedScore(a){return a?.auditVersion===2?validSuggestion(a.suggestedScore):null;}
+    function auditedScore(a,c){return a?.auditVersion===2&&c&&a.results?validateAudit(c,{score:a.suggestedScore,reason:a.reason,checks:a.checks},a.results).score:null;}
     async function reAuditScores(){
       if(activeAnalysis)return;
       const r=state.currentTeacher;
@@ -530,17 +536,17 @@
         job.done++;updateAnalysisProgress(job);
       }
       if(job.cancelled || state.currentTeacher!==r)return;
-      let suggestedScore=null,reason='لا يمكن تحديد مستوى موثوق من الشواهد المتاحة.';
+      let suggestedScore=null,checks=[],reason='لا يمكن تحديد مستوى موثوق من الشواهد المتاحة.';
       if(visual===evs.length && !failed){
         try{
           const assessment=await auditCriterionScore(c,results);
-          suggestedScore=assessment.score;
+          suggestedScore=assessment.score;checks=assessment.checks||[];
           reason=assessment.reason||reason;
         }catch(e){reason='تعذر تجميع التحليل؛ تبقى الدرجة غير محددة.';}
       }else reason='القراءة البصرية غير مكتملة؛ لا تُقترح درجة.';
       if(job.cancelled || state.currentTeacher!==r)return;
       const summary='إجمالي الشواهد: '+evs.length+' | تحليل بالمرفقات: '+visual+' | تحليل نصي: '+textual+' | لم يكتمل: '+failed+'\n'+results.map((a,i)=>'الشاهد '+(i+1)+' — '+a.name+'\n'+(a.ok?a.summary:'تعذر: '+a.summary)).join('\n\n')+'\n\nمبرر الدرجة الاسترشادية: '+reason+'\nتظل الدرجة الرسمية بيد المقوّم.';
-      r.aiAnalyses={...(r.aiAnalyses||{}),[c.id]:{mode:visual?'vision':'text_or_meta',totalEvidence:evs.length,visualCount:visual,textCount:textual,failedCount:failed,summary,suggestedScore,reason,results,auditVersion:2,at:new Date().toISOString()}};
+      r.aiAnalyses={...(r.aiAnalyses||{}),[c.id]:{mode:visual?'vision':'text_or_meta',totalEvidence:evs.length,visualCount:visual,textCount:textual,failedCount:failed,summary,suggestedScore,reason,checks,results,auditVersion:2,at:new Date().toISOString()}};
       persistLocal();renderActiveTab();updateAnalysisProgress(job);
     }
     async function runEvidenceAnalysis(criteria){
@@ -1210,15 +1216,17 @@
             </div>
             ${ai?.summary ? `
               <div class="text-xs bg-indigo-50/70 border border-indigo-200 rounded-xl p-2.5 text-slate-800 whitespace-pre-wrap">
-                <div class="font-extrabold text-indigo-950 mb-1">نتيجة التحليل الذكي — ${auditedScore(ai) ? `درجة استرشادية: ${ai.suggestedScore}/5` : 'المستوى غير محدد'} (غير معتمدة)</div>
-                ${escapeHtml(ai.auditVersion===2?ai.summary:ai.summary.split('\n\nمبرر الدرجة الاسترشادية:')[0])}
+                <div class="font-extrabold text-indigo-950 mb-1">نتيجة التحليل الذكي — ${auditedScore(ai,c) ? `درجة استرشادية: ${ai.suggestedScore}/5` : 'المستوى غير محدد'} (غير معتمدة)</div>
+                ${escapeHtml(ai.summary.split('\n\nمبرر الدرجة الاسترشادية:')[0])}
+                <div class="mt-2 font-bold">مبرر التدقيق: ${escapeHtml(ai.auditVersion===2?validateAudit(c,{score:ai.suggestedScore,reason:ai.reason,checks:ai.checks},ai.results||[]).reason:'أعد تدقيق النتائج لتحديد المستوى.')}</div>
+                ${auditedScore(ai,c) && Array.isArray(ai.checks)?`<div class="mt-2 border-t pt-2 font-semibold">الاستدلال على متطلبات المستوى</div>${ai.checks.map(k=>`<div class="mt-1">• ${escapeHtml(SCORE_REQUIREMENTS[c.id][ai.suggestedScore][k.index-1]||'')} — ${escapeHtml(ai.results?.[k.file-1]?.name||'الشاهد')}<div class="text-slate-600">«${escapeHtml(k.quote)}»</div></div>`).join('')}`:''}
               </div>
             ` : ''}
           </div>
         `;
       }).join('');
 
-      const aiLevels=TEACHER_CRITERIA.filter(c=>auditedScore(r.aiAnalyses?.[c.id]) && r.aiAnalyses[c.id].totalEvidence===(r.attachments?.[c.id]||[]).length && r.aiAnalyses[c.id].visualCount===r.aiAnalyses[c.id].totalEvidence);
+      const aiLevels=TEACHER_CRITERIA.filter(c=>auditedScore(r.aiAnalyses?.[c.id],c) && r.aiAnalyses[c.id].totalEvidence===(r.attachments?.[c.id]||[]).length && r.aiAnalyses[c.id].visualCount===r.aiAnalyses[c.id].totalEvidence);
       const aiWeighted=aiLevels.length===11?aiLevels.reduce((sum,c)=>sum+r.aiAnalyses[c.id].suggestedScore*c.weight/100,0).toFixed(2)+'/5':'غير مكتملة ('+aiLevels.length+'/11)';
       const visualAuditSummary = `
         <div class="card bg-slate-900 text-white text-xs flex flex-wrap items-center justify-between gap-2">
