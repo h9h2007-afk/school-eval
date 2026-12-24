@@ -234,7 +234,7 @@
 
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.14-bulk-review';
+    const BUILD_VERSION = 'v2.15-audited-review';
     const BUILD_REF_COMMIT = '0c2ec64';
 
     const TEACHER_CRITERIA = [
@@ -433,9 +433,71 @@
       if (!res.ok || data.ok===false || !answer) throw Error('تعذر رد التحليل ('+res.status+')');
       return parseAnalysisJson(answer);
     }
+    // Each proposed level must satisfy every distinct requirement in the guide summary.
+    const SCORE_REQUIREMENTS={
+      c_duties:{3:['أداء الواجبات الأساسية','الالتزام بالمواعيد'],4:['التزام كامل','مبادرة','دعم الزملاء','حلول استباقية'],5:['قدوة','ابتكار متبنى','أثر جماعي مستدام']},
+      c_plc:{3:['مشاركة منتظمة','تعاون وتبادل معرفة'],4:['تنظيم أنشطة مهنية','نقل الخبرات','حلول مشتركة'],5:['قيادة مبادرات وأدوات متبناة','نقل أثر المشاركة']},
+      c_parents:{3:['تواصل منتظم عند الحاجة','معلومات واضحة'],4:['تواصل دوري','تحليلات وتوصيات','شراكة أسرية'],5:['مبادرات مبتكرة متبناة','شراكة مستدامة ذات أثر ملموس']},
+      c_strategies:{3:['استراتيجيات متنوعة مناسبة','انتظام التطبيق'],4:['تنويع فعال','مراعاة الفروق','مشاركة الممارسات'],5:['استراتيجيات مبتكرة متبناة','مبادرات ذات أثر مستدام']},
+      c_improve_results:{3:['دعم إضافي','أهداف لتحسين الأداء'],4:['تشخيص','خطط علاجية','متابعة','تحسن ملحوظ'],5:['برامج علاجية مبتكرة متبناة','تحسن مستدام']},
+      c_lesson_plan:{3:['أهداف واضحة محددة','مراعاة الفروق','تغطية المحتوى'],4:['خطط متكاملة','أنشطة إثرائية','مراجعة مستمرة وفق نتائج التقويم','مشاركة الزملاء'],5:['نماذج تخطيط متقدمة مرنة متبناة','مبادرات جماعية','أثر مستدام']},
+      c_tech:{3:['استخدام منتظم','ملاءمة الوسيلة للمحتوى'],4:['توظيف فعال','تكييف الوسائل','تدريب الزملاء'],5:['ابتكار أدوات ومبادرات تقنية متبناة','أثر مستدام']},
+      c_environment:{3:['بيئة تعزز الفهم','مراعاة الفروق'],4:['بيئة آمنة تفاعلية','تعاون','انضباط ذاتي'],5:['بيئات مبتكرة متبناة','مبادرات ذات أثر مستدام']},
+      c_classroom_mgmt:{3:['إدارة الصف بفاعلية','توجيه المتعلمين لتطبيق القواعد'],4:['إدارة تشاركية','انضباط ذاتي','الحد من السلوك السلبي','تعاون مع الزملاء'],5:['نماذج مبتكرة متبناة','مبادرات مدرسية','أثر ملموس في الانضباط الذاتي']},
+      c_analysis:{3:['تحليل أساسي','استخدام بعض الأدوات المتاحة'],4:['تحليل دوري متعدد المصادر','تشخيص الاحتياجات','تقارير ومعالجات','مشاركة الزملاء'],5:['أدوات مبتكرة متبناة','مبادرات تحول البيانات إلى قرارات','أثر مستدام']},
+      c_assessment:{3:['أدوات مناسبة على أسس علمية','أساليب مرتبطة بالأهداف والمخرجات'],4:['تقويم متنوع مرتبط بالأهداف','تتبع منتظم للتقدم','تحسين التدريس','مشاركة النتائج'],5:['أدوات مبتكرة متبناة','مبادرات توظف نتائج التقويم استراتيجيا','أثر مستدام']}
+    };
+    const normalizeQuote=v=>String(v||'').replace(/\s+/g,' ').trim();
+    function validateAudit(c, result, evidence) {
+      const score=validSuggestion(result?.score);
+      if(score===null || score<3)return {score:null,reason:'لم يثبت مستوى إيجابي كامل من الشواهد؛ أي ملاحظة قصور تتطلب تحقق المقوّم البشري.'};
+      const requirements=SCORE_REQUIREMENTS[c.id]?.[score]||[];
+      const checks=result.checks;
+      const approved=requirements.length&&Array.isArray(checks)&&requirements.every((req,i)=>{
+        const check=checks.find(x=>x.index===i+1);
+        const n=check?.file, quote=normalizeQuote(check?.quote);
+        return check?.supported===true && Number.isInteger(n)&&n>=1&&n<=evidence.length&&quote.length>=12 &&
+          normalizeQuote(evidence[n-1].summary).includes(quote) &&
+          (!/(منتظم|دوري|مستدام|مستمرة|انتظام)/.test(req) || /(?:تواريخ|أسبوعي|اسبوعي|يومي|شهري|على مدار|خلال عدة|مرات|متكرر|فترات|أسابيع|اسابيع|فصلين|متابعة مستمرة|مقارنات زمنية)/.test(quote)) &&
+          !/(لا (يثبت|يوضح|يظهر|يوفر|يدل|يؤكد)|لم (يثبت|يظهر|يتضح|يتم|تظهر|تتوفر)|غير (واضح|متوفر|كاف)|نقص|غياب|يفتقر)/.test(quote);
+      });
+      if(!approved)return {score:null,reason:'لم يثبت التدقيق جميع متطلبات المستوى بأقوال موثقة من الملاحظات. تحتاج النتيجة إلى مراجعة بشرية.'};
+      return {score,reason:result.reason||'تطابقت المتطلبات مع الملاحظات الموثقة.',checks};
+    }
+    async function auditCriterionScore(c,results){
+      const requirements=SCORE_REQUIREMENTS[c.id];
+      const prompt=rubricPrompt(c)+'\nأنت مدقق مستقل لاقتراح الدرجة. قيّم فقط الملاحظات المستخرجة من الملفات أدناه. لا تعتمد اقتراح الدرجة السابق. لا تقترح 1 أو 2 تلقائيا؛ تحتاج تلك الأحكام إلى تحقق بشري مستقل. اختر أعلى مستوى 3 أو 4 أو 5 تثبت كل متطلباته صراحة، أو null. إذا وصف المرفق تجربة واحدة فلا يثبت الانتظام أو الاستدامة. لا تستنتج التنفيذ من وجود خطة فقط. وجود عنوان أو هدف أو غياب معلومة ليس إثباتًا. لا تفترض أن نشاطا حدث فعلا من مجرد اقتراحه. لا تعتبر تعدد الملفات كفاية تلقائية. هذه قائمة المتطلبات، ورقم كل شرط يبدأ من 1 في المستوى: '+JSON.stringify(requirements)+'\nأجب JSON فقط بصيغة {"summary":"مراجعة","score":null,"reason":"مبرر موجز","checks":[{"index":1,"supported":true,"file":1,"quote":"اقتباس حرفي إيجابي متصل من ملاحظة الملف يؤيد الشرط"}]}. عند اقتراح مستوى يجب أن تغطي checks كل شروطه دون استثناء. استخدم رقم الملف فقط. الملاحظات: '+JSON.stringify(results.map((a,i)=>({file:i+1,summary:a.summary})));
+      const res=await fetch('/api/gemini',{method:'POST',headers:{'Content-Type':'application/json','X-School-Code':getProxySchoolCode()},body:JSON.stringify({contents:[{role:'user',parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json'}})});
+      const data=await res.json(), cand=data?.candidates?.[0];
+      if(!res.ok||cand?.finishReason!=='STOP')throw Error('تعذر تدقيق المستوى');
+      const answer=cand.content.parts.filter(p=>!p.thought&&typeof p.text==='string').map(p=>p.text).join('');
+      const result=JSON.parse(answer.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));
+      return validateAudit(c,result,results);
+    }
+    function auditedScore(a){return a?.auditVersion===2?validSuggestion(a.suggestedScore):null;}
+    async function reAuditScores(){
+      if(activeAnalysis)return;
+      const r=state.currentTeacher;
+      const work=TEACHER_CRITERIA.filter(c=>{const a=r.aiAnalyses?.[c.id];return a?.results?.length&&a.visualCount===a.totalEvidence&&a.totalEvidence===(r.attachments?.[c.id]||[]).length;});
+      if(!work.length)return showToast('حلل الشواهد بصريًا أولاً','warn');
+      const job={teacher:r,total:work.length,done:0,success:0,failed:0,cancelled:false,kind:'audit'};
+      activeAnalysis=job;renderActiveTab();updateAnalysisProgress(job);
+      try{
+        let cursor=0;
+        async function worker(){while(!job.cancelled&&state.currentTeacher===r&&cursor<work.length){
+          const c=work[cursor++],a=r.aiAnalyses[c.id];
+          try{
+            const audit=await auditCriterionScore(c,a.results);
+            if(!job.cancelled&&state.currentTeacher===r){a.suggestedScore=audit.score;a.reason=audit.reason;a.checks=audit.checks||[];a.auditVersion=2;a.summary=a.summary.split('\n\nمبرر الدرجة الاسترشادية:')[0]+'\n\nمبرر الدرجة الاسترشادية: '+audit.reason+'\nتظل الدرجة الرسمية بيد المقوّم.';persistLocal();job.success++;}
+          }catch(e){a.suggestedScore=null;a.auditVersion=2;a.reason='تعذر التدقيق الآلي؛ يلزم مراجعة بشرية.';a.summary=a.summary.split('\n\nمبرر الدرجة الاسترشادية:')[0]+'\n\nمبرر الدرجة الاسترشادية: '+a.reason;persistLocal();job.failed++;}
+          job.done++;renderActiveTab();updateAnalysisProgress(job);
+        }}
+        await Promise.all([worker(),worker()]);
+      }finally{activeAnalysis=null;renderActiveTab();showToast('انتهى تدقيق الدرجات: '+job.success+' عنصرًا','success');}
+    }
     function updateAnalysisProgress(job) {
       if (activeAnalysis!==job) return;
-      setTxt('analysisProgress','تمت محاولة '+job.done+' من '+job.total+' شاهد • '+job.success+' ناجح • '+job.failed+' غير مكتمل'+(job.cancelled?' • إيقاف بعد الطلب الجاري':''));
+      setTxt('analysisProgress','تمت محاولة '+job.done+' من '+job.total+(job.kind==='audit'?' عنصر • ':' شاهد • ')+job.success+' ناجح • '+job.failed+' غير مكتمل'+(job.cancelled?' • إيقاف بعد الطلب الجاري':''));
       const bar=document.getElementById('analysisBar');
       if(bar) bar.style.width=(job.total?100*job.done/job.total:0)+'%';
     }
@@ -471,14 +533,14 @@
       let suggestedScore=null,reason='لا يمكن تحديد مستوى موثوق من الشواهد المتاحة.';
       if(visual===evs.length && !failed){
         try{
-          const assessment=results.length===1?results[0]:await requestEvidenceAnalysis(rubricPrompt(c)+'\nقيّم مجموع الملاحظات الموثقة التالية مجتمعة. لا تتخذ أعلى درجة منفردة آليًا، ولا تعدّل أي درجة رسمية. لا تفترض استمرارية الممارسة أو الأثر دون شواهد. الملاحظات: '+JSON.stringify(results.map((a,i)=>({number:i+1,summary:a.summary}))));
-          suggestedScore=assessment.reason?validSuggestion(assessment.score):null;
+          const assessment=await auditCriterionScore(c,results);
+          suggestedScore=assessment.score;
           reason=assessment.reason||reason;
         }catch(e){reason='تعذر تجميع التحليل؛ تبقى الدرجة غير محددة.';}
       }else reason='القراءة البصرية غير مكتملة؛ لا تُقترح درجة.';
       if(job.cancelled || state.currentTeacher!==r)return;
       const summary='إجمالي الشواهد: '+evs.length+' | تحليل بالمرفقات: '+visual+' | تحليل نصي: '+textual+' | لم يكتمل: '+failed+'\n'+results.map((a,i)=>'الشاهد '+(i+1)+' — '+a.name+'\n'+(a.ok?a.summary:'تعذر: '+a.summary)).join('\n\n')+'\n\nمبرر الدرجة الاسترشادية: '+reason+'\nتظل الدرجة الرسمية بيد المقوّم.';
-      r.aiAnalyses={...(r.aiAnalyses||{}),[c.id]:{mode:visual?'vision':'text_or_meta',totalEvidence:evs.length,visualCount:visual,textCount:textual,failedCount:failed,summary,suggestedScore,reason,results,at:new Date().toISOString()}};
+      r.aiAnalyses={...(r.aiAnalyses||{}),[c.id]:{mode:visual?'vision':'text_or_meta',totalEvidence:evs.length,visualCount:visual,textCount:textual,failedCount:failed,summary,suggestedScore,reason,results,auditVersion:2,at:new Date().toISOString()}};
       persistLocal();renderActiveTab();updateAnalysisProgress(job);
     }
     async function runEvidenceAnalysis(criteria){
@@ -1148,20 +1210,21 @@
             </div>
             ${ai?.summary ? `
               <div class="text-xs bg-indigo-50/70 border border-indigo-200 rounded-xl p-2.5 text-slate-800 whitespace-pre-wrap">
-                <div class="font-extrabold text-indigo-950 mb-1">نتيجة التحليل الذكي — ${validSuggestion(ai.suggestedScore) ? `درجة استرشادية: ${ai.suggestedScore}/5` : 'المستوى غير محدد'} (غير معتمدة)</div>
-                ${escapeHtml(ai.summary)}
+                <div class="font-extrabold text-indigo-950 mb-1">نتيجة التحليل الذكي — ${auditedScore(ai) ? `درجة استرشادية: ${ai.suggestedScore}/5` : 'المستوى غير محدد'} (غير معتمدة)</div>
+                ${escapeHtml(ai.auditVersion===2?ai.summary:ai.summary.split('\n\nمبرر الدرجة الاسترشادية:')[0])}
               </div>
             ` : ''}
           </div>
         `;
       }).join('');
 
-      const aiLevels=TEACHER_CRITERIA.filter(c=>validSuggestion(r.aiAnalyses?.[c.id]?.suggestedScore) && r.aiAnalyses[c.id].totalEvidence===(r.attachments?.[c.id]||[]).length && r.aiAnalyses[c.id].visualCount===r.aiAnalyses[c.id].totalEvidence);
+      const aiLevels=TEACHER_CRITERIA.filter(c=>auditedScore(r.aiAnalyses?.[c.id]) && r.aiAnalyses[c.id].totalEvidence===(r.attachments?.[c.id]||[]).length && r.aiAnalyses[c.id].visualCount===r.aiAnalyses[c.id].totalEvidence);
       const aiWeighted=aiLevels.length===11?aiLevels.reduce((sum,c)=>sum+r.aiAnalyses[c.id].suggestedScore*c.weight/100,0).toFixed(2)+'/5':'غير مكتملة ('+aiLevels.length+'/11)';
       const visualAuditSummary = `
         <div class="card bg-slate-900 text-white text-xs flex flex-wrap items-center justify-between gap-2">
           <div class="w-full flex flex-wrap items-center justify-between gap-2">
             <button type="button" onclick="analyzeAllCriteria()" ${activeAnalysis?'disabled':''} class="px-4 py-2 rounded-xl bg-indigo-600 text-white font-bold disabled:opacity-50">🔬 تحليل جميع العناصر</button>
+            <button type="button" onclick="reAuditScores()" ${activeAnalysis?'disabled':''} class="px-3 py-2 rounded-xl bg-slate-700 text-white font-bold disabled:opacity-50">تدقيق الدرجات الاسترشادية</button>
             ${activeAnalysis?'<button type="button" onclick="stopAnalysis()" class="px-3 py-2 rounded-xl bg-amber-700 text-white">إيقاف التحليل</button>':''}
             <span>الدرجة الاسترشادية الموزونة: ${aiWeighted} • مستقلة عن التقييم الرسمي.</span>
           </div>
