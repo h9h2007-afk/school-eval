@@ -779,6 +779,10 @@
         const res = await fetch('/api/cloud', { method: 'GET' });
         const data = await res.json();
         state.cloud.configured = Boolean(data.configured);
+        // استعادة الجلسة السحابية تلقائيًا عند فتح الصفحة إذا كان هناك رمز دخول محفوظ
+        if (state.cloud.configured && state.cloud.token) {
+          await syncPullFromCloud(false);
+        }
       } catch (_) {
         state.cloud.configured = false;
       }
