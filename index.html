@@ -229,7 +229,7 @@
 
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.9-rubric-complete';
+    const BUILD_VERSION = 'v2.10-coverage';
     const BUILD_REF_COMMIT = '0c2ec64';
 
     const TEACHER_CRITERIA = [
@@ -328,14 +328,11 @@
 
     function getCriterionConfidenceBadge(cid, rec = state.currentTeacher) {
       const evs = Array.isArray(rec?.attachments?.[cid]) ? rec.attachments[cid] : [];
-      if (!evs.length) return { label: 'بلا شواهد', cls: 'bg-slate-100 text-slate-600' };
-      const analyzed = evs.filter(e => e?.analysis || multimodalReadCache.has(`${cid}:${e?.name || ''}`));
-      const hasVision = analyzed.some(e => e?.analysis?.mode === 'vision' || Number(e?.analysis?.pagesRead || 0) > 0);
-      if (hasVision) return { label: 'ثقة مرتفعة (قراءة بصرية)', cls: 'bg-emerald-100 text-emerald-900' };
-      if (analyzed.length || evs.some(e => String(e?.extractedText || '').trim())) {
-        return { label: 'ثقة متوسطة (نص/تحليل)', cls: 'bg-sky-100 text-sky-900' };
-      }
-      return { label: 'ثقة منخفضة (اسم الملف فقط)', cls: 'bg-amber-100 text-amber-900' };
+      if (!evs.length) return {label:'بلا شواهد — لا حكم على الأداء',cls:'bg-slate-100 text-slate-600'};
+      const ai = rec?.aiAnalyses?.[cid];
+      if (!ai || ai.totalEvidence !== evs.length) return {label:'تحتاج مراجعة المحتوى',cls:'bg-slate-100 text-slate-700'};
+      const read = Number(ai.visualCount || 0)+Number(ai.textCount || 0);
+      return {label:'تغطية التحليل: '+read+'/'+evs.length,cls:read===evs.length?'bg-emerald-100 text-emerald-900':'bg-amber-100 text-amber-900'};
     }
 
     function renderWaedTeachersList(filterText = '') {
