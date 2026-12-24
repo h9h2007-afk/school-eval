@@ -776,12 +776,14 @@
     // =========================================================================
     async function checkCloudHealth() {
       try {
-        const res = await fetch('/api/cloud', { method: 'GET' });
-        const data = await res.json();
-        state.cloud.configured = Boolean(data.configured);
-        // استعادة الجلسة السحابية تلقائيًا عند فتح الصفحة إذا كان هناك رمز دخول محفوظ
-        if (state.cloud.configured && state.cloud.token) {
-          await syncPullFromCloud(false);
+        const res = await fetch('/api/cloud', { method: 'GET', cache: 'no-store' });
+        if (res.ok) {
+          const data = await res.json();
+          state.cloud.configured = Boolean(data.configured);
+          // استعادة الجلسة السحابية تلقائيًا عند فتح الصفحة إذا كان هناك رمز دخول محفوظ
+          if (state.cloud.configured && state.cloud.token) {
+            await syncPullFromCloud(false);
+          }
         }
       } catch (_) {
         state.cloud.configured = false;
@@ -807,19 +809,26 @@
       }
     }
 
-    function openCloudAuthModal() {
+    async function openCloudAuthModal() {
       const notice = document.getElementById('cloudAuthNotice');
       const passWrap = document.getElementById('authPasscodeWrap');
+      // إظهار خانة الرقم السري دائمًا حتى لا تختفي بسبب تأخر رد الخادم
+      if (passWrap) passWrap.classList.remove('hidden');
+      document.getElementById('cloudAuthModal').classList.remove('hidden');
+
+      if (!state.cloud.configured) {
+        notice.textContent = '⏳ جاري التحقق من الاتصال بخادم السحابة (/api/cloud)...';
+        notice.className = 'text-xs font-bold rounded-xl p-3 mb-3 bg-blue-50 text-blue-800 border border-blue-200';
+        await checkCloudHealth();
+      }
+
       if (state.cloud.configured) {
         notice.textContent = '✅ خادم Supabase متصل. اختر دورك وأدخل الرمز السري المحدد في Vercel.';
         notice.className = 'text-xs font-bold rounded-xl p-3 mb-3 bg-emerald-50 text-emerald-800 border border-emerald-200';
-        passWrap.classList.remove('hidden');
       } else {
-        notice.textContent = '💡 الوضع المحلي نشط؛ يمكنك تبديل الدور لتجربة الصلاحيات، وعند إضافة متغيرات Supabase في Vercel سيعمل التشفير الكامل تلقائيًا.';
-        notice.className = 'text-xs font-bold rounded-xl p-3 mb-3 bg-blue-50 text-blue-800 border border-blue-200';
-        passWrap.classList.add('hidden');
+        notice.textContent = '⚠️ لم يتأكد الاتصال التلقائي بـ Supabase بعد. يمكنك إدخال الرمز السري والمحاولة مباشرةً، أو التأكد من متغيرات البيئة في Vercel.';
+        notice.className = 'text-xs font-bold rounded-xl p-3 mb-3 bg-amber-50 text-amber-800 border border-amber-200';
       }
-      document.getElementById('cloudAuthModal').classList.remove('hidden');
     }
 
     async function submitCloudLogin() {
@@ -827,12 +836,8 @@
       const displayName = document.getElementById('authDisplayName').value.trim() || (role === 'principal' ? 'مدير المدرسة' : 'وكيل الشؤون التعليمية');
       const passcode = document.getElementById('authPasscode').value.trim();
 
-      if (!state.cloud.configured) {
-        state.cloud.user = { role, roleLabel: role === 'principal' ? 'مدير المدرسة' : 'وكيل', name: displayName };
-        state.cloud.connected = false;
-        closeModal('cloudAuthModal');
-        updateCloudBarUI();
-        showToast(`تم تفعيل دور (${displayName}) محليًا.`, 'info');
+      if (!passcode) {
+        showToast('يرجى إدخال رمز الدخول السري للدور أولًا.', 'warn');
         return;
       }
 
@@ -844,6 +849,7 @@
         });
         const data = await res.json();
         if (!res.ok || !data.ok) throw new Error(data.error || 'فشل تسجيل الدخول');
+        state.cloud.configured = true;
         state.cloud.token = data.token;
         state.cloud.user = data.user;
         state.cloud.connected = true;
