@@ -636,17 +636,17 @@
           if (nc && haystack.includes(nc)) return c.id;
         }
         const keywordMap = [
-          ['c_duties', ['واجبات', 'انضباط', 'دوام', 'حضور', 'انتماء', 'سلوك وظيفي', 'تعميم', 'توقيع']],
-          ['c_plc', ['مجتمع مهني', 'مجتمعات تعلم', 'ورشه', 'ورش', 'زياره تبادليه', 'زيارات تبادليه', 'تطوير مهني', 'دوره', 'تدريب', 'plc']],
-          ['c_parents', ['اولياء', 'ولي امر', 'اسره', 'شراكه اسريه', 'تواصل مع اولياء']],
-          ['c_strategies', ['استراتيجيات', 'اساليب تدريس', 'تعلم نشط', 'تعلم تعاوني', 'تفكير', 'طرائق']],
-          ['c_improve_results', ['تحسين نتائج', 'خطه علاجيه', 'خطط علاجيه', 'علاجي', 'اثرائي', 'دعم الطلاب', 'فاقد تعليمي']],
-          ['c_lesson_plan', ['خطه تعلم', 'تحضير', 'تخطيط درس', 'اهداف تعليميه', 'مدرستي', 'دروس']],
-          ['c_tech', ['تقنيات', 'وسائل تعلم', 'وسائل تعليميه', 'رقمي', 'منصه', 'بوربوينت', 'تقنيه', 'تطبيق']],
-          ['c_environment', ['بيئه تعليميه', 'بيئه صفيه', 'امن نفسي', 'تحفيز', 'صف جاذب', 'تهيئه بيئه']],
-          ['c_classroom_mgmt', ['اداره صفيه', 'قوانين صفيه', 'ضبط الصف', 'اداره الصف', 'سلوك الطلاب']],
-          ['c_analysis', ['تحليل نتائج', 'تشخيص', 'احصائيات', 'بيانات اختبار', 'رصد درجات', 'مقارنه قبلي']],
-          ['c_assessment', ['تقويم', 'اختبار', 'مهمات ادائيه', 'ملف انجاز', 'تكويني', 'ختامي', 'ورقه عمل', 'اوراق عمل']]
+          ['c_duties', ['واجبات', 'انضباط', 'دوام', 'حضور', 'انتماء', 'سلوك وظيفي', 'تعميم', 'توقيع', 'اجازات', 'اجازه', 'رفع الاجازات', 'استئذان', 'تصحيح الكتب', 'تصحيح الدفاتر', 'مناوبه', 'اشراف', 'انتظار', 'حصص الانتظار', 'جدول الحصص', 'لائحه', 'انظمه', 'تعاميم']],
+          ['c_plc', ['مجتمع مهني', 'مجتمعات تعلم', 'ورشه', 'ورش', 'زياره تبادليه', 'زيارات تبادليه', 'تطوير مهني', 'دوره', 'تدريب', 'plc', 'درس تطبيقي', 'دروس تطبيقيه', 'مبادره', 'شراكه مهنيه', 'تعاون', 'تبادل خبرات']],
+          ['c_parents', ['اولياء', 'ولي امر', 'اسره', 'شراكه اسريه', 'تواصل مع اولياء', 'تقارير مستويات', 'تقرير مستوي', 'تواصل', 'رسائل', 'مجلس الاباء', 'متابعه الطلاب مع الاسره']],
+          ['c_strategies', ['استراتيجيات', 'اساليب تدريس', 'تعلم نشط', 'تعلم تعاوني', 'تفكير', 'طرائق', 'فروق فرديه', 'صف مقلوب', 'عصف ذهني', 'خرائط ذهنيه', 'تعلم باللعب', 'محاكاه']],
+          ['c_improve_results', ['تحسين نتائج', 'خطه علاجيه', 'خطط علاجيه', 'علاجي', 'اثرائي', 'دعم الطلاب', 'فاقد تعليمي', 'رفع التحصيل', 'تحصيل دراسي', 'متابعه الضعاف', 'موهوبين', 'تفوق']],
+          ['c_lesson_plan', ['خطه تعلم', 'خطة التعلم', 'الخطه الاسبوعيه', 'خطه اسبوعيه', 'تحضير', 'تخطيط درس', 'اهداف تعليميه', 'مدرستي', 'دروس', 'توزيع المنهج', 'خطه فصليه', 'الاسبوعيه']],
+          ['c_tech', ['تقنيات', 'وسائل تعلم', 'وسائل تعليميه', 'رقمي', 'منصه', 'بوربوينت', 'تقنيه', 'تطبيق', 'تيمز', 'teams', 'تفاعلي', 'باركود', 'عروض', 'فيديو تعليمي', 'ذكاء اصطناعي']],
+          ['c_environment', ['بيئه تعليميه', 'بيئه صفيه', 'امن نفسي', 'تحفيز', 'صف جاذب', 'تهيئه بيئه', 'تهيئة', 'لوحات', 'تعزيز', 'ترتيب الفصل', 'دافعيه']],
+          ['c_classroom_mgmt', ['اداره صفيه', 'قوانين صفيه', 'ضبط الصف', 'اداره الصف', 'سلوك الطلاب', 'اداره الوقت', 'نظام الفصل', 'ميثاق الصف', 'روتين صفي']],
+          ['c_analysis', ['تحليل نتائج', 'تشخيص', 'احصائيات', 'بيانات اختبار', 'رصد درجات', 'مقارنه قبلي', 'نقاط القوه والضعف', 'قوه وضعف', 'القوه والضعف', 'تحليل اختبار', 'اختبار تشخيصي', 'نسب النجاح']],
+          ['c_assessment', ['تقويم', 'اختبار', 'مهمات ادائيه', 'ملف انجاز', 'تكويني', 'ختامي', 'ورقه عمل', 'اوراق عمل', 'سلم تقدير', 'بطاقه ملاحظه', 'اسئله', 'مشاركه صفيه', 'واجبات منزليه']]
         ];
         for (const [cid, words] of keywordMap) {
           if (words.some(w => haystack.includes(normalizeArabic(w)))) return cid;
@@ -1048,6 +1048,27 @@
       showToast(`تم إلحاق الشاهد «${item.name}» بنجاح.`, 'success');
     }
 
+    function autoDistributeUnmatchedEvidence() {
+      const list = state.currentTeacher.unmatchedEvidence || [];
+      if (!list.length) return;
+      const remaining = [];
+      let moved = 0;
+      for (const item of list) {
+        const cid = matchWaedCriterionId({ title: item.name, rawName: item.name });
+        if (cid) {
+          if (!state.currentTeacher.attachments[cid]) state.currentTeacher.attachments[cid] = [];
+          state.currentTeacher.attachments[cid].push(item);
+          moved++;
+        } else {
+          remaining.push(item);
+        }
+      }
+      state.currentTeacher.unmatchedEvidence = remaining;
+      persistLocal();
+      renderActiveTab();
+      showToast(`تم توزيع ${moved} شاهد تلقائيًا على العناصر المناسبة (المتبقي: ${remaining.length}).`, moved > 0 ? 'success' : 'warn');
+    }
+
     function renderActiveTab() {
       const root = document.getElementById('tabContent');
       if (!root) return;
@@ -1057,17 +1078,20 @@
       if (state.activeTab === 'eval') {
         const unmatchedHtml = (r.unmatchedEvidence && r.unmatchedEvidence.length) ? `
           <div class="card bg-amber-50 border-amber-300">
-            <div class="flex items-center justify-between mb-2">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
               <h3 class="font-extrabold text-amber-900 text-sm">📎 شواهد مستوردة تحتاج تحديد العنصر (${r.unmatchedEvidence.length})</h3>
-              <button onclick="state.currentTeacher.unmatchedEvidence=[]; persistLocal(); renderActiveTab();" class="text-xs font-bold px-2.5 py-1 bg-white border border-amber-300 rounded-lg text-amber-900">مسح القائمة</button>
+              <div class="flex items-center gap-2">
+                <button onclick="autoDistributeUnmatchedEvidence()" class="text-xs font-bold px-3 py-1 bg-emerald-700 hover:bg-emerald-800 rounded-lg text-white shadow-sm">🪄 توزيع تلقائي للشواهد</button>
+                <button onclick="state.currentTeacher.unmatchedEvidence=[]; persistLocal(); renderActiveTab();" class="text-xs font-bold px-2.5 py-1 bg-white border border-amber-300 rounded-lg text-amber-900">مسح القائمة</button>
+              </div>
             </div>
-            <div class="space-y-2 max-h-64 overflow-y-auto">
-              ${r.unmatchedEvidence.map((ev, i) => `
-                <div class="flex flex-wrap items-center justify-between gap-2 bg-white p-2 rounded-xl border border-amber-200">
-                  <span class="text-xs font-bold text-slate-800">${escapeHtml(ev.name)}</span>
-                  <select onchange="assignUnmatchedEvidence(${i}, this.value)" class="text-xs font-bold px-2 py-1 rounded-lg border border-slate-300 bg-white">
+            <div class="space-y-2 max-h-72 overflow-y-auto">
+              ${r.unmatchedEvidence.map((item, idx) => `
+                <div class="flex flex-wrap items-center justify-between gap-2 bg-white border border-amber-200 rounded-xl px-3 py-2 text-xs">
+                  <div class="font-bold text-slate-800">${escapeHtml(item.name || 'شاهد')}</div>
+                  <select onchange="assignUnmatchedEvidence(${idx}, this.value)" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold text-xs">
                     <option value="">-- اختر العنصر لإلحاق الشاهد --</option>
-                    ${TEACHER_CRITERIA.map((c, idx) => `<option value="${c.id}">${idx + 1}. ${escapeHtml(c.title)}</option>`).join('')}
+                    ${TEACHER_CRITERIA.map(c => `<option value="${c.id}">${escapeHtml(c.title)}</option>`).join('')}
                   </select>
                 </div>
               `).join('')}
@@ -1075,35 +1099,36 @@
           </div>
         ` : '';
 
-        root.innerHTML = unmatchedHtml + TEACHER_CRITERIA.map((c, idx) => {
+        const criteriaHtml = TEACHER_CRITERIA.map((c, idx) => {
           const sc = Number(r.scores?.[c.id] || 0);
-          const files = r.attachments?.[c.id] || [];
+          const atts = r.attachments?.[c.id] || [];
           return `
             <div class="card">
               <div class="flex flex-wrap items-start justify-between gap-3">
                 <div class="flex-1 min-w-[240px]">
-                  <div class="flex items-center gap-2 mb-1">
-                    <span class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-900 font-extrabold text-xs">#${idx + 1}</span>
-                    <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-bold text-xs">الوزن: ${c.weight}%</span>
-                    <span class="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-800 font-bold text-xs">${files.length} شاهد</span>
+                  <div class="flex flex-wrap items-center gap-2 mb-1">
+                    <span class="px-2 py-0.5 rounded-md bg-emerald-900 text-white text-xs font-extrabold">#${idx + 1}</span>
+                    <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-xs font-bold">الوزن: ${c.weight}%</span>
+                    <span class="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-800 text-xs font-bold">${atts.length} شاهد</span>
                   </div>
                   <h3 class="text-base font-extrabold text-slate-900">${escapeHtml(c.title)}</h3>
                   <p class="text-xs text-slate-500 mt-0.5">${escapeHtml(c.desc)}</p>
                 </div>
-                <div class="flex items-center gap-1.5">
+                <div class="flex items-center gap-1.5 shrink-0">
                   ${[1, 2, 3, 4, 5].map(v => `
-                    <button onclick="setCriterionScore('${c.id}', ${v})" class="score-pill ${sc === v ? 'active-' + v : ''}">${v}</button>
+                    <button type="button" onclick="setCriterionScore('${c.id}', ${v})"
+                      class="score-pill ${sc === v ? 'active-' + v : ''}">${v}</button>
                   `).join('')}
                 </div>
               </div>
               <textarea rows="2" placeholder="ملاحظات المقوّم والشواهد الميدانية..."
                 oninput="state.currentTeacher.notes['${c.id}'] = this.value; persistLocal();"
-                class="w-full mt-3 px-3 py-2 rounded-xl border border-slate-200 focus:border-teal-600 focus:outline-none text-xs sm:text-sm">${escapeHtml(r.notes?.[c.id] || '')}</textarea>
-              ${files.length ? `
+                class="w-full mt-3 px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium focus:border-teal-600 focus:outline-none">${escapeHtml(r.notes?.[c.id] || '')}</textarea>
+              ${atts.length ? `
                 <div class="mt-2 flex flex-wrap gap-1.5">
-                  ${files.map(f => `
-                    <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold border border-slate-200">
-                      📄 ${f.sourceUrl ? `<a href="${escapeHtml(f.sourceUrl)}" target="_blank" class="hover:underline text-teal-800">${escapeHtml(f.name)}</a>` : escapeHtml(f.name)}
+                  ${atts.map(a => `
+                    <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-900 border border-emerald-200 text-xs font-bold">
+                      📎 ${escapeHtml(a.name || 'شاهد')}
                     </span>
                   `).join('')}
                 </div>
@@ -1111,78 +1136,53 @@
             </div>
           `;
         }).join('');
+
+        root.innerHTML = unmatchedHtml + criteriaHtml;
         return;
       }
 
       if (state.activeTab === 'midyear') {
         root.innerHTML = `
-          <div class="card space-y-4">
-            <h2 class="text-lg font-extrabold text-emerald-950">📋 خلاصة المراجعة نصف السنوية والتغذية الراجعة</h2>
+          <div class="card space-y-3">
+            <h2 class="text-lg font-extrabold text-emerald-950">📋 خلاصة المراجعة نصف السنوية</h2>
             <div>
-              <label class="block text-xs font-bold text-emerald-800 mb-1">نقاط القوة والتميز</label>
-              <textarea rows="3" oninput="state.currentTeacher.midyear.strengths=this.value; persistLocal();" class="w-full p-3 rounded-xl border border-slate-300 text-sm">${escapeHtml(r.midyear?.strengths || '')}</textarea>
+              <label class="block text-xs font-bold text-slate-600 mb-1">أبرز نقاط القوة</label>
+              <textarea rows="3" oninput="state.currentTeacher.midyear.strengths=this.value; persistLocal();"
+                class="w-full px-3 py-2 rounded-xl border text-sm">${escapeHtml(r.midyear?.strengths || '')}</textarea>
             </div>
             <div>
-              <label class="block text-xs font-bold text-amber-800 mb-1">فرص التحسين والتطوير</label>
-              <textarea rows="3" oninput="state.currentTeacher.midyear.improvements=this.value; persistLocal();" class="w-full p-3 rounded-xl border border-slate-300 text-sm">${escapeHtml(r.midyear?.improvements || '')}</textarea>
+              <label class="block text-xs font-bold text-slate-600 mb-1">فرص التحسين والتطوير</label>
+              <textarea rows="3" oninput="state.currentTeacher.midyear.improvements=this.value; persistLocal();"
+                class="w-full px-3 py-2 rounded-xl border text-sm">${escapeHtml(r.midyear?.improvements || '')}</textarea>
             </div>
             <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">توصيات المقوّم</label>
-              <textarea rows="3" oninput="state.currentTeacher.midyear.recommendations=this.value; persistLocal();" class="w-full p-3 rounded-xl border border-slate-300 text-sm">${escapeHtml(r.midyear?.recommendations || '')}</textarea>
+              <label class="block text-xs font-bold text-slate-600 mb-1">توصيات المقوّم</label>
+              <textarea rows="3" oninput="state.currentTeacher.midyear.recommendations=this.value; persistLocal();"
+                class="w-full px-3 py-2 rounded-xl border text-sm">${escapeHtml(r.midyear?.recommendations || '')}</textarea>
             </div>
           </div>`;
         return;
       }
 
       if (state.activeTab === 'gaps' || state.activeTab === 'idp') {
-        const gaps = TEACHER_CRITERIA.filter(c => Number(r.scores?.[c.id] || 0) > 0 && Number(r.scores?.[c.id] || 0) <= 3);
+        const isGaps = state.activeTab === 'gaps';
         root.innerHTML = `
           <div class="card">
-            <h2 class="text-lg font-extrabold text-emerald-950 mb-2">${state.activeTab === 'gaps' ? '🎯 خطة تحسين فجوة الأداء' : '🚀 خطة التطوير الفردية (IDP 70-20-10)'}</h2>
-            <p class="text-xs text-slate-600 mb-4">العناصر المرصودة بدرجة 3 أو أقل لبناء خطة التحسين والتطوير:</p>
-            ${gaps.length ? `
-              <div class="overflow-x-auto">
-                <table class="w-full text-sm border-collapse">
-                  <thead>
-                    <tr class="bg-emerald-900 text-white">
-                      <th class="p-2.5 text-right rounded-tr-xl">العنصر</th>
-                      <th class="p-2.5 text-center">الدرجة الحالية</th>
-                      <th class="p-2.5 text-right rounded-tl-xl">الإجراء التطويري المقترح</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    ${gaps.map(c => `
-                      <tr class="border-b border-slate-200">
-                        <td class="p-2.5 font-bold">${escapeHtml(c.title)}</td>
-                        <td class="p-2.5 text-center font-extrabold">${r.scores[c.id]} / 5</td>
-                        <td class="p-2.5 text-xs text-slate-700">توثيق شواهد إضافية عالية الأثر وتنفيذ زيارة تبادلية / مجتمع تعلم مهني.</td>
-                      </tr>
-                    `).join('')}
-                  </tbody>
-                </table>
-              </div>
-            ` : '<div class="text-center py-8 text-emerald-800 font-bold bg-emerald-50 rounded-xl">لا توجد فجوات حرجة مسجلة حاليًا.</div>'}
+            <h2 class="text-lg font-extrabold text-emerald-950 mb-2">${isGaps ? '🎯 خطة تحسين فجوة الأداء' : '📚 خطة التطوير الفردية (IDP 70-20-10)'}</h2>
+            <p class="text-sm text-slate-600">يمكنك مراجعة العناصر ذات الدرجة المنخفضة (1–2) أو الشاهد الفردي وبناء الإجراءات التطويرية المناسبة.</p>
           </div>`;
         return;
       }
 
       if (state.activeTab === 'print') {
         root.innerHTML = `
-          <div class="card print-sheet border-2 border-emerald-900 p-6 bg-white">
-            <div class="flex items-center justify-between border-b-2 border-emerald-900 pb-4 mb-4">
-              <div class="text-xs font-bold leading-relaxed">
-                المملكة العربية السعودية<br/>وزارة التعليم<br/>
-                ${escapeHtml(state.schoolMeta.educationOffice)}<br/>
-                ${escapeHtml(state.schoolMeta.schoolName)}
+          <div class="card print-sheet">
+            <div class="flex items-center justify-between border-b-2 border-emerald-900 pb-3 mb-4">
+              <div>
+                <div class="text-xs font-bold text-slate-600">المملكة العربية السعودية — وزارة التعليم</div>
+                <div class="text-sm font-extrabold text-emerald-950">${escapeHtml(state.schoolMeta.schoolName)}</div>
               </div>
-              <div class="text-center">
-                ${renderMoeLogo()}
-                <div class="text-base font-black text-emerald-950 mt-1">تقرير تقييم الأداء الوظيفي</div>
-              </div>
-              <div class="text-xs font-bold text-left">
-                العام الدراسي: ${escapeHtml(state.schoolMeta.academicYear)}<br/>
-                رمز التحقق: ${escapeHtml(r.verifyCode || 'مسودة')}
-              </div>
+              <div>${renderMoeLogo()}</div>
             </div>
             <div class="grid grid-cols-3 gap-3 mb-4 text-sm bg-slate-50 p-3 rounded-xl border">
               <div>الاسم: <strong>${escapeHtml(r.name || '—')}</strong></div>
