@@ -755,20 +755,47 @@
         const resp = await res.json().catch(() => ({}));
         if (!res.ok || !resp.ok) throw new Error(resp.error || 'تعذر جلب الشواهد');
         const payload = resp.data || {};
-        const rawList = payload.evidence || payload.evidences || payload.files || [];
+        // تفكيك جميع الهياكل الممكنة القادمة من بوابة واعد (مباشرة أو متداخلة داخل criteria/elements)
+        let rawList = payload.evidence || payload.evidences || payload.files || payload.items || [];
+        if (!Array.isArray(rawList) || !rawList.length) {
+          const groups = payload.criteria || payload.elements || payload.standards || payload.categories || [];
+          const flattened = [];
+          if (Array.isArray(groups)) {
+            groups.forEach(g => {
+              const gTitle = g.title || g.name || g.label || g.criterionTitle || g.elementTitle || '';
+              const subFiles = g.evidence || g.evidences || g.files || g.items || g.attachments || [];
+              if (Array.isArray(subFiles)) {
+                subFiles.forEach(sf => {
+                  flattened.push({
+                    ...sf,
+                    criterionTitle: sf.criterionTitle || sf.criterion_title || gTitle
+                  });
+                });
+              }
+            });
+          }
+          rawList = flattened;
+        }
         const nextRec = newBlankTeacherRecord();
         nextRec.name = payload.teacher?.name || teacherName || '';
         nextRec.subject = payload.teacher?.subject || payload.teacher?.specialty || '';
+        let matched = 0;
+        let unmatched = 0;
         for (const ev of rawList) {
-          const name = String(ev.fileName || ev.file_name || ev.originalName || ev.title || ev.name || 'شاهد').trim();
-          const url = ev.signedUrl || ev.signed_url || ev.fileUrl || ev.file_url || ev.url || '';
-          const item = { name, sourceUrl: url, mimeType: ev.mimeType || '' };
-          const cid = matchWaedCriterionId({ ...ev, title: ev.criterionTitle || ev.title, rawName: name });
+          const fileUrl = ev.signedUrl || ev.signed_url || ev.fileUrl || ev.file_url || ev.url || '';
+          const urlName = (() => {
+            try { return decodeURIComponent(new URL(fileUrl).pathname.split('/').pop() || ''); } catch (_) { return ''; }
+          })();
+          const name = String(ev.fileName || ev.file_name || ev.originalName || ev.original_name || ev.title || ev.name || urlName || 'شاهد').trim();
+          const item = { name, sourceUrl: fileUrl, mimeType: ev.mimeType || ev.mime_type || '' };
+          const cid = matchWaedCriterionId({ ...ev, title: ev.criterionTitle || ev.criterion_title || ev.title, rawName: name });
           if (cid) {
             if (!nextRec.attachments[cid]) nextRec.attachments[cid] = [];
             nextRec.attachments[cid].push(item);
+            matched++;
           } else {
             nextRec.unmatchedEvidence.push(item);
+            unmatched++;
           }
         }
         state.currentTeacher = nextRec;
@@ -776,7 +803,7 @@
         syncTopSummary();
         closeModal('waedImportModal');
         switchTab('eval');
-        showToast(`✅ تم استيراد وتوزيع شواهد «${nextRec.name}» بنجاح.`, 'success');
+        showToast(`✅ تم استيراد ${rawList.length} شاهد لـ «${nextRec.name}» (موزعة: ${matched} | تحتاج تحديد: ${unmatched}).`, rawList.length ? 'success' : 'warn');
       } catch (err) {
         showToast(err.message, 'error');
       }
