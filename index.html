@@ -756,39 +756,64 @@
         if (!res.ok || !resp.ok) throw new Error(resp.error || 'تعذر جلب الشواهد');
         const payload = resp.data || {};
         // تفكيك جميع الهياكل الممكنة القادمة من بوابة واعد (مباشرة أو متداخلة داخل criteria/elements)
-        let rawList = payload.evidence || payload.evidences || payload.files || payload.items || [];
-        if (!Array.isArray(rawList) || !rawList.length) {
-          const groups = payload.criteria || payload.elements || payload.standards || payload.categories || [];
-          const flattened = [];
-          if (Array.isArray(groups)) {
-            groups.forEach(g => {
-              const gTitle = g.title || g.name || g.label || g.criterionTitle || g.elementTitle || '';
-              const subFiles = g.evidence || g.evidences || g.files || g.items || g.attachments || [];
-              if (Array.isArray(subFiles)) {
-                subFiles.forEach(sf => {
-                  flattened.push({
-                    ...sf,
-                    criterionTitle: sf.criterionTitle || sf.criterion_title || gTitle
-                  });
+        let rawList = [];
+        const groups = payload.criteria || payload.elements || payload.standards || payload.categories || [];
+        if (Array.isArray(groups) && groups.length) {
+          groups.forEach((g, gIdx) => {
+            const gTitle = g.title || g.name || g.label || g.criterionTitle || g.elementTitle || '';
+            const gKey = g.key || g.code || g.criterionKey || g.elementKey || '';
+            const gOrder = g.order ?? g.index ?? (gIdx + 1);
+            const subFiles = g.evidence || g.evidences || g.files || g.items || g.attachments || [];
+            if (Array.isArray(subFiles)) {
+              subFiles.forEach(sf => {
+                rawList.push({
+                  ...sf,
+                  criterionTitle: sf.criterionTitle || sf.criterion_title || gTitle,
+                  criterionKey: sf.criterionKey || sf.criterion_key || gKey,
+                  criterionIndex: sf.criterionIndex ?? sf.criterion_index ?? gOrder
                 });
-              }
-            });
-          }
-          rawList = flattened;
+              });
+            }
+          });
         }
+        if (!rawList.length) {
+          rawList = payload.evidence || payload.evidences || payload.files || payload.items || [];
+        }
+        // استبعاد العناصر النصية التي ليس لها ملف فعلي (المؤشرات الوهمية) إن وُجدت ملفات حقيقية
+        const withRealUrl = rawList.filter(ev =>
+          Boolean(ev && (ev.signedUrl || ev.signed_url || ev.fileUrl || ev.file_url || ev.url || ev.downloadUrl || ev.download_url))
+        );
+        if (withRealUrl.length) rawList = withRealUrl;
+
         const nextRec = newBlankTeacherRecord();
         nextRec.name = payload.teacher?.name || teacherName || '';
         nextRec.subject = payload.teacher?.subject || payload.teacher?.specialty || '';
         let matched = 0;
         let unmatched = 0;
         for (const ev of rawList) {
-          const fileUrl = ev.signedUrl || ev.signed_url || ev.fileUrl || ev.file_url || ev.url || '';
+          const fileUrl = ev.signedUrl || ev.signed_url || ev.fileUrl || ev.file_url || ev.url || ev.downloadUrl || ev.download_url || '';
           const urlName = (() => {
-            try { return decodeURIComponent(new URL(fileUrl).pathname.split('/').pop() || ''); } catch (_) { return ''; }
+            try {
+              const p = new URL(fileUrl).pathname.split('/').pop() || '';
+              return decodeURIComponent(p.split('?')[0]);
+            } catch (_) { return ''; }
           })();
-          const name = String(ev.fileName || ev.file_name || ev.originalName || ev.original_name || ev.title || ev.name || urlName || 'شاهد').trim();
+          const pathName = (() => {
+            const sp = String(ev.storagePath || ev.storage_path || ev.filePath || ev.file_path || ev.path || '').trim();
+            return sp ? sp.split('/').pop() : '';
+          })();
+          const name = String(
+            ev.originalName || ev.original_name ||
+            ev.fileName || ev.file_name ||
+            ev.title || ev.name || ev.label ||
+            pathName || urlName || 'شاهد'
+          ).trim();
           const item = { name, sourceUrl: fileUrl, mimeType: ev.mimeType || ev.mime_type || '' };
-          const cid = matchWaedCriterionId({ ...ev, title: ev.criterionTitle || ev.criterion_title || ev.title, rawName: name });
+          let cid = matchWaedCriterionId({ ...ev, title: ev.criterionTitle || ev.criterion_title || ev.title, rawName: name });
+          if (!cid && Number.isInteger(Number(ev.criterionIndex))) {
+            const n = Number(ev.criterionIndex);
+            if (n >= 1 && n <= TEACHER_CRITERIA.length) cid = TEACHER_CRITERIA[n - 1].id;
+          }
           if (cid) {
             if (!nextRec.attachments[cid]) nextRec.attachments[cid] = [];
             nextRec.attachments[cid].push(item);
@@ -1009,7 +1034,10 @@ ${details}
             <div class="space-y-2 max-h-72 overflow-y-auto">
               ${r.unmatchedEvidence.map((item, idx) => `
                 <div class="flex flex-wrap items-center justify-between gap-2 bg-white border border-amber-200 rounded-xl px-3 py-2 text-xs">
-                  <div class="font-bold text-slate-800">${escapeHtml(item.name || 'شاهد')}</div>
+                  <div class="flex items-center gap-2 font-bold text-slate-800">
+                    <span>${escapeHtml(item.name || 'شاهد')}</span>
+                    ${item.sourceUrl ? `<a href="${escapeHtml(item.sourceUrl)}" target="_blank" rel="noopener noreferrer" class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100">👁️ فتح</a>` : ''}
+                  </div>
                   <select onchange="assignUnmatchedEvidence(${idx}, this.value)" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold text-xs">
                     <option value="">-- اختر العنصر لإلحاق الشاهد --</option>
                     ${TEACHER_CRITERIA.map(c => `<option value="${c.id}">${escapeHtml(c.title)}</option>`).join('')}
@@ -1050,7 +1078,12 @@ ${details}
                 class="w-full mt-3 px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium focus:border-teal-600 focus:outline-none">${escapeHtml(r.notes?.[c.id] || '')}</textarea>
               ${atts.length ? `
                 <div class="mt-2 flex flex-wrap gap-1.5">
-                  ${atts.map(a => `
+                  ${atts.map(a => a.sourceUrl ? `
+                    <a href="${escapeHtml(a.sourceUrl)}" target="_blank" rel="noopener noreferrer"
+                      class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-900 border border-emerald-200 hover:bg-emerald-100 text-xs font-bold transition">
+                      📎 ${escapeHtml(a.name || 'شاهد')} <span class="text-emerald-700 text-[10px]">↗</span>
+                    </a>
+                  ` : `
                     <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-900 border border-emerald-200 text-xs font-bold">
                       📎 ${escapeHtml(a.name || 'شاهد')}
                     </span>
