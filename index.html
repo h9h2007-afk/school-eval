@@ -696,31 +696,68 @@
 
     function extractEvidenceArrayFromWaedPayload(payload) {
       if (!payload || typeof payload !== 'object') return [];
-      const directList = payload.evidence || payload.evidences || payload.items || payload.files || payload.records || null;
-      if (Array.isArray(directList) && directList.length) return directList;
 
-      const groups = payload.criteria || payload.elements || payload.standards || payload.categories || [];
-      if (Array.isArray(groups) && groups.length) {
-        const flattened = [];
-        groups.forEach((g, gIdx) => {
-          const gTitle = g.title || g.name || g.label || g.criterionTitle || g.elementTitle || '';
-          const gKey = g.key || g.code || g.criterionKey || g.elementKey || '';
-          const gOrder = g.order ?? g.index ?? (gIdx + 1);
-          const subFiles = g.evidence || g.evidences || g.files || g.items || g.attachments || [];
-          if (Array.isArray(subFiles)) {
-            subFiles.forEach(sf => {
-              flattened.push({
-                ...sf,
-                criterionTitle: sf.criterionTitle || sf.criterion_title || gTitle,
-                criterionKey: sf.criterionKey || sf.criterion_key || gKey,
-                criterionIndex: sf.criterionIndex ?? sf.criterion_index ?? gOrder
-              });
+      const hasRealFileUrl = (obj) => {
+        if (!obj || typeof obj !== 'object') return false;
+        const u = obj.signedUrl || obj.signed_url || obj.fileUrl || obj.file_url || obj.url || obj.downloadUrl || obj.download_url || obj.storageUrl || '';
+        return typeof u === 'string' && u.trim().length > 5;
+      };
+
+      const collectFilesRecursively = (arr, parentMeta = {}) => {
+        const out = [];
+        if (!Array.isArray(arr)) return out;
+        arr.forEach((item, idx) => {
+          if (!item || typeof item !== 'object') return;
+          const meta = {
+            criterionTitle: item.criterionTitle || item.criterion_title || item.elementTitle || item.element_title || (typeof item.criterion === 'string' ? item.criterion : item.criterion?.title) || item.title || item.name || parentMeta.criterionTitle || '',
+            criterionKey: item.criterionKey || item.criterion_key || item.elementKey || item.element_key || item.criterion?.key || item.key || item.code || parentMeta.criterionKey || '',
+            criterionIndex: item.criterionIndex ?? item.criterion_index ?? item.order ?? item.index ?? parentMeta.criterionIndex ?? (idx + 1)
+          };
+
+          // إذا كان العنصر نفسه يحتوي على رابط ملف شاهد حقيقي نضيفه فورًا
+          if (hasRealFileUrl(item)) {
+            out.push({
+              ...item,
+              criterionTitle: parentMeta.criterionTitle || item.criterionTitle || item.criterion_title || '',
+              criterionKey: parentMeta.criterionKey || item.criterionKey || item.criterion_key || '',
+              criterionIndex: parentMeta.criterionIndex ?? item.criterionIndex ?? item.criterion_index ?? null
             });
+            return;
+          }
+
+          // وإلا نفحص إن كان يحتوي بداخله على قائمة ملفات شواهد فرعية
+          const nested = item.files || item.evidences || item.evidence || item.attachments || item.uploads || item.documents || null;
+          if (Array.isArray(nested) && nested.length) {
+            out.push(...collectFilesRecursively(nested, meta));
           }
         });
-        if (flattened.length) return flattened;
+        return out;
+      };
+
+      // 1. الأولوية القصوى للمصفوفات التي تحتوي ملفات شواهد فعلية (signedUrl / fileUrl / url)
+      const candidates = [
+        payload.files,
+        payload.evidence,
+        payload.evidences,
+        payload.attachments,
+        payload.criteria,
+        payload.elements,
+        payload.standards,
+        payload.categories,
+        payload.items,
+        payload.records
+      ];
+
+      for (const c of candidates) {
+        if (Array.isArray(c) && c.length) {
+          const found = collectFilesRecursively(c);
+          if (found.length) return found;
+        }
       }
-      return [];
+
+      // 2. حل احتياطي أخير إذا لم يوجد أي عنصر برابط ملف
+      const fallback = payload.evidence || payload.evidences || payload.files || [];
+      return Array.isArray(fallback) ? fallback : [];
     }
 
     function openWaedImportModal() {
@@ -801,13 +838,19 @@
         let matched = 0;
         let unmatched = 0;
         for (const ev of evidenceList) {
-          const fileUrl = ev.signedUrl || ev.signed_url || ev.fileUrl || ev.file_url || ev.url || '';
+          const fileUrl = ev.signedUrl || ev.signed_url || ev.fileUrl || ev.file_url || ev.url || ev.downloadUrl || ev.download_url || '';
           const urlName = (() => {
             try { return decodeURIComponent(new URL(fileUrl).pathname.split('/').pop() || ''); } catch (_) { return ''; }
           })();
           const fMeta = extractWaedCriterionFields(ev);
-          const name = String(fMeta.rawName || fMeta.title || urlName || 'شاهد').trim();
-          const item = { name, sourceUrl: fileUrl, mimeType: ev.mimeType || ev.mime_type || '' };
+          // إعطاء الأولوية لاسم الملف الفعلي (fileName / original_name / urlName) بدل عنوان المؤشر
+          const fileLabel = String(
+            ev.fileName || ev.file_name ||
+            ev.originalName || ev.original_name ||
+            ev.documentName || ev.document_name ||
+            urlName || fMeta.rawName || fMeta.title || 'شاهد'
+          ).trim();
+          const item = { name: fileLabel, sourceUrl: fileUrl, mimeType: ev.mimeType || ev.mime_type || '' };
           const cid = matchWaedCriterionId(ev);
           if (cid) {
             if (!nextRec.attachments[cid]) nextRec.attachments[cid] = [];
