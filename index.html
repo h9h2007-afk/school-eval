@@ -1,349 +1,101 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>منصة تقييم الأداء الوظيفي – مدرسة كعب بن عمرو الثانوية</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet" />
+  <title>منصة تقييم الأداء الوظيفي — النسخة المستقرة</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <style>
-    :root {
-      --primary: #0f766e;
-      --primary-deep: #064e3b;
-      --accent: #c9a227;
-      --bg: #f1f5f9;
-      --card: #ffffff;
-      --border: #e2e8f0;
-      --text: #0f172a;
-    }
-    * { box-sizing: border-box; }
-    body {
-      font-family: 'Tajawal', system-ui, -apple-system, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      margin: 0;
-      padding: 0;
-      min-height: 100vh;
-    }
-    .topbar {
-      background: linear-gradient(135deg, #064e3b 0%, #0f766e 100%);
-      color: #fff;
-      border-bottom: 3px solid var(--accent);
-    }
-    .tab-btn {
-      padding: 10px 14px;
-      border-radius: 10px;
-      font-weight: 700;
-      font-size: 0.85rem;
-      color: #334155;
-      background: #f8fafc;
-      border: 1px solid #e2e8f0;
-      cursor: pointer;
-      transition: all 0.2s ease;
-      white-space: nowrap;
-    }
-    .tab-btn:hover { background: #ecfdf5; color: #065f46; border-color: #a7f3d0; }
-    .tab-btn.active {
-      background: #064e3b;
-      color: #fff;
-      border-color: #064e3b;
-      box-shadow: 0 4px 10px rgba(6, 78, 59, 0.22);
-    }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 18px;
-      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
-      margin-bottom: 16px;
-    }
-    .score-pill {
-      width: 38px;
-      height: 38px;
-      border-radius: 10px;
-      border: 1.5px solid #cbd5e1;
-      font-weight: 800;
-      background: #fff;
-      color: #334155;
-      cursor: pointer;
-      transition: all 0.15s ease;
-    }
-    .score-pill:hover { border-color: #0f766e; background: #ecfdf5; }
-    .score-pill.active-1 { background: #dc2626; color: #fff; border-color: #dc2626; }
-    .score-pill.active-2 { background: #d97706; color: #fff; border-color: #d97706; }
-    .score-pill.active-3 { background: #0284c7; color: #fff; border-color: #0284c7; }
-    .score-pill.active-4 { background: #059669; color: #fff; border-color: #059669; }
-    .score-pill.active-5 { background: #4338ca; color: #fff; border-color: #4338ca; }
-    .toast {
-      position: fixed;
-      bottom: 20px;
-      left: 20px;
-      z-index: 9999;
-      padding: 12px 18px;
-      border-radius: 12px;
-      font-weight: 700;
-      font-size: 0.88rem;
-      color: #fff;
-      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.18);
-      max-width: 460px;
-    }
-    @media print {
-      .no-print, .topbar, #tabsNav, #cloudBar, #toastContainer, .modal-backdrop { display: none !important; }
-      body { background: #fff !important; }
-      .print-sheet { box-shadow: none !important; border: 2px solid #064e3b !important; }
-    }
+    body { font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 1rem; padding: 1rem; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); }
   </style>
 </head>
-<body>
-  <header class="topbar no-print">
-    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-      <div class="flex items-center gap-3">
-        <div id="headerMoeLogo" class="bg-white rounded-xl px-3 py-1.5 shadow-sm flex items-center justify-center shrink-0"></div>
-        <div>
-          <h1 class="text-base sm:text-lg font-extrabold leading-tight">
-            منصة تقييم الأداء الوظيفي – <span id="hdrSchoolName">مدرسة كعب بن عمرو الثانوية</span>
-          </h1>
-          <p class="text-xs text-emerald-100 opacity-90">
-            <span id="hdrEduOffice">الإدارة العامة للتعليم بالمنطقة الشرقية</span> • العام الدراسي <span id="hdrYear">1448هـ</span>
-          </p>
-        </div>
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+  <header class="bg-emerald-950 text-white px-4 py-3 shadow">
+    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-base sm:text-lg font-extrabold">منصة تقييم الأداء الوظيفي</h1>
+        <p class="text-xs text-emerald-200">
+          <span id="hdrSchoolName">المدرسة</span> • <span id="hdrEduOffice">إدارة التعليم</span> • <span id="hdrYear">1448هـ</span>
+        </p>
       </div>
-
-      <div class="flex flex-wrap items-center gap-2">
-        <button id="btnCloudLogin" onclick="openCloudAuthModal()" class="px-3 py-2 rounded-xl bg-white text-emerald-950 font-bold text-xs sm:text-sm shadow hover:bg-emerald-50 transition">
-          🔐 دخول السحابة (مدير/وكيل)
-        </button>
-        <button onclick="openWaedImportModal()" class="px-3 py-2 rounded-xl bg-indigo-600 text-white font-bold text-xs sm:text-sm shadow hover:bg-indigo-700 transition">
-          ☁️ استيراد من بوابة «واعد»
-        </button>
-        <button onclick="saveCurrentRecord(true)" class="px-3 py-2 rounded-xl bg-emerald-700 border border-emerald-400/40 text-white font-bold text-xs sm:text-sm shadow hover:bg-emerald-800 transition">
-          💾 حفظ السجل
-        </button>
-        <button onclick="switchTab('print'); setTimeout(() => window.print(), 250);" class="px-3 py-2 rounded-xl bg-white text-slate-800 font-bold text-xs sm:text-sm shadow hover:bg-slate-100 transition">
-          🖨️ طباعة A4
-        </button>
-        <button onclick="createNewRecord()" class="px-3 py-2 rounded-xl bg-amber-500 text-white font-bold text-xs sm:text-sm shadow hover:bg-amber-600 transition">
-          ➕ جديد
-        </button>
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <span id="cloudStatusDot" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-900/80 text-emerald-100 font-bold">
+          <span class="w-2 h-2 rounded-full bg-slate-300"></span> وضع محلي
+        </span>
+        <span id="buildVersionBadge" class="px-2.5 py-1 rounded-full bg-emerald-900 text-emerald-100 font-bold">
+          🏷️ v2.4-guideline
+        </span>
+        <span id="cloudRoleBadge" class="px-2.5 py-1 rounded-full bg-white/10 text-white font-bold">
+          💻 المستخدم المحلي
+        </span>
       </div>
     </div>
   </header>
 
-  <main class="max-w-7xl mx-auto px-4 py-4">
-    <section id="cloudBar" class="card no-print !py-2.5 !px-4 flex flex-wrap items-center justify-between gap-2 border-r-4 border-emerald-800">
-      <div class="flex flex-wrap items-center gap-2 text-xs sm:text-sm">
-        <span id="cloudStatusDot" class="inline-flex items-center gap-1.5 font-extrabold text-slate-700">
-          <span class="w-2.5 h-2.5 rounded-full bg-slate-400"></span> وضع محلي
-        </span>
-        <span id="buildVersionBadge" class="px-2.5 py-1 rounded-full bg-emerald-950 text-emerald-100 font-bold text-xs">
-          🏷️ v2.5-vision
-        </span>
-        <span id="cloudRoleBadge" class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-bold text-xs">
-          💻 المستخدم المحلي
-        </span>
-        <span id="workflowBadge" class="px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-bold text-xs">
-          📝 مسودة قيد الإعداد
-        </span>
+  <main class="max-w-6xl mx-auto p-4 space-y-4">
+    <section class="card flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-4 text-xs sm:text-sm">
+        <div>الدرجة الموزونة: <strong id="topScoreVal" class="text-emerald-800">0.00 / 5.00</strong></div>
+        <div>التصنيف: <span id="topBandVal" class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-bold">غير مقيم بعد</span></div>
+        <div id="topCountsVal" class="text-slate-600">قوة: 0 • فجوات: 0</div>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <button onclick="syncPullFromCloud(true)" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-xs hover:bg-emerald-100">
-          🔄 تحديث السحابة
-        </button>
-        <button onclick="openQrVerifyModal()" class="px-2.5 py-1.5 rounded-lg bg-indigo-50 text-indigo-800 border border-indigo-200 font-bold text-xs hover:bg-indigo-100">
-          🔎 تحقق QR
-        </button>
-        <button onclick="openCloudAuthModal()" class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 font-bold text-xs hover:bg-slate-200">
-          ⚙️ الصلاحيات والسحابة
-        </button>
+      <div class="flex items-center gap-2">
+        <button type="button" onclick="switchTab('eval')" class="px-3 py-1.5 rounded-xl bg-emerald-700 text-white text-xs font-bold">التقييم والشواهد</button>
+        <button type="button" onclick="switchTab('gaps')" class="px-3 py-1.5 rounded-xl bg-slate-800 text-white text-xs font-bold">الفجوات والتميز</button>
+        <button type="button" onclick="switchTab('idp')" class="px-3 py-1.5 rounded-xl bg-indigo-700 text-white text-xs font-bold">خطة IDP</button>
       </div>
     </section>
 
-    <section class="card no-print grid grid-cols-1 lg:grid-cols-12 gap-3 items-center border-r-4 border-teal-700">
-      <div class="lg:col-span-3">
-        <label class="block text-xs font-bold text-slate-600 mb-1">اسم شاغل الوظيفة التعليمية *</label>
-        <input id="inpTeacherName" type="text" placeholder="الاسم الرباعي لشاغل الوظيفة"
-          oninput="state.currentTeacher.name = this.value; syncTopSummary();"
-          class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:border-teal-600 focus:outline-none text-sm font-bold" />
-      </div>
-      <div class="lg:col-span-2">
-        <label class="block text-xs font-bold text-slate-600 mb-1">التخصص / المسار</label>
-        <input id="inpTeacherSubject" type="text" placeholder="مثال: كيمياء / رياضيات"
-          oninput="state.currentTeacher.subject = this.value;"
-          class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:border-teal-600 focus:outline-none text-sm" />
-      </div>
-      <div class="lg:col-span-2">
-        <label class="block text-xs font-bold text-slate-600 mb-1">مرحلة دورة الأداء</label>
-        <select id="selStage" onchange="state.currentTeacher.stage = this.value; syncTopSummary();"
-          class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold bg-white">
-          <option value="planning">التخطيط</option>
-          <option value="midyear" selected>المراجعة نصف السنوية</option>
-          <option value="final">التقييم النهائي</option>
-        </select>
-      </div>
-      <div class="lg:col-span-5 flex items-center justify-between gap-3 bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-2.5">
-        <div>
-          <div class="text-xs font-bold text-emerald-800">التقدير العام الموزون</div>
-          <div id="topScoreVal" class="text-2xl font-black text-emerald-950">0.00 / 5.00</div>
-        </div>
-        <div class="text-left">
-          <div id="topBandVal" class="text-sm font-extrabold text-emerald-800">غير مقيم بعد</div>
-          <div id="topCountsVal" class="text-xs text-slate-600 font-bold">قوة: 0 • فجوات: 0</div>
-        </div>
-      </div>
-    </section>
-
-    <nav id="tabsNav" class="card no-print !p-2 flex flex-wrap gap-2">
-      <button class="tab-btn active" data-tab="eval" onclick="switchTab('eval')">1. تقييم العناصر والشواهد</button>
-      <button class="tab-btn" data-tab="midyear" onclick="switchTab('midyear')">2. خلاصة المراجعة نصف السنوية</button>
-      <button class="tab-btn" data-tab="gaps" onclick="switchTab('gaps')">3. خطة تحسين فجوة الأداء</button>
-      <button class="tab-btn" data-tab="idp" onclick="switchTab('idp')">4. خطة التطوير الفردية (IDP)</button>
-      <button class="tab-btn" data-tab="print" onclick="switchTab('print')">5. الطباعة والتقرير A4</button>
-      <button class="tab-btn" data-tab="dashboard" onclick="switchTab('dashboard')">6. 📊 لوحة القيادة المدرسية</button>
-      <button class="tab-btn" data-tab="settings" onclick="switchTab('settings')">7. السجل والسحابة والإعدادات</button>
-    </nav>
-
-    <section id="workflowActionBar" class="card no-print !py-2.5 !px-4 flex flex-wrap items-center justify-between gap-2 bg-slate-50">
-      <div class="text-xs sm:text-sm text-slate-700 font-bold" id="workflowHintText">
-        السجل في وضع المسودة: يمكنك تعديل الدرجات والشواهد ثم إرساله للاعتماد أو اعتماده نهائيًا.
-      </div>
-      <div class="flex flex-wrap gap-2">
-        <button onclick="changeWorkflowStatus('submitted')" class="px-3 py-1.5 rounded-lg bg-sky-600 text-white font-bold text-xs hover:bg-sky-700">
-          📤 إرسال للاعتماد
-        </button>
-        <button onclick="changeWorkflowStatus('approved')" class="px-3 py-1.5 rounded-lg bg-emerald-700 text-white font-bold text-xs hover:bg-emerald-800">
-          ✅ اعتماد نهائي وإصدار QR
-        </button>
-      </div>
-    </section>
-
-    <section id="tabContent"></section>
+    <div id="tabContent" class="space-y-4"></div>
   </main>
 
-  <div id="toastContainer"></div>
-
-  <!-- النوافذ المنبثقة -->
-  <div id="cloudAuthModal" class="modal-backdrop hidden fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border border-slate-200">
-      <div class="flex items-center justify-between mb-3">
-        <h3 class="text-base font-extrabold text-emerald-950">🔐 الحوكمة السحابية وإدارة الصلاحيات</h3>
-        <button onclick="closeModal('cloudAuthModal')" class="text-slate-500 hover:text-slate-800 font-bold text-lg">✕</button>
-      </div>
-      <div id="cloudAuthNotice" class="text-xs font-bold rounded-xl p-3 mb-3 bg-blue-50 text-blue-800 border border-blue-200">
-        جاري التحقق من الاتصال بخادم السحابة (/api/cloud)...
-      </div>
-      <div class="space-y-3">
-        <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1">الدور الوظيفي (RBAC)</label>
-          <select id="authRoleSel" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold bg-white">
-            <option value="principal">مدير المدرسة</option>
-            <option value="vice_principal">وكيل الشؤون التعليمية</option>
-            <option value="student_vp">وكيل شؤون الطلاب</option>
-          </select>
-        </div>
-        <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1">الاسم الظاهر</label>
-          <input id="authDisplayName" type="text" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold" />
-        </div>
-        <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1">رمز الدخول السري</label>
-          <input id="authPasscode" type="password" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold" />
-        </div>
-        <div class="flex gap-2 pt-2">
-          <button onclick="submitCloudLogin()" class="flex-1 px-4 py-2 rounded-xl bg-emerald-800 text-white font-bold text-sm hover:bg-emerald-900">✅ دخول</button>
-          <button onclick="logoutCloudSession()" class="px-4 py-2 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 font-bold text-sm">خروج</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div id="waedImportModal" class="modal-backdrop hidden fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-xl w-full p-5 shadow-2xl border border-slate-200 max-h-[85vh] flex flex-col">
-      <div class="flex items-center justify-between mb-3">
-        <h3 class="text-base font-extrabold text-indigo-900">☁️ الاستيراد المباشر من بوابة «واعد»</h3>
-        <button onclick="closeModal('waedImportModal')" class="text-slate-500 hover:text-slate-800 font-bold text-lg">✕</button>
-      </div>
-      <div class="flex gap-2 mb-3">
-        <input id="waedSchoolCode" type="password" placeholder="رمز المدرسة (SCHOOL_CODE) إن وُجد"
-          class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold" />
-        <button onclick="fetchWaedTeachersList()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white font-bold text-xs hover:bg-indigo-700">
-          🔄 جلب قائمة المعلمين
-        </button>
-      </div>
-      <div id="waedTeachersContainer" class="flex-1 overflow-y-auto border border-slate-200 rounded-xl p-3 bg-slate-50 text-sm text-slate-600">
-        اضغط «🔄 جلب قائمة المعلمين» لعرض المعلمين المتاحين.
-      </div>
-    </div>
-  </div>
-
-  <div id="qrVerifyModal" class="modal-backdrop hidden fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border border-slate-200">
-      <div class="flex items-center justify-between mb-3">
-        <h3 class="text-base font-extrabold text-emerald-950">🔎 التحقق الرقمي (QR)</h3>
-        <button onclick="closeModal('qrVerifyModal')" class="text-slate-500 hover:text-slate-800 font-bold text-lg">✕</button>
-      </div>
-      <div class="flex gap-2 mb-3">
-        <input id="qrCodeInput" type="text" placeholder="VRF-1448-XXXXXX" class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold uppercase" />
-        <button onclick="verifyQrCodeNow()" class="px-4 py-2 rounded-xl bg-emerald-800 text-white font-bold text-sm">تحقق</button>
-      </div>
-      <div id="qrVerifyResult" class="text-xs text-slate-600 bg-slate-50 rounded-xl p-3 border border-slate-200">أدخل رمز التحقق.</div>
-    </div>
-  </div>
-
-  <div id="evidencePreviewModal" class="modal-backdrop hidden fixed inset-0 bg-slate-900/70 z-50 flex items-center justify-center p-3 sm:p-5">
-    <div class="bg-white rounded-2xl max-w-4xl w-full h-[88vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
-      <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-emerald-950 text-white">
-        <div class="min-w-0 flex-1">
+  <div id="evidencePreviewModal" class="hidden fixed inset-0 z-50 bg-slate-950/70 p-4 flex items-center justify-center">
+    <div class="bg-white rounded-2xl w-full max-w-4xl h-[82vh] flex flex-col overflow-hidden shadow-2xl">
+      <div class="px-4 py-3 border-b flex items-center justify-between gap-2">
+        <div class="min-w-0">
           <h3 id="evPreviewTitle" class="text-sm sm:text-base font-extrabold truncate">معاينة الشاهد</h3>
-          <p id="evPreviewSubtitle" class="text-[11px] text-emerald-200 truncate"></p>
+          <p id="evPreviewSubtitle" class="text-xs text-slate-500 truncate"></p>
         </div>
         <div class="flex items-center gap-2 shrink-0">
-          <a id="evPreviewOpenLink" href="#" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-white/15 text-white text-xs font-bold">↗ فتح</a>
-          <a id="evPreviewDownloadLink" href="#" download class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold">⬇️ تحميل</a>
-          <button onclick="closeEvidencePreviewModal()" class="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold text-sm">✕</button>
+          <a id="evPreviewOpenLink" href="#" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-800 text-xs font-bold">↗ فتح</a>
+          <a id="evPreviewDownloadLink" download="evidence" class="px-3 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-bold">⬇ تحميل</a>
+          <button type="button" onclick="closeModal('evidencePreviewModal')" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-bold">إغلاق</button>
         </div>
       </div>
       <div id="evPreviewBody" class="flex-1 bg-slate-100 flex items-center justify-center overflow-auto p-3"></div>
     </div>
   </div>
 
-  <script>
-    const TEACHER_CRITERIA = [
-      { id: 'c_duties', title: 'أداء الواجبات الوظيفية', weight: 10, desc: 'الالتزام بالأنظمة وأخلاقيات المهنة والانضباط بالدوام والحصص.' },
-      { id: 'c_plc', title: 'التفاعل مع المجتمع المهني', weight: 10, desc: 'المشاركة في مجتمعات التعلم المهنية والزيارات التبادلية وورش العمل.' },
-      { id: 'c_parents', title: 'التفاعل مع أولياء الأمور', weight: 10, desc: 'التواصل المستمر والفعال مع أولياء الأمور لمتابعة مستوى الطلاب.' },
-      { id: 'c_strategies', title: 'التنويع في استراتيجيات التدريس', weight: 10, desc: 'توظيف استراتيجيات تدريس متنوعة وتعلم نشط يراعي الفروق الفردية.' },
-      { id: 'c_improve_results', title: 'تحسين نتائج المتعلمين', weight: 10, desc: 'تنفيذ الخطط العلاجية والإثرائية ومتابعة تقدم الطلاب وقياس الأثر.' },
-      { id: 'c_lesson_plan', title: 'إعداد وتنفيذ خطة التعلم', weight: 10, desc: 'توزيع المنهج وإعداد خطط الدروس والخطط الأسبوعية وتنفيذها.' },
-      { id: 'c_tech', title: 'توظيف تقنيات ووسائل التعلم المناسبة', weight: 10, desc: 'تفعيل الوسائل التعليمية والتقنيات الرقمية والمنصات التعليمية.' },
-      { id: 'c_environment', title: 'تهيئة بيئة تعليمية', weight: 5, desc: 'تهيئة بيئة صفية جاذبة وآمنة نفسيًا ومحفزة على التعلم.' },
-      { id: 'c_classroom_mgmt', title: 'الإدارة الصفية', weight: 5, desc: 'ضبط الصف وإدارة وقت الحصة وتحفيز السلوك الإيجابي للطلاب.' },
-      { id: 'c_analysis', title: 'تحليل نتائج المتعلمين وتشخيص مستوياتهم', weight: 10, desc: 'تحليل بيانات الاختبارات ورصد الدرجات وتحديد نقاط القوة والضعف.' },
-      { id: 'c_assessment', title: 'تنوع أساليب التقويم', weight: 10, desc: 'تطبيق التقويم التكويني والختامي والمهمات الأدائية وتقديم التغذية الراجعة.' }
-    ];
+  <div id="toastHost" class="fixed bottom-4 left-4 z-50 space-y-2 pointer-events-none"></div>
 
+  <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.5-vision';
+    const BUILD_VERSION = 'v2.4-guideline';
     const BUILD_REF_COMMIT = '0c2ec64';
+
+    const TEACHER_CRITERIA = [
+      { id: 'c_duties', title: 'أداء الواجبات الوظيفية', weight: 10 },
+      { id: 'c_plc', title: 'التفاعل مع المجتمع المهني', weight: 10 },
+      { id: 'c_parents', title: 'التفاعل مع أولياء الأمور', weight: 10 },
+      { id: 'c_strategies', title: 'التنويع في استراتيجيات التدريس', weight: 10 },
+      { id: 'c_improve_results', title: 'تحسين نتائج المتعلمين', weight: 10 },
+      { id: 'c_lesson_plan', title: 'إعداد خطط التعلم وتنفيذها', weight: 10 },
+      { id: 'c_tech', title: 'توظيف التقنيات والوسائل التعليمية', weight: 10 },
+      { id: 'c_environment', title: 'تهيئة بيئة تعليمية داعمة', weight: 5 },
+      { id: 'c_classroom_mgmt', title: 'الإدارة الصفية', weight: 5 },
+      { id: 'c_analysis', title: 'تحليل نتائج المتعلمين وتشخيص مستوياتهم', weight: 10 },
+      { id: 'c_assessment', title: 'تنوع أساليب التقويم', weight: 10 }
+    ];
 
     function newBlankTeacherRecord() {
       return {
-        id: 'rec_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+        id: `t_${Date.now()}`,
         name: '',
         subject: '',
-        stage: 'midyear',
-        modelKey: 'teacher',
-        workflowStatus: 'draft',
         scores: {},
-        notes: {},
         attachments: {},
-        aiMeta: {},
-        visualPagesPref: {},
-        unmatchedEvidence: [],
-        midyear: { strengths: '', improvements: '', recommendations: '' },
-        updatedAt: new Date().toISOString()
+        unmatchedEvidence: []
       };
     }
 
@@ -354,15 +106,15 @@
         educationOffice: 'الإدارة العامة للتعليم بالمنطقة الشرقية',
         academicYear: '1448هـ'
       },
-      customMoeLogoDataUrl: '',
-      cloudToken: localStorage.getItem('school_eval_cloud_token') || '',
-      cloudUser: null,
-      records: [],
       currentTeacher: newBlankTeacherRecord()
     };
 
-    const multimodalReadCache = new Map();
     let activePreviewBlobUrl = '';
+
+    function setTxt(id, val) {
+      const el = document.getElementById(id);
+      if (el) el.textContent = String(val ?? '');
+    }
 
     function escapeHtml(str) {
       return String(str ?? '')
@@ -373,28 +125,40 @@
         .replace(/'/g, '&#39;');
     }
 
+    function normalizeArabic(str) {
+      return String(str || '')
+        .toLowerCase()
+        .replace(/[أإآ]/g, 'ا')
+        .replace(/ة/g, 'ه')
+        .replace(/ى/g, 'ي')
+        .replace(/[\u064B-\u065F]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
     function showToast(msg, type = 'info') {
-      const box = document.getElementById('toastContainer');
-      if (!box) return;
+      const host = document.getElementById('toastHost');
+      if (!host) return;
+      const tone = type === 'error' ? 'bg-rose-700' : type === 'warn' ? 'bg-amber-700' : type === 'success' ? 'bg-emerald-700' : 'bg-slate-800';
       const el = document.createElement('div');
-      el.className = 'toast';
-      el.style.background =
-        type === 'success' ? '#065f46' :
-        type === 'error' ? '#b91c1c' :
-        type === 'warn' ? '#b45309' : '#0f766e';
+      el.className = `${tone} text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-lg pointer-events-auto`;
       el.textContent = msg;
-      box.appendChild(el);
-      setTimeout(() => { el.remove(); }, 4500);
+      host.appendChild(el);
+      setTimeout(() => el.remove(), 4200);
+    }
+
+    function closeModal(id) {
+      const modal = document.getElementById(id);
+      if (modal) modal.classList.add('hidden');
+      if (id === 'evidencePreviewModal' && activePreviewBlobUrl) {
+        URL.revokeObjectURL(activePreviewBlobUrl);
+        activePreviewBlobUrl = '';
+      }
     }
 
     function persistLocal() {
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({
-          schoolMeta: state.schoolMeta,
-          customMoeLogoDataUrl: state.customMoeLogoDataUrl,
-          records: state.records,
-          currentTeacher: state.currentTeacher
-        }));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       } catch (_) {}
     }
 
@@ -403,26 +167,24 @@
         const raw = localStorage.getItem(STORAGE_KEY);
         if (!raw) return;
         const parsed = JSON.parse(raw);
-        if (parsed.schoolMeta) state.schoolMeta = { ...state.schoolMeta, ...parsed.schoolMeta };
-        if (parsed.customMoeLogoDataUrl) state.customMoeLogoDataUrl = parsed.customMoeLogoDataUrl;
-        if (Array.isArray(parsed.records)) state.records = parsed.records;
-        if (parsed.currentTeacher && typeof parsed.currentTeacher === 'object') {
-          state.currentTeacher = { ...newBlankTeacherRecord(), ...parsed.currentTeacher };
+        if (parsed?.schoolMeta) state.schoolMeta = { ...state.schoolMeta, ...parsed.schoolMeta };
+        if (parsed?.currentTeacher) {
+          state.currentTeacher = {
+            ...newBlankTeacherRecord(),
+            ...parsed.currentTeacher,
+            scores: parsed.currentTeacher.scores || {},
+            attachments: parsed.currentTeacher.attachments || {},
+            unmatchedEvidence: Array.isArray(parsed.currentTeacher.unmatchedEvidence) ? parsed.currentTeacher.unmatchedEvidence : []
+          };
         }
       } catch (_) {}
     }
 
-    function renderMoeLogo() {
-      const svg = state.customMoeLogoDataUrl
-        ? `<img src="${state.customMoeLogoDataUrl}" alt="شعار وزارة التعليم" class="h-10 w-auto object-contain" />`
-        : `<div class="text-emerald-950 font-black text-sm px-2">وزارة التعليم</div>`;
-      const hdr = document.getElementById('headerMoeLogo');
-      if (hdr) hdr.innerHTML = svg;
-      return svg;
-    }
-
-    function computeWeightedScore(rec = state.currentTeacher) {
-      let total = 0, rated = 0, strengths = 0, gaps = 0;
+    function computeSummary(rec = state.currentTeacher) {
+      let total = 0;
+      let rated = 0;
+      let strengths = 0;
+      let gaps = 0;
       for (const c of TEACHER_CRITERIA) {
         const sc = Number(rec?.scores?.[c.id] || 0);
         if (sc >= 1 && sc <= 5) {
@@ -432,772 +194,326 @@
           if (sc <= 2) gaps++;
         }
       }
-      const pct = rated > 0 ? (total / 5) * 100 : 0;
-      let band = 'غير مقيم بعد', bandCls = 'bg-slate-100 text-slate-700';
+      const attainmentPct = rated > 0 ? (total / 5) * 100 : 0;
+      let band = 'غير مقيم بعد';
+      let bandCls = 'bg-slate-100 text-slate-700';
       if (rated > 0) {
-        if (pct >= 90) { band = 'مثالي'; bandCls = 'bg-indigo-100 text-indigo-800'; }
-        else if (pct >= 80) { band = 'تخطى التوقعات'; bandCls = 'bg-emerald-100 text-emerald-800'; }
-        else if (pct >= 70) { band = 'وافق التوقعات'; bandCls = 'bg-sky-100 text-sky-800'; }
-        else if (pct >= 60) { band = 'بحاجة إلى تطوير'; bandCls = 'bg-amber-100 text-amber-800'; }
+        if (attainmentPct >= 90) { band = 'مثالي'; bandCls = 'bg-indigo-100 text-indigo-800'; }
+        else if (attainmentPct >= 80) { band = 'تخطى التوقعات'; bandCls = 'bg-emerald-100 text-emerald-800'; }
+        else if (attainmentPct >= 70) { band = 'وافق التوقعات'; bandCls = 'bg-sky-100 text-sky-800'; }
+        else if (attainmentPct >= 60) { band = 'بحاجة إلى تطوير'; bandCls = 'bg-amber-100 text-amber-800'; }
         else { band = 'غير مرضٍ'; bandCls = 'bg-rose-100 text-rose-800'; }
       }
-      return { score: total, attainmentPct: pct, rated, strengths, gaps, band, bandCls };
+      return { score: total, attainmentPct, rated, strengths, gaps, band, bandCls };
     }
 
     function syncTopSummary() {
-      const r = state.currentTeacher;
-      const res = computeWeightedScore(r);
-      const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+      const res = computeSummary();
       setTxt('hdrSchoolName', state.schoolMeta.schoolName || '');
       setTxt('hdrEduOffice', state.schoolMeta.educationOffice || '');
       setTxt('hdrYear', state.schoolMeta.academicYear || '1448هـ');
       setTxt('buildVersionBadge', `🏷️ ${BUILD_VERSION} (${BUILD_REF_COMMIT})`);
       setTxt('topScoreVal', `${res.score.toFixed(2)} / 5.00`);
-      setTxt('topBandVal', res.band);
+      const bandEl = document.getElementById('topBandVal');
+      if (bandEl) {
+        bandEl.textContent = res.band;
+        bandEl.className = `px-2 py-0.5 rounded-full font-bold ${res.bandCls}`;
+      }
       setTxt('topCountsVal', `قوة: ${res.strengths} • فجوات: ${res.gaps}`);
-      const nEl = document.getElementById('inpTeacherName');
-      if (nEl && nEl.value !== (r.name || '')) nEl.value = r.name || '';
-      const sEl = document.getElementById('inpTeacherSubject');
-      if (sEl && sEl.value !== (r.subject || '')) sEl.value = r.subject || '';
-      const stEl = document.getElementById('selStage');
-      if (stEl) stEl.value = r.stage || 'midyear';
     }
 
-    function switchTab(tab) {
-      state.activeTab = tab;
-      document.querySelectorAll('#tabsNav .tab-btn').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.tab === tab);
-      });
-      renderActiveTab();
+    function decodeBase64ToBytes(rawBase64) {
+      const cleaned = String(rawBase64 || '').includes(',') ? String(rawBase64).split(',')[1] : String(rawBase64 || '');
+      const normalized = cleaned.replace(/\s+/g, '');
+      if (!normalized) throw new Error('محتوى base64 فارغ');
+      const binary = atob(normalized);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      return bytes;
     }
 
-    function setCriterionScore(cid, val) {
-      state.currentTeacher.scores[cid] = val;
-      persistLocal();
-      syncTopSummary();
-      renderActiveTab();
-    }
-
-    function saveCurrentRecord(showMsg = true) {
-      const r = state.currentTeacher;
-      if (!(r.name || '').trim()) {
-        showToast('يرجى إدخال اسم شاغل الوظيفة أولًا قبل الحفظ.', 'warn');
-        return;
+    function isSafeHttpUrl(rawUrl) {
+      const s = String(rawUrl || '').trim();
+      if (!s) return false;
+      try {
+        const u = new URL(s, window.location.origin);
+        return u.protocol === 'https:' || u.protocol === 'http:';
+      } catch (_) {
+        return false;
       }
-      r.updatedAt = new Date().toISOString();
-      const idx = state.records.findIndex(x => x.id === r.id);
-      if (idx >= 0) state.records[idx] = JSON.parse(JSON.stringify(r));
-      else state.records.unshift(JSON.parse(JSON.stringify(r)));
-      persistLocal();
-      syncTopSummary();
-      if (showMsg) showToast(`تم حفظ سجل «${r.name}» بنجاح.`, 'success');
-    }
-
-    function createNewRecord() {
-      state.currentTeacher = newBlankTeacherRecord();
-      persistLocal();
-      syncTopSummary();
-      switchTab('eval');
-      showToast('تم فتح سجل جديد.', 'info');
-    }
-
-    function closeModal(id) { document.getElementById(id)?.classList.add('hidden'); }
-    function openCloudAuthModal() { document.getElementById('cloudAuthModal')?.classList.remove('hidden'); }
-    function openWaedImportModal() { document.getElementById('waedImportModal')?.classList.remove('hidden'); }
-    function openQrVerifyModal() { document.getElementById('qrVerifyModal')?.classList.remove('hidden'); }
-
-    function closeEvidencePreviewModal() {
-      closeModal('evidencePreviewModal');
-      if (activePreviewBlobUrl) { URL.revokeObjectURL(activePreviewBlobUrl); activePreviewBlobUrl = ''; }
-      const body = document.getElementById('evPreviewBody');
-      if (body) body.innerHTML = '';
-    }
-
-    function normalizeArabic(s) {
-      return String(s || '')
-        .replace(/[إأآا]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
-        .replace(/[\u064B-\u0652]/g, '').replace(/[^\u0600-\u06FFa-zA-Z0-9\s]/g, ' ')
-        .replace(/\s+/g, ' ').toLowerCase().trim();
-    }
-
-    function getProxySchoolCode() {
-      return document.getElementById('waedSchoolCode')?.value?.trim() || localStorage.getItem('school_eval_school_code') || '';
-    }
-
-    function arrayBufferToBase64(buffer) {
-      const bytes = new Uint8Array(buffer);
-      const chunkSize = 0x8000;
-      let binary = '';
-      for (let i = 0; i < bytes.length; i += chunkSize) {
-        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
-      }
-      return btoa(binary);
-    }
-
-    function canvasToCompressedJpegBase64(canvas, maxDim = 1150, quality = 0.68) {
-      const scale = Math.min(1, maxDim / Math.max(canvas.width || 1, canvas.height || 1));
-      const out = document.createElement('canvas');
-      out.width = Math.max(1, Math.round((canvas.width || 1) * scale));
-      out.height = Math.max(1, Math.round((canvas.height || 1) * scale));
-      const ctx = out.getContext('2d');
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, out.width, out.height);
-      ctx.drawImage(canvas, 0, 0, out.width, out.height);
-      return out.toDataURL('image/jpeg', quality).split(',')[1] || '';
     }
 
     function getItemUrl(item) {
-      return String(item?.sourceUrl || item?.signedUrl || item?.signed_url || item?.fileUrl || item?.file_url || item?.url || '').trim();
+      const candidate = String(
+        item?.sourceUrl || item?.signedUrl || item?.signed_url || item?.fileUrl ||
+        item?.file_url || item?.downloadUrl || item?.download_url || item?.previewUrl ||
+        item?.preview_url || item?.url || ''
+      ).trim();
+      return isSafeHttpUrl(candidate) ? candidate : '';
     }
 
     async function fetchEvidenceBytes(item) {
       if (item?.dataUrl && String(item.dataUrl).startsWith('data:')) {
         const [meta, b64] = String(item.dataUrl).split(',');
         const mime = (meta.match(/data:([^;]+)/)?.[1]) || item.mimeType || 'image/jpeg';
-        return { bytes: Uint8Array.from(atob(b64), ch => ch.charCodeAt(0)), mimeType: mime };
+        return { bytes: decodeBase64ToBytes(b64), mimeType: mime };
       }
       if (item?.base64) {
-        const b64 = String(item.base64).includes(',') ? String(item.base64).split(',')[1] : String(item.base64);
-        return { bytes: Uint8Array.from(atob(b64), ch => ch.charCodeAt(0)), mimeType: item.mimeType || 'image/jpeg' };
+        return { bytes: decodeBase64ToBytes(item.base64), mimeType: item.mimeType || 'image/jpeg' };
       }
       const url = getItemUrl(item);
-      if (!url) throw new Error('لا يوجد رابط ملف للشاهد');
-
-      const code = getProxySchoolCode();
+      const evidenceId = String(item?.evidenceId || item?.fileId || item?.id || '').trim();
+      const storagePath = String(item?.storagePath || item?.path || '').trim();
+      if (!url && !evidenceId && !storagePath) {
+        throw new Error('لا يوجد رابط ملف أو معرّف للشاهد');
+      }
+      let proxyError = '';
       try {
         const proxyRes = await fetch('/api/waed', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...(code ? { 'X-School-Code': code } : {}) },
-          body: JSON.stringify({ action: 'fetch_file', url })
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'fetch_file',
+            url: url || undefined,
+            evidenceId: evidenceId || undefined,
+            path: storagePath || undefined
+          })
         });
         if (proxyRes.ok) {
-          const buf = await proxyRes.arrayBuffer();
-          if (buf.byteLength > 0) {
-            return { bytes: new Uint8Array(buf), mimeType: proxyRes.headers.get('content-type') || item.mimeType || 'application/octet-stream' };
+          const ctype = (proxyRes.headers.get('content-type') || '').toLowerCase();
+          if (ctype.includes('application/json')) {
+            const j = await proxyRes.json().catch(() => null);
+            if (j?.ok === false && j?.error) {
+              proxyError = String(j.error);
+            } else {
+              const inlineB64 = j?.base64 || j?.dataUrl || j?.data?.base64 || j?.data?.dataUrl || '';
+              if (inlineB64) {
+                return {
+                  bytes: decodeBase64ToBytes(inlineB64),
+                  mimeType: j?.mimeType || j?.data?.mimeType || item.mimeType || 'application/octet-stream'
+                };
+              }
+              const signed = j?.url || j?.signedUrl || j?.data?.url || j?.data?.signedUrl || '';
+              if (isSafeHttpUrl(signed)) {
+                const sRes = await fetch(signed);
+                if (sRes.ok) {
+                  const buf = await sRes.arrayBuffer();
+                  if (buf.byteLength > 0) {
+                    return { bytes: new Uint8Array(buf), mimeType: sRes.headers.get('content-type') || item.mimeType || 'application/octet-stream' };
+                  }
+                }
+              }
+            }
+          } else {
+            const buf = await proxyRes.arrayBuffer();
+            if (buf.byteLength > 0) {
+              return { bytes: new Uint8Array(buf), mimeType: ctype || item.mimeType || 'application/octet-stream' };
+            }
           }
+        } else {
+          const errJson = await proxyRes.json().catch(() => null);
+          proxyError = errJson?.error || `البروكسي (${proxyRes.status})`;
         }
-      } catch (_) {}
-
+      } catch (e) {
+        proxyError = e?.message || 'تعذر الاتصال بالبروكسي';
+      }
+      if (!url) throw new Error(`تعذر جلب الشاهد من الخادم (${proxyError || 'لا يوجد رابط مباشر'})`);
       const directRes = await fetch(url);
       if (!directRes.ok) throw new Error(`تعذر جلب الملف (${directRes.status})`);
       const buf = await directRes.arrayBuffer();
       return { bytes: new Uint8Array(buf), mimeType: directRes.headers.get('content-type') || item.mimeType || 'application/octet-stream' };
     }
 
-    async function renderPdfBytesToImages(bytes, maxPages = 2) {
-      const pdfjsLib = window.pdfjsLib;
-      if (!pdfjsLib) return [];
-      if (pdfjsLib.GlobalWorkerOptions && !pdfjsLib.GlobalWorkerOptions.workerSrc) {
-        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-      }
-      const doc = await pdfjsLib.getDocument({ data: bytes }).promise;
-      const pageCount = Math.min(doc.numPages || 1, maxPages);
-      const images = [];
-      for (let p = 1; p <= pageCount; p++) {
-        const page = await doc.getPage(p);
-        const viewport = page.getViewport({ scale: 1.25 });
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, Math.round(viewport.width));
-        canvas.height = Math.max(1, Math.round(viewport.height));
-        await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
-        const b64 = canvasToCompressedJpegBase64(canvas, 1150, 0.68);
-        if (b64) images.push({ mimeType: 'image/jpeg', data: b64, page: p, totalPages: doc.numPages });
-      }
-      return images;
-    }
-
-    async function extractMultimodalPartsForCriterion(cid, atts, maxFiles = 3) {
-      const maxPagesPerPdf = Number(state.currentTeacher?.visualPagesPref?.[cid] || 2);
-      const parts = [];
-      let filesRead = 0;
-      let pagesRead = 0;
-      let lastError = '';
-      const totalFiles = Array.isArray(atts) ? atts.length : 0;
-
-      for (const item of (atts || []).slice(0, maxFiles)) {
-        const url = getItemUrl(item);
-        const cacheKey = `${url}|${item.name || ''}|p${maxPagesPerPdf}`;
-        if (multimodalReadCache.has(cacheKey)) {
-          const cached = multimodalReadCache.get(cacheKey);
-          for (const cp of cached.parts) parts.push({ inlineData: { mimeType: cp.mimeType, data: cp.data } });
-          filesRead += cached.filesRead;
-          pagesRead += cached.pagesRead;
-          continue;
+    async function showEvidenceItemPreview(item, label = '') {
+      if (!item || typeof item !== 'object') return;
+      const modal = document.getElementById('evidencePreviewModal');
+      setTxt('evPreviewTitle', `📎 ${item.name || 'شاهد'}`);
+      setTxt('evPreviewSubtitle', label);
+      const body = document.getElementById('evPreviewBody');
+      const openLink = document.getElementById('evPreviewOpenLink');
+      const dlLink = document.getElementById('evPreviewDownloadLink');
+      if (body) body.innerHTML = '⏳ جاري التحميل...';
+      modal?.classList.remove('hidden');
+      try {
+        if (activePreviewBlobUrl) {
+          URL.revokeObjectURL(activePreviewBlobUrl);
+          activePreviewBlobUrl = '';
         }
-        try {
-          const fetched = await fetchEvidenceBytes(item);
-          if (!fetched?.bytes?.length) { lastError = 'ملف فارغ'; continue; }
-          const mime = String(fetched.mimeType || item.mimeType || '').toLowerCase();
-          const ext = (String(item.name || url).split('?')[0].split('.').pop() || '').toLowerCase();
-          const isPdf = mime.includes('pdf') || ext === 'pdf';
-          const isImage = mime.startsWith('image/') || ['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(ext);
-
-          const itemParts = [];
-          if (isImage) {
-            const blob = new Blob([fetched.bytes], { type: mime || 'image/jpeg' });
-            const bmp = await createImageBitmap(blob).catch(() => null);
-            let b64 = '';
-            if (bmp) {
-              const canvas = document.createElement('canvas');
-              canvas.width = bmp.width;
-              canvas.height = bmp.height;
-              canvas.getContext('2d').drawImage(bmp, 0, 0);
-              b64 = canvasToCompressedJpegBase64(canvas, 1150, 0.68);
-              bmp.close?.();
-            } else {
-              b64 = arrayBufferToBase64(fetched.bytes);
-            }
-            if (b64) {
-              itemParts.push({ mimeType: 'image/jpeg', data: b64 });
-              filesRead += 1;
-              pagesRead += 1;
-            }
-          } else if (isPdf) {
-            const pdfImgs = await renderPdfBytesToImages(fetched.bytes, maxPagesPerPdf);
-            for (const img of pdfImgs) {
-              itemParts.push({ mimeType: img.mimeType, data: img.data });
-              pagesRead += 1;
-            }
-            if (pdfImgs.length) filesRead += 1;
-            else lastError = 'تعذر تحويل PDF إلى صور';
+        const fetched = await fetchEvidenceBytes(item);
+        const blob = new Blob([fetched.bytes], { type: fetched.mimeType || 'application/pdf' });
+        activePreviewBlobUrl = URL.createObjectURL(blob);
+        if (openLink) openLink.href = activePreviewBlobUrl;
+        if (dlLink) {
+          dlLink.href = activePreviewBlobUrl;
+          dlLink.download = item.name || 'evidence';
+        }
+        if (body) {
+          if (String(fetched.mimeType).startsWith('image/')) {
+            body.innerHTML = `<img src="${activePreviewBlobUrl}" class="max-w-full max-h-full object-contain rounded-xl" />`;
           } else {
-            lastError = `نوع ملف غير مدعوم بصريًا (${ext || mime})`;
+            body.innerHTML = `<iframe src="${activePreviewBlobUrl}" class="w-full h-full rounded-xl bg-white"></iframe>`;
           }
-
-          if (itemParts.length) {
-            multimodalReadCache.set(cacheKey, { parts: itemParts, filesRead: 1, pagesRead: itemParts.length });
-            for (const ip of itemParts) parts.push({ inlineData: { mimeType: ip.mimeType, data: ip.data } });
-          }
-        } catch (err) {
-          lastError = err?.message || 'تعذر الوصول للملف';
+        }
+      } catch (err) {
+        const directUrl = getItemUrl(item);
+        if (openLink) openLink.href = directUrl || '#';
+        if (dlLink) dlLink.removeAttribute('href');
+        if (body) {
+          body.innerHTML = `
+            <div class="text-center p-6 max-w-md">
+              <div class="text-rose-700 font-extrabold text-sm mb-2">تعذر المعاينة المباشرة: ${escapeHtml(err.message)}</div>
+              ${item.extractedText ? `<div class="text-xs text-slate-700 bg-white p-3 rounded-xl border text-right whitespace-pre-wrap mb-3">${escapeHtml(item.extractedText)}</div>` : ''}
+              ${directUrl ? `<a href="${escapeHtml(directUrl)}" target="_blank" rel="noopener noreferrer" class="inline-block px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs font-bold">↗ فتح الرابط الأصلي في نافذة جديدة</a>` : '<div class="text-xs text-slate-500">لم يزوّد خادم «واعد» هذا الشاهد برابط مباشر أو معرّف ملف.</div>'}
+            </div>
+          `;
         }
       }
-
-      return { parts, filesRead, pagesRead, totalFiles, maxPagesPerPdf, lastError };
     }
 
-    function getCriterionConfidenceBadge(cid, atts = []) {
-      const meta = state.currentTeacher?.aiMeta?.[cid] || null;
-      const hasExtractedText = atts.some(a => String(a?.extractedText || '').trim().length > 0);
-      const readMode = meta?.readMode || (hasExtractedText ? 'partial_text' : (atts.length ? 'filename_only' : 'no_evidence'));
-
-      if (atts.length === 0) {
-        return { level: 'ثقة منخفضة', readLabel: 'لا توجد ملفات شواهد مرفقة', cls: 'bg-rose-50 text-rose-800 border-rose-200', icon: '⚠️', reason: '' };
-      }
-      if (readMode === 'visual_full') {
-        return { level: 'ثقة مرتفعة', readLabel: `قراءة بصرية: ${meta.pagesRead} صفحة من ${meta.filesRead} ملف`, cls: 'bg-emerald-50 text-emerald-900 border-emerald-300', icon: '✅', reason: '' };
-      }
-      if (readMode === 'visual_partial') {
-        return { level: 'ثقة متوسطة', readLabel: `قراءة بصرية جزئية: ${meta.pagesRead} صفحة (${meta.filesRead}/${meta.totalFiles || atts.length} ملف)`, cls: 'bg-sky-50 text-sky-800 border-sky-200', icon: '🔵', reason: meta.lastError || '' };
-      }
-      if (readMode === 'partial_text' && !meta?.guardrailApplied) {
-        return { level: 'ثقة متوسطة', readLabel: 'قراءة نص مستخرج جزئيًا', cls: 'bg-sky-50 text-sky-800 border-sky-200', icon: '🔵', reason: '' };
-      }
-      return {
-        level: meta?.guardrailApplied ? 'ثقة منخفضة (ضبط علمي)' : 'ثقة منخفضة',
-        readLabel: meta?.lastError ? `تعذرت القراءة البصرية (${meta.lastError})` : 'لم يُقرأ محتوى PDF/الصور بعد — اضغط «🔬 تحليل بصري»',
-        cls: 'bg-amber-50 text-amber-900 border-amber-300',
-        icon: '⚠️',
-        reason: meta?.lastError || ''
-      };
-    }
-
-    async function callGeminiProxy(promptText, extraParts = []) {
-      const code = getProxySchoolCode();
-      const parts = [{ text: promptText }, ...extraParts];
-      const res = await fetch('/api/gemini', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(code ? { 'X-School-Code': code } : {}) },
-        body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { maxOutputTokens: 2048 } })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error?.message || `خطأ خادم الذكاء الاصطناعي (${res.status})`);
-      const text = (data?.candidates?.[0]?.content?.parts || []).map(p => p?.text || '').join('').trim();
-      if (!text) throw new Error('لم يُرجع الذكاء الاصطناعي نصًا.');
-      return text;
-    }
-
-    async function analyzeSingleCriterionWithAI(cid, silent = false) {
+    function openEvidencePreview(cid, idx) {
       const c = TEACHER_CRITERIA.find(x => x.id === cid);
-      if (!c) return;
-      const r = state.currentTeacher;
-      const atts = r.attachments?.[cid] || [];
-      if (!silent) showToast(`🔬 جاري فحص شواهد «${c.title}» بصريًا...`, 'info');
-      try {
-        const media = await extractMultimodalPartsForCriterion(cid, atts, 3);
-        const filesSummary = atts.length
-          ? atts.map((a, i) => `${i + 1}. ${a.name}${a.extractedText ? ` — مقتطف: ${String(a.extractedText).slice(0, 180)}` : ''}`).join('\n')
-          : 'لا توجد ملفات شواهد مرفقة.';
-        const prompt = `أنت خبير قياس وتقويم تربوي تطبّق «الدليل الإرشادي لإدارة الأداء الوظيفي لشاغلي الوظائف التعليمية — الإصدار الثاني».
-العنصر: ${c.title} (الوزن: ${c.weight}%)
-الوصف: ${c.desc}
-الشواهد (${atts.length}) — تم إرفاق ${media.pagesRead} صفحة/صورة فعلية من ${media.filesRead} ملف للمعاينة البصرية:
-${filesSummary}
-
-أجب بصيغة JSON فقط:
-{"score": 3, "note": "تحليل بصري وعلمي مبني على الصفحات المفحوصة"}`;
-        const raw = await callGeminiProxy(prompt, media.parts);
-        const match = raw.match(/\{[\s\S]*\}/);
-        if (!match) throw new Error('تنسيق رد غير متوقع');
-        const parsed = JSON.parse(match[0]);
-
-        const evidenceCorpus = `${parsed.note || ''} ` + atts.map(a => `${a.name || ''} ${a.extractedText || ''}`).join(' ');
-        const hasDocumentedImpactSignal = /(مبادره|ابتكار|قياس.?اثر|اثر.?موثق|دراسه.?حاله|مقارنه.?قبليه|بحث.?اجرائي|نشر.?تجربه|تحسن.?نتائج|نسب.?تحصيل)/i.test(normalizeArabic(evidenceCorpus));
-        let sc = Math.max(1, Math.min(5, Number(parsed.score) || 3));
-        const rawScore = sc;
-        if (atts.length === 0 && sc > 2) sc = 2;
-        if (sc === 5 && (atts.length === 0 || !hasDocumentedImpactSignal)) sc = 4;
-
-        r.scores[cid] = sc;
-        const noteText = String(parsed.note || '').trim();
-        const guardrailNote = rawScore !== sc
-          ? ` (ضبط علمي وفق الدليل: تم إبقاء التقدير عند ${sc}/5 لعدم اكتمال مؤشر الأثر/المبادرة الموثّقة).`
-          : '';
-        const hasExtractedText = atts.some(a => String(a?.extractedText || '').trim().length > 0);
-        const readMode = media.pagesRead > 0
-          ? (media.filesRead >= Math.min(atts.length, 3) ? 'visual_full' : 'visual_partial')
-          : (hasExtractedText ? 'partial_text' : (atts.length ? 'filename_only' : 'no_evidence'));
-
-        r.aiMeta = r.aiMeta || {};
-        r.aiMeta[cid] = {
-          readMode,
-          filesRead: media.filesRead,
-          pagesRead: media.pagesRead,
-          totalFiles: media.totalFiles,
-          lastError: media.pagesRead === 0 ? media.lastError : '',
-          guardrailApplied: rawScore !== sc
-        };
-        r.notes[cid] = `${noteText}${guardrailNote}`.trim();
-        persistLocal();
-        syncTopSummary();
-        renderActiveTab();
-        if (!silent) {
-          showToast(
-            media.pagesRead > 0
-              ? `✅ تم التحليل البصري لـ «${c.title}» (${sc}/5) — قُرئت ${media.pagesRead} صفحة.`
-              : `⚠️ تم تحليل «${c.title}» (${sc}/5) بالاسم فقط${media.lastError ? ` (${media.lastError})` : ''}.`,
-            media.pagesRead > 0 ? 'success' : 'warn'
-          );
-        }
-      } catch (err) {
-        r.aiMeta = r.aiMeta || {};
-        r.aiMeta[cid] = { ...(r.aiMeta[cid] || {}), lastError: err.message };
-        persistLocal();
-        renderActiveTab();
-        if (!silent) showToast(`تعذر التحليل: ${err.message}`, 'error');
-      }
+      const item = state.currentTeacher?.attachments?.[cid]?.[idx];
+      if (item) showEvidenceItemPreview(item, c?.title || '');
     }
 
-    async function analyzeAllCriteriaVisual() {
-      const withEvidence = TEACHER_CRITERIA.filter(c => (state.currentTeacher.attachments?.[c.id] || []).length > 0);
-      if (!withEvidence.length) { showToast('لا توجد شواهد مرفقة لفحصها بصريًا.', 'warn'); return; }
-      showToast(`🔬 جاري الفحص البصري لـ ${withEvidence.length} عنصرًا...`, 'info');
-      for (const c of withEvidence) {
-        await analyzeSingleCriterionWithAI(c.id, true);
-      }
-      showToast('✅ اكتمل الفحص البصري لجميع العناصر المرفقة.', 'success');
+    function openUnmatchedEvidencePreview(idx) {
+      const item = state.currentTeacher?.unmatchedEvidence?.[idx];
+      if (item) showEvidenceItemPreview(item, 'بانتظار التصنيف اليدوي');
     }
 
-    async function analyzeAllCriteriaWithAI() {
+    function setScore(cid, val) {
       const r = state.currentTeacher;
-      showToast('⏳ جاري تحليل جميع العناصر الـ 11 بالذكاء الاصطناعي...', 'info');
-      try {
-        const summary = TEACHER_CRITERIA.map((c, idx) => {
-          const atts = r.attachments?.[c.id] || [];
-          return `${idx + 1}. [${c.id}] ${c.title} (${atts.length} شاهد): ${atts.map(a => a.name).join('، ') || 'لا يوجد'}`;
-        }).join('\n');
-        const prompt = `أنت خبير قياس وتقويم تربوي تطبّق «الدليل الإرشادي لإدارة الأداء الوظيفي لشاغلي الوظائف التعليمية — الإصدار الثاني».\n${summary}\nأجب بمصفوفة JSON فقط: [{"id":"c_duties","score":3,"note":"..."}]`;
-        const raw = await callGeminiProxy(prompt);
-        const match = raw.match(/\[[\s\S]*\]/);
-        if (!match) throw new Error('تنسيق رد غير متوقع');
-        const arr = JSON.parse(match[0]);
-        for (const it of arr) {
-          if (!it?.id || !TEACHER_CRITERIA.some(c => c.id === it.id)) continue;
-          const atts = r.attachments?.[it.id] || [];
-          let sc = Math.max(1, Math.min(5, Number(it.score) || 3));
-          if (atts.length === 0 && sc > 2) sc = 2;
-          r.scores[it.id] = sc;
-          r.notes[it.id] = String(it.note || '').trim();
-        }
-        persistLocal();
-        syncTopSummary();
-        renderActiveTab();
-        showToast('✅ تم تحليل جميع العناصر.', 'success');
-      } catch (err) {
-        showToast(`تعذر التحليل الشامل: ${err.message}`, 'error');
-      }
+      if (!r) return;
+      r.scores[cid] = Number(val) || 0;
+      persistLocal();
+      syncTopSummary();
+      renderActiveTab();
+    }
+
+    function assignUnmatchedEvidenceToCriterion(idx, cid) {
+      const r = state.currentTeacher;
+      if (!r) return;
+      const list = Array.isArray(r.unmatchedEvidence) ? r.unmatchedEvidence : [];
+      const item = list[idx];
+      if (!item || !cid) return;
+      if (!r.attachments || typeof r.attachments !== 'object') r.attachments = {};
+      if (!Array.isArray(r.attachments[cid])) r.attachments[cid] = [];
+      r.attachments[cid].push(item);
+      r.unmatchedEvidence.splice(idx, 1);
+      persistLocal();
+      renderActiveTab();
+      showToast(`تم نقل «${item.name}» إلى العنصر المحدد.`, 'success');
     }
 
     function buildGuidelineExcellencePlan(rec = state.currentTeacher) {
       return TEACHER_CRITERIA.map((c, idx) => {
         const score = Number(rec?.scores?.[c.id] || 0);
         const evCount = (rec?.attachments?.[c.id] || []).length;
-        return {
-          order: idx + 1, id: c.id, title: c.title, weight: c.weight, score, evCount,
-          targetLevel: score >= 4 ? 5 : 4,
-          priority: score > 0 && score <= 2 ? 'أولوية قصوى' : (evCount <= 1 ? 'متابعة للتثليث' : 'ارتقاء للتميز'),
-          requirement: score >= 4 ? 'مبادرة نوعية + قياس أثر موثّق لبلوغ (5).' : 'تعدد الشواهد واتساق التنفيذ لبلوغ (4).'
-        };
+        const priority = score > 0 && score <= 2 ? 'أولوية قصوى (فجوة أداء)' : evCount <= 1 ? 'تثليث الشواهد' : 'متابعة دورية';
+        const targetLevel = score >= 4 ? 5 : 4;
+        const requirement = score > 0 && score <= 2
+          ? 'معالجة الفجوة بخطة تصحيحية عاجلة وإرفاق شواهد موثقة.'
+          : 'تنويع مصادر التحقق وتوثيق الأثر للارتقاء في سلم التقييم.';
+        return { order: idx + 1, id: c.id, title: c.title, weight: c.weight, score, evCount, priority, targetLevel, requirement };
       });
+    }
+
+    function switchTab(tab) {
+      state.activeTab = tab;
+      renderActiveTab();
     }
 
     function renderActiveTab() {
       const root = document.getElementById('tabContent');
-      if (!root) return;
       const r = state.currentTeacher;
-      const res = computeWeightedScore(r);
+      if (!root || !r) return;
 
-      if (state.activeTab === 'eval') {
-        const visualHigh = TEACHER_CRITERIA.filter(c => r.aiMeta?.[c.id]?.readMode === 'visual_full').length;
-        const visualPartial = TEACHER_CRITERIA.filter(c => r.aiMeta?.[c.id]?.readMode === 'visual_partial').length;
-        const topBar = `
-          <div class="card !py-3 !px-4 bg-gradient-to-l from-indigo-50 to-emerald-50 border-indigo-200 flex flex-wrap items-center justify-between gap-2">
-            <div class="text-xs sm:text-sm font-extrabold text-indigo-950">
-              🤖 التحليل الذكي والبصري • ثقة مرتفعة: ${visualHigh}/11 • جزئية: ${visualPartial}/11
-            </div>
-            <div class="flex flex-wrap gap-2">
-              <button type="button" onclick="analyzeAllCriteriaVisual()" class="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow">
-                🔬 فحص بصري شامل (PDF/صور)
-              </button>
-              <button type="button" onclick="analyzeAllCriteriaWithAI()" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow">
-                🤖 تحليل سريع (11)
-              </button>
+      if (state.activeTab === 'gaps' || state.activeTab === 'idp') {
+        const planRows = buildGuidelineExcellencePlan(r);
+        const isGaps = state.activeTab === 'gaps';
+        root.innerHTML = `
+          <div class="card space-y-3">
+            <h2 class="text-base font-extrabold text-emerald-950">${isGaps ? '🎯 خطة تحسين فجوة الأداء وشروط التميز' : '📚 خطة التطوير الفردية (IDP 70-20-10)'}</h2>
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs border-collapse">
+                <thead>
+                  <tr class="bg-emerald-900 text-white">
+                    <th class="p-2 border text-right">العنصر</th>
+                    <th class="p-2 border text-center">الدرجة</th>
+                    <th class="p-2 border text-center">الشواهد</th>
+                    <th class="p-2 border text-center">المستهدف</th>
+                    <th class="p-2 border text-right">الأولوية / المتطلب</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${planRows.map(row => `
+                    <tr>
+                      <td class="p-2 border font-bold">#${row.order} ${escapeHtml(row.title)}</td>
+                      <td class="p-2 border text-center">${row.score || '—'}/5</td>
+                      <td class="p-2 border text-center">${row.evCount}</td>
+                      <td class="p-2 border text-center font-bold text-emerald-800">${row.targetLevel}/5</td>
+                      <td class="p-2 border">${escapeHtml(isGaps ? `${row.priority} — ${row.requirement}` : '70% مبادرة صفية • 20% تبادل خبرات • 10% برنامج تخصصي')}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
             </div>
           </div>
         `;
+        return;
+      }
 
-        const criteriaHtml = TEACHER_CRITERIA.map((c, idx) => {
-          const sc = Number(r.scores?.[c.id] || 0);
-          const atts = r.attachments?.[c.id] || [];
-          const conf = getCriterionConfidenceBadge(c.id, atts);
-          const pagesPref = Number(r.visualPagesPref?.[c.id] || 2);
-          return `
-            <div class="card">
-              <div class="flex flex-wrap items-start justify-between gap-3">
-                <div class="flex-1 min-w-[240px]">
-                  <div class="flex flex-wrap items-center gap-2 mb-1">
-                    <span class="px-2 py-0.5 rounded-md bg-emerald-900 text-white text-xs font-extrabold">#${idx + 1}</span>
-                    <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-xs font-bold">الوزن: ${c.weight}%</span>
-                    <span class="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-800 text-xs font-bold">${atts.length} شاهد</span>
-                    <span class="px-2 py-0.5 rounded-md border text-xs font-bold ${conf.cls}">
-                      ${conf.icon} ${conf.level} • ${conf.readLabel}
-                    </span>
-                  </div>
-                  <h3 class="text-base font-extrabold text-slate-900">${escapeHtml(c.title)}</h3>
-                  <p class="text-xs text-slate-500 mt-0.5">${escapeHtml(c.desc)}</p>
-                </div>
-                <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-                  <select title="عدد صفحات PDF للفحص البصري" onchange="state.currentTeacher.visualPagesPref['${c.id}']=Number(this.value); persistLocal();"
-                    class="px-2 py-2 rounded-lg border border-slate-300 bg-white text-xs font-bold">
-                    ${[1,2,3,4,5].map(n => `<option value="${n}" ${pagesPref===n?'selected':''}>${n} ص</option>`).join('')}
-                  </select>
-                  <button type="button" onclick="analyzeSingleCriterionWithAI('${c.id}')" class="px-2.5 py-2 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 text-xs font-bold">
-                    🔬 تحليل بصري
+      const unmatchedList = Array.isArray(r.unmatchedEvidence) ? r.unmatchedEvidence : [];
+      const unmatchedHtml = unmatchedList.length ? `
+        <div class="card border-r-4 border-amber-500 bg-amber-50/40 space-y-2">
+          <h3 class="text-sm font-extrabold text-amber-950">🗂️ شواهد بانتظار التصنيف اليدوي (${unmatchedList.length})</h3>
+          ${unmatchedList.map((item, i) => `
+            <div class="flex flex-wrap items-center justify-between gap-2 bg-white p-2.5 rounded-xl border border-amber-200">
+              <div class="min-w-0 flex-1 text-xs font-bold truncate">📎 ${escapeHtml(item.name)}</div>
+              <div class="flex items-center gap-2 shrink-0">
+                <button type="button" onclick="openUnmatchedEvidencePreview(${i})" class="px-2.5 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-bold">👁️ عرض</button>
+                <select onchange="if(this.value) assignUnmatchedEvidenceToCriterion(${i}, this.value)" class="px-2 py-1.5 rounded-lg border text-xs font-bold">
+                  <option value="">اختر العنصر...</option>
+                  ${TEACHER_CRITERIA.map(cr => `<option value="${cr.id}">${escapeHtml(cr.title)}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      ` : '';
+
+      const criteriaHtml = TEACHER_CRITERIA.map((c, idx) => {
+        const sc = Number(r.scores?.[c.id] || 0);
+        const evs = Array.isArray(r.attachments?.[c.id]) ? r.attachments[c.id] : [];
+        return `
+          <div class="card space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="text-sm font-extrabold text-slate-900">#${idx + 1} ${escapeHtml(c.title)} <span class="text-xs text-slate-400">(${c.weight}%)</span></div>
+              <div class="flex items-center gap-1">
+                ${[1,2,3,4,5].map(n => `
+                  <button type="button" onclick="setScore('${c.id}', ${n})" class="w-8 h-8 rounded-lg text-xs font-extrabold ${sc === n ? 'bg-emerald-700 text-white' : 'bg-slate-100 text-slate-700'}">${n}</button>
+                `).join('')}
+              </div>
+            </div>
+            ${evs.length ? `
+              <div class="flex flex-wrap gap-2 pt-1">
+                ${evs.map((ev, i) => `
+                  <button type="button" onclick="openEvidencePreview('${c.id}', ${i})" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-emerald-50 border text-xs font-bold text-slate-800">
+                    📎 ${escapeHtml(ev.name || `شاهد ${i + 1}`)}
                   </button>
-                  ${[1, 2, 3, 4, 5].map(v => `
-                    <button type="button" onclick="setCriterionScore('${c.id}', ${v})" class="score-pill ${sc === v ? 'active-' + v : ''}">${v}</button>
-                  `).join('')}
-                </div>
+                `).join('')}
               </div>
-              <textarea rows="2" placeholder="ملاحظات المقوّم والشواهد الميدانية..."
-                oninput="state.currentTeacher.notes['${c.id}'] = this.value; persistLocal();"
-                class="w-full mt-3 px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium">${escapeHtml(r.notes?.[c.id] || '')}</textarea>
-              ${atts.length ? `
-                <div class="mt-2 flex flex-wrap gap-1.5">
-                  ${atts.map((a, aIdx) => `
-                    <button type="button" onclick="openEvidencePreview('${c.id}', ${aIdx})"
-                      class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-950 border border-emerald-300 hover:bg-emerald-100 text-xs font-bold">
-                      <span>📎 ${escapeHtml(a.name || 'شاهد')}</span>
-                      <span class="px-1.5 py-0.5 rounded bg-emerald-700 text-white text-[10px]">👁️ عرض</span>
-                    </button>
-                  `).join('')}
-                </div>
-              ` : ''}
-            </div>
-          `;
-        }).join('');
-        root.innerHTML = topBar + criteriaHtml;
-        return;
-      }
+            ` : ''}
+          </div>
+        `;
+      }).join('');
 
-      if (state.activeTab === 'gaps' || state.activeTab === 'idp') {
-        const rows = buildGuidelineExcellencePlan(r);
-        root.innerHTML = `<div class="card"><h2 class="text-lg font-extrabold text-emerald-950 mb-3">${state.activeTab === 'gaps' ? '🎯 خطة تحسين الفجوات وشروط التميز والأثر' : '📚 خطة التطوير الفردية (IDP)'}</h2>
-          <table class="w-full text-xs border-collapse"><thead><tr class="bg-emerald-900 text-white"><th class="p-2 border text-right">العنصر</th><th class="p-2 border">الحالي</th><th class="p-2 border">المستهدف</th><th class="p-2 border text-right">المتطلب</th></tr></thead><tbody>
-          ${rows.map(row => `<tr><td class="p-2 border font-bold">${escapeHtml(row.title)}</td><td class="p-2 border text-center">${row.score||'—'}/5</td><td class="p-2 border text-center">${row.targetLevel}/5</td><td class="p-2 border">${escapeHtml(row.requirement)}</td></tr>`).join('')}
-          </tbody></table></div>`;
-        return;
-      }
-
-      if (state.activeTab === 'print') {
-        root.innerHTML = `<div class="card print-sheet"><h2 class="text-lg font-extrabold mb-3">تقرير ${escapeHtml(r.name || 'المعلم')} — ${res.score.toFixed(2)}/5 (${res.band})</h2>
-          <table class="w-full text-xs border-collapse"><thead><tr class="bg-emerald-900 text-white"><th class="p-2 border text-right">العنصر</th><th class="p-2 border">الدرجة</th><th class="p-2 border text-right">الملاحظات</th></tr></thead><tbody>
-          ${TEACHER_CRITERIA.map(c => `<tr><td class="p-2 border font-bold">${escapeHtml(c.title)}</td><td class="p-2 border text-center">${r.scores?.[c.id]||'—'}</td><td class="p-2 border">${escapeHtml(r.notes?.[c.id]||'')}</td></tr>`).join('')}
-          </tbody></table></div>`;
-        return;
-      }
-
-      if (state.activeTab === 'dashboard') {
-        root.innerHTML = `<div class="card"><h2 class="text-lg font-extrabold">📊 لوحة القيادة (${state.records.length} سجل)</h2></div>`;
-        return;
-      }
-
-      root.innerHTML = `<div class="card"><h2 class="text-lg font-extrabold">⚙️ الإعدادات</h2>
-        <input value="${escapeHtml(state.schoolMeta.schoolName)}" oninput="state.schoolMeta.schoolName=this.value; persistLocal(); syncTopSummary();" class="mt-2 px-3 py-2 rounded-xl border text-sm font-bold w-full max-w-md" /></div>`;
-    }
-
-    async function showEvidenceItemPreview(item, label = '') {
-      const modal = document.getElementById('evidencePreviewModal');
-      const titleEl = document.getElementById('evPreviewTitle');
-      const subEl = document.getElementById('evPreviewSubtitle');
-      const body = document.getElementById('evPreviewBody');
-      if (titleEl) titleEl.textContent = `📎 ${item.name || 'شاهد'}`;
-      if (subEl) subEl.textContent = label;
-      if (body) body.innerHTML = '⏳ جاري التحميل...';
-      modal?.classList.remove('hidden');
-      try {
-        const fetched = await fetchEvidenceBytes(item);
-        const blob = new Blob([fetched.bytes], { type: fetched.mimeType || 'application/pdf' });
-        activePreviewBlobUrl = URL.createObjectURL(blob);
-        if (String(fetched.mimeType).startsWith('image/')) {
-          body.innerHTML = `<img src="${activePreviewBlobUrl}" class="max-w-full max-h-full object-contain rounded-xl" />`;
-        } else {
-          body.innerHTML = `<iframe src="${activePreviewBlobUrl}" class="w-full h-full rounded-xl bg-white"></iframe>`;
-        }
-      } catch (err) {
-        body.innerHTML = `<div class="text-rose-700 font-bold text-sm">تعذر المعاينة: ${escapeHtml(err.message)}</div>`;
-      }
-    }
-
-    function openEvidencePreview(cid, idx) {
-      const c = TEACHER_CRITERIA.find(x => x.id === cid);
-      const item = state.currentTeacher.attachments?.[cid]?.[idx];
-      if (item) showEvidenceItemPreview(item, c?.title || '');
-    }
-
-    async function checkCloudHealth() {
-      try {
-        const res = await fetch('/api/cloud');
-        const data = await res.json().catch(() => ({}));
-        const dot = document.getElementById('cloudStatusDot');
-        if (dot) dot.innerHTML = data.configured ? '<span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> متصل بـ Supabase' : '<span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> وضع محلي';
-      } catch (_) {}
-    }
-
-    async function fetchWaedTeachersList() {
-      const box = document.getElementById('waedTeachersContainer');
-      const code = document.getElementById('waedSchoolCode')?.value?.trim() || '';
-      if (code) localStorage.setItem('school_eval_school_code', code);
-      if (box) box.textContent = '⏳ جاري الجلب...';
-      try {
-        const res = await fetch('/api/waed', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...(code ? { 'X-School-Code': code } : {}) },
-          body: JSON.stringify({ action: 'list_teachers' })
-        });
-        const data = await res.json().catch(() => ({}));
-        const rootObj = data?.data?.data || data?.data?.result || data?.data || data?.result || data || {};
-        const list = Array.isArray(rootObj)
-          ? rootObj
-          : (rootObj.teachers || rootObj.items || rootObj.records || rootObj.list || []);
-
-        if (!Array.isArray(list) || !list.length) {
-          if (box) box.innerHTML = `<div class="text-amber-800 font-bold text-xs">لم تُرجع بوابة «واعد» قائمة معلمين. المفاتيح: ${escapeHtml(Object.keys(rootObj || {}).join(', ') || 'فارغ')}</div>`;
-          return;
-        }
-
-        const extractTeacherEvidenceCount = (t) => {
-          const direct = t?.evidenceCount ?? t?.evidence_count ?? t?.evidencesCount ?? t?.evidences_count ?? t?.filesCount ?? t?.files_count ?? t?.attachmentsCount ?? t?.totalEvidence ?? t?.total_evidence;
-          if (typeof direct === 'number' && !Number.isNaN(direct)) return direct;
-          const arr = t?.evidence || t?.evidences || t?.files || t?.items || t?.attachments;
-          if (Array.isArray(arr)) return arr.length;
-          const groups = t?.criteria || t?.elements || t?.standards || t?.categories;
-          if (Array.isArray(groups)) {
-            return groups.reduce((acc, g) => acc + (Array.isArray(g?.evidence) ? g.evidence.length : (Array.isArray(g?.evidences) ? g.evidences.length : (Array.isArray(g?.files) ? g.files.length : 0))), 0);
-          }
-          return null;
-        };
-
-        box.innerHTML = list.map((t, idx) => {
-          const tid = String(t?.id ?? t?.teacherId ?? t?.teacher_id ?? t?.uid ?? t?.code ?? idx);
-          const tname = String(t?.name || t?.fullName || t?.full_name || t?.teacherName || 'معلم').trim();
-          const tsubj = String(t?.subject || t?.specialty || t?.specialization || t?.role || '').trim();
-          const evCnt = extractTeacherEvidenceCount(t);
-          const cntBadge = evCnt !== null
-            ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-[11px] font-extrabold">${evCnt} شاهد</span>`
-            : `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-bold">شواهد عند الاستيراد</span>`;
-          return `<div class="flex items-center justify-between gap-3 bg-white p-2.5 rounded-xl border border-slate-200 mb-2">
-            <div class="min-w-0 flex-1">
-              <div class="font-extrabold text-xs sm:text-sm text-slate-900 truncate">${escapeHtml(tname)}</div>
-              <div class="flex flex-wrap items-center gap-1.5 mt-1">
-                ${tsubj ? `<span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 text-[11px] font-bold">${escapeHtml(tsubj)}</span>` : ''}
-                ${cntBadge}
-              </div>
-            </div>
-            <button type="button" data-tid="${escapeHtml(tid)}" data-tname="${escapeHtml(tname)}" data-tsubj="${escapeHtml(tsubj)}"
-              onclick="importWaedTeacher(this.dataset.tid, this.dataset.tname, this.dataset.tsubj)"
-              class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shrink-0">استيراد</button>
-          </div>`;
-        }).join('');
-      } catch (err) {
-        if (box) box.textContent = err.message;
-      }
-    }
-
-    function unwrapWaedPayload(resp) {
-      const candidates = [resp?.data?.data, resp?.data?.result, resp?.data?.payload, resp?.data, resp?.result, resp?.payload, resp];
-      for (const c of candidates) {
-        if (c && typeof c === 'object' && !Array.isArray(c)) {
-          if (c.evidence || c.evidences || c.items || c.files || c.records || c.criteria || c.elements || c.standards || c.categories || c.teacher) {
-            return c;
-          }
-        }
-      }
-      return resp?.data || resp || {};
-    }
-
-    function extractWaedEvidenceItems(payload) {
-      if (!payload || typeof payload !== 'object') return [];
-      for (const k of ['evidence', 'evidences', 'items', 'files', 'records', 'attachments']) {
-        if (Array.isArray(payload[k]) && payload[k].length) return payload[k];
-      }
-      for (const k of ['criteria', 'elements', 'standards', 'categories', 'sections', 'axes']) {
-        const groups = payload[k];
-        if (Array.isArray(groups) && groups.length) {
-          const flat = [];
-          groups.forEach((g, gIdx) => {
-            const gTitle = g?.title || g?.name || g?.label || g?.criterionTitle || g?.elementTitle || '';
-            const gKey = g?.key || g?.code || g?.id || '';
-            const gOrder = g?.order ?? g?.index ?? (gIdx + 1);
-            for (const sk of ['evidence', 'evidences', 'files', 'items', 'attachments']) {
-              if (Array.isArray(g?.[sk])) {
-                g[sk].forEach(sf => flat.push({
-                  ...(sf && typeof sf === 'object' ? sf : { name: String(sf) }),
-                  criterionTitle: sf?.criterionTitle || sf?.criterion_title || gTitle,
-                  criterionKey: sf?.criterionKey || sf?.criterion_key || gKey,
-                  criterionIndex: sf?.criterionIndex ?? sf?.criterion_index ?? gOrder
-                }));
-              }
-            }
-          });
-          if (flat.length) return flat;
-        }
-      }
-      return [];
-    }
-
-    function matchWaedCriterionId(ev) {
-      const nested = ev?.criterion || ev?.element || ev?.standard || ev?.category || ev?.section || null;
-      const title = String(ev?.criterionTitle || ev?.criterion_title || ev?.criterionName || ev?.elementTitle || ev?.categoryName || (typeof nested === 'string' ? nested : nested?.title || nested?.name || '') || '').trim();
-      const key = String(ev?.criterionKey || ev?.criterion_key || ev?.criterionId || ev?.elementKey || '').trim();
-      const idxRaw = ev?.criterionIndex ?? ev?.criterion_index ?? ev?.elementIndex ?? ev?.order ?? null;
-      const folder = String(ev?.folderPath || ev?.folder_path || ev?.path || '').trim();
-      const name = String(ev?.title || ev?.name || ev?.fileName || ev?.file_name || ev?.originalName || '').trim();
-
-      const normTitle = normalizeArabic(title);
-      if (normTitle) {
-        const exact = TEACHER_CRITERIA.find(c => normalizeArabic(c.title) === normTitle);
-        if (exact) return exact.id;
-        if (normTitle.includes('تحليل') && normTitle.includes('نتائج')) return 'c_analysis';
-        if (normTitle.includes('تحسين') && normTitle.includes('نتائج')) return 'c_improve_results';
-        const partial = TEACHER_CRITERIA.find(c => {
-          const nc = normalizeArabic(c.title);
-          return nc && (normTitle.includes(nc) || nc.includes(normTitle));
-        });
-        if (partial) return partial.id;
-      }
-
-      if (key) {
-        const exactId = TEACHER_CRITERIA.find(c => c.id === key);
-        if (exactId) return exactId.id;
-        const m = key.match(/^(?:t|c|cr|crit|criterion|element|el|item)[_\-]?(\d{1,2})$/i);
-        if (m) {
-          const n = Number(m[1]);
-          if (n >= 1 && n <= TEACHER_CRITERIA.length) return TEACHER_CRITERIA[n - 1].id;
-        }
-      }
-
-      if (idxRaw !== null && idxRaw !== undefined && idxRaw !== '') {
-        const n = Number(idxRaw);
-        if (Number.isInteger(n) && n >= 1 && n <= TEACHER_CRITERIA.length) return TEACHER_CRITERIA[n - 1].id;
-      }
-
-      const hay = normalizeArabic(`${title} ${folder} ${name}`);
-      const kw = [
-        ['c_duties', ['واجبات', 'انضباط', 'دوام', 'حضور', 'انتماء', 'سلوك وظيفي']],
-        ['c_plc', ['مجتمع مهني', 'مجتمعات تعلم', 'ورشه', 'ورش', 'زياره تبادليه', 'تطوير مهني', 'دوره', 'تدريب']],
-        ['c_parents', ['اولياء', 'ولي امر', 'اسره', 'شراكه اسريه']],
-        ['c_strategies', ['استراتيجيات', 'اساليب تدريس', 'تعلم نشط', 'تعلم تعاوني', 'تفكير']],
-        ['c_improve_results', ['تحسين نتائج', 'خطه علاجيه', 'علاجي', 'اثرائي', 'فاقد تعليمي']],
-        ['c_lesson_plan', ['خطه تعلم', 'تحضير', 'تخطيط درس', 'مدرستي']],
-        ['c_tech', ['تقنيات', 'وسائل تعلم', 'وسائل تعليميه', 'رقمي', 'منصه', 'بوربوينت']],
-        ['c_environment', ['بيئه تعليميه', 'بيئه صفيه', 'امن نفسي', 'تحفيز']],
-        ['c_classroom_mgmt', ['اداره صفيه', 'قوانين صفيه', 'ضبط الصف', 'اداره الصف']],
-        ['c_analysis', ['تحليل نتائج', 'تشخيص', 'احصائيات', 'بيانات اختبار']],
-        ['c_assessment', ['تقويم', 'اختبار', 'مهمات ادائيه', 'ملف انجاز', 'تكويني', 'ختامي']]
-      ];
-      for (const [cid, words] of kw) {
-        if (words.some(w => hay.includes(normalizeArabic(w)))) return cid;
-      }
-      return 'c_duties';
-    }
-
-    async function importWaedTeacher(teacherId, teacherName, teacherSubject = '') {
-      const code = getProxySchoolCode();
-      showToast(`⏳ جاري سحب شواهد «${teacherName}» من بوابة «واعد»...`, 'info');
-      try {
-        const res = await fetch('/api/waed', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...(code ? { 'X-School-Code': code } : {}) },
-          body: JSON.stringify({ action: 'get_teacher_evidence', teacherId })
-        });
-        const resp = await res.json().catch(() => ({}));
-        if (!res.ok || resp?.ok === false) {
-          throw new Error(resp?.error || `تعذر جلب شواهد المعلم (${res.status})`);
-        }
-        const payload = unwrapWaedPayload(resp);
-        const list = extractWaedEvidenceItems(payload);
-        const nextRec = newBlankTeacherRecord();
-        const tObj = payload?.teacher || payload?.profile || {};
-        nextRec.name = String(tObj?.name || tObj?.fullName || teacherName || '').trim();
-        nextRec.subject = String(tObj?.subject || tObj?.specialty || teacherSubject || '').trim();
-
-        for (const ev of list) {
-          const cid = matchWaedCriterionId(ev);
-          if (!nextRec.attachments[cid]) nextRec.attachments[cid] = [];
-          const fileUrl = String(ev?.signedUrl || ev?.signed_url || ev?.fileUrl || ev?.file_url || ev?.downloadUrl || ev?.url || '').trim();
-          const fallbackName = (() => {
-            try { return decodeURIComponent((new URL(fileUrl).pathname.split('/').pop() || '').split('?')[0]); } catch (_) { return ''; }
-          })();
-          nextRec.attachments[cid].push({
-            name: String(ev?.title || ev?.name || ev?.fileName || ev?.file_name || ev?.originalName || fallbackName || 'شاهد').trim(),
-            sourceUrl: fileUrl,
-            dataUrl: ev?.dataUrl || ev?.data_url || '',
-            base64: ev?.base64 || '',
-            extractedText: ev?.extractedText || ev?.extracted_text || ev?.text || '',
-            mimeType: ev?.mimeType || ev?.mime_type || ev?.contentType || ''
-          });
-        }
-        state.currentTeacher = nextRec;
-        persistLocal();
-        syncTopSummary();
-        closeModal('waedImportModal');
-        switchTab('eval');
-        if (list.length > 0) {
-          showToast(`✅ تم استيراد ${list.length} شاهد لـ «${nextRec.name}».`, 'success');
-        } else {
-          showToast(`⚠️ لم يُرجع الخادم شواهد لـ «${nextRec.name}» (مفاتيح الرد: ${Object.keys(payload || {}).join(', ') || 'فارغ'}).`, 'warn');
-        }
-      } catch (err) {
-        showToast(err.message, 'error');
-      }
+      root.innerHTML = unmatchedHtml + criteriaHtml;
     }
 
     loadLocal();
-    renderMoeLogo();
     syncTopSummary();
     renderActiveTab();
-    checkCloudHealth();
   </script>
 </body>
 </html>
