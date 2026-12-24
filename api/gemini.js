@@ -10,7 +10,7 @@
  */
 
 export const maxDuration = 60;
-const PROXY_VERSION = 'fast-v5';
+const PROXY_VERSION = 'evidence-quality-v6';
 
 // ذاكرة مؤقتة داخل الحاوية لتخطي النماذج التي استنفدت حصتها اليومية (429 Daily) فورًا
 const dailyQuotaCooldown = new Map();
@@ -48,8 +48,7 @@ function extractReplyText(data) {
   const parts = data?.candidates?.[0]?.content?.parts;
   if (!Array.isArray(parts)) return '';
   const answerPart =
-    parts.find(p => p && typeof p.text === 'string' && !p.thought && p.text.trim()) ||
-    parts.find(p => p && typeof p.text === 'string' && p.text.trim());
+    parts.find(p => p && typeof p.text === 'string' && !p.thought && p.text.trim());
   return answerPart?.text || '';
 }
 
@@ -205,7 +204,7 @@ export default async function handler(req, res) {
 
         // تسريع معالجة الصور في جيل Gemini 3.x بتفعيل دقة القراءة المنخفضة الموفّرة للتوكنات
         if (containsImages && !baseGenConfig.mediaResolution) {
-          baseGenConfig.mediaResolution = 'MEDIA_RESOLUTION_LOW';
+          baseGenConfig.mediaResolution = 'MEDIA_RESOLUTION_HIGH';
         }
 
         const bodyWithThinking = {
@@ -241,7 +240,7 @@ export default async function handler(req, res) {
           }
 
           const replyText = extractReplyText(data);
-          if (response.ok && replyText) {
+          if (response.ok && replyText && data?.candidates?.[0]?.finishReason === 'STOP') {
             return res.status(200).json({
               ...data,
               proxyReached: true,
