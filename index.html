@@ -1419,6 +1419,113 @@
       margin-top: 3px;
     }
 
+    /* =====================================================================
+       أنماط المرحلة الأولى: لوحة القيادة التنفيذية والتحليلات المدرسية
+       ===================================================================== */
+    .dash-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .dash-kpi-card {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-top: 4px solid var(--primary);
+      border-radius: 14px;
+      padding: 14px 16px;
+      box-shadow: var(--shadow-sm);
+    }
+    .dash-kpi-card.kpi-hero {
+      background: linear-gradient(135deg, #064e3b 0%, #0f766e 100%);
+      color: #ffffff;
+      border-color: #064e3b;
+      border-top-color: #c9a227;
+    }
+    .dash-kpi-lbl {
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .dash-kpi-card.kpi-hero .dash-kpi-lbl { color: rgba(255,255,255,0.88); }
+    .dash-kpi-val {
+      font-size: 1.5rem;
+      font-weight: 900;
+      margin-top: 4px;
+      line-height: 1.2;
+    }
+    .dash-kpi-sub {
+      font-size: 0.74rem;
+      margin-top: 4px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .dash-kpi-card.kpi-hero .dash-kpi-sub { color: rgba(255,255,255,0.85); }
+
+    .dash-two-col {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 980px) {
+      .dash-two-col { grid-template-columns: 1fr; }
+    }
+    .dist-row {
+      margin-bottom: 11px;
+    }
+    .dist-row:last-child { margin-bottom: 0; }
+    .dist-track {
+      position: relative;
+      height: 14px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      overflow: hidden;
+      margin-top: 4px;
+    }
+    .dist-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.35s ease;
+    }
+    .dist-ref-marker {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2.5px;
+      background: #0f172a;
+      opacity: 0.65;
+    }
+    .heat-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-weight: 800;
+      font-size: 0.76rem;
+      min-width: 64px;
+    }
+    .heat-high { background: #d1fae5; color: #065f46; }
+    .heat-mid { background: #dbeafe; color: #1e40af; }
+    .heat-warn { background: #fef3c7; color: #92400e; }
+    .heat-low { background: #fee2e2; color: #991b1b; }
+    .delta-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 800;
+    }
+    .delta-up { background: #d1fae5; color: #065f46; }
+    .delta-down { background: #fee2e2; color: #991b1b; }
+    .delta-flat { background: #e2e8f0; color: #334155; }
+
+    .school-print-container { display: none; }
+    .school-print-container.preview-open { display: block; margin-top: 16px; }
+
     @page {
       size: A4 portrait;
       margin: 9mm;
@@ -1430,6 +1537,7 @@
       }
       body { background: #fff !important; }
       .no-print, .topbar, .meta-card, .tabs, #toastContainer, .modal-backdrop { display: none !important; }
+      .school-print-container { display: block !important; margin-top: 0 !important; }
       .container { max-width: 100%; margin: 0; padding: 0; }
       .print-sheet {
         max-width: 100%;
@@ -1604,7 +1712,8 @@
     <button class="tab-btn" data-tab="gaps" onclick="switchTab('gaps')">3. خطة تحسين فجوة الأداء</button>
     <button class="tab-btn" data-tab="idp" onclick="switchTab('idp')">4. خطة التطوير الفردية (IDP 70-20-10)</button>
     <button class="tab-btn" data-tab="print" onclick="switchTab('print')">5. الطباعة وملف الإنجاز والمستشار</button>
-    <button class="tab-btn" data-tab="settings" onclick="switchTab('settings')">6. السجل والمرجع والإعدادات</button>
+    <button class="tab-btn" data-tab="dashboard" onclick="switchTab('dashboard')">6. 📊 لوحة القيادة المدرسية</button>
+    <button class="tab-btn" data-tab="settings" onclick="switchTab('settings')">7. السجل والمرجع والإعدادات</button>
   </nav>
 
   <!-- منطقة عرض التبويب النشط -->
@@ -2315,6 +2424,18 @@
       includeExistingScores: true,
       autoDownloadFiles: true,
       loading: false
+    },
+    dashboardState: {
+      modelFilter: 'teacher',
+      stageFilter: 'all',
+      specialtyFilter: '',
+      includeCurrentUnsaved: true,
+      compareBaseId: '',
+      compareTargetId: '',
+      schoolPdPlan: [],
+      schoolPdLoading: false,
+      schoolPdSec: 0,
+      showSchoolPrintPreview: false
     }
   };
 
@@ -5738,6 +5859,1085 @@ ${details}`
     renderActiveTab();
   }
 
+  // =========================================================================
+  // 9-ج. المرحلة الأولى: لوحة القيادة التنفيذية والتحليلات المدرسية
+  // =========================================================================
+  function copyTextToClipboardSafe(text, successMsg = 'تم النسخ إلى الحافظة بنجاح.') {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = String(text || '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-9999px';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      if (ok) {
+        showToast(successMsg, 'success');
+      } else {
+        showToast('تعذر النسخ التلقائي؛ يرجى النسخ يدويًا.', 'warn');
+      }
+    } catch (_) {
+      showToast('تعذر النسخ إلى الحافظة.', 'error');
+    }
+  }
+
+  function buildTeacherFeedbackMessage(rec = state.currentTeacher) {
+    const model = getCurrentModel(rec);
+    const res = computeWeightedScore(rec);
+    const meta = state.schoolMeta;
+    const stageText = rec.stage === 'final'
+      ? 'التقييم النهائي للأداء الوظيفي'
+      : rec.stage === 'planning'
+        ? 'تخطيط الأداء الوظيفي'
+        : 'المراجعة نصف السنوية للأداء الوظيفي';
+
+    const topStrengths = model.criteria
+      .filter(c => Number(rec.scores?.[c.id] || 0) >= 4)
+      .map(c => `• ${c.title} (${rec.scores[c.id]}/5)`);
+
+    const focusAreas = model.criteria
+      .filter(c => {
+        const sc = Number(rec.scores?.[c.id] || 0);
+        const cnt = countUniqueEvidenceFiles(rec.attachments?.[c.id] || []);
+        return (sc > 0 && sc <= 2) || (sc === 3 && cnt <= 1);
+      })
+      .slice(0, 3)
+      .map(c => `• ${c.title} (${rec.scores[c.id]}/5)`);
+
+    return [
+      `السلام عليكم ورحمة الله وبركاته،`,
+      `أخي/أختي الفاضل/ة: ${rec.name || 'شاغل الوظيفة'} (${model.label})`,
+      `نشكركم على جهودكم وعطائكم المتميز في ${meta.schoolName || 'المدرسة'} للعام الدراسي ${meta.academicYear || '1448هـ'}.`,
+      ``,
+      `📌 ملخص ${stageText}:`,
+      `- التقدير العام الموزون: ${res.score.toFixed(2)} / 5.00 (${res.band})`,
+      topStrengths.length ? `\n🌟 أبرز نقاط التميز:\n${topStrengths.join('\n')}` : '',
+      focusAreas.length ? `\n🎯 أبرز فرص الارتقاء للفترة القادمة:\n${focusAreas.join('\n')}` : '',
+      rec.midyear?.recommendations ? `\n💡 توصية المقوّم:\n${rec.midyear.recommendations.trim()}` : '',
+      ``,
+      `نتطلع معكم لمواصلة التميز وتحقيق أعلى نواتج التعلم لطلابنا.`,
+      `${meta.evaluatorName ? `المقوّم: ${meta.evaluatorName} | ` : ''}${meta.principalName ? `مدير المدرسة: ${meta.principalName}` : meta.schoolName || ''}`
+    ].filter(Boolean).join('\n');
+  }
+
+  function copyTeacherFeedbackMessage(recordId = '') {
+    const rec = recordId
+      ? (state.records.find(r => r.id === recordId) || state.currentTeacher)
+      : state.currentTeacher;
+    const msg = buildTeacherFeedbackMessage(rec);
+    copyTextToClipboardSafe(msg, `تم نسخ رسالة التغذية الراجعة لـ «${rec.name || 'شاغل الوظيفة'}» جاهزة للصق في الواتساب أو البريد.`);
+  }
+
+  function getAllPoolRecordsForDashboard() {
+    const ds = state.dashboardState;
+    const pool = [...state.records];
+    const curr = state.currentTeacher;
+    const currRes = computeWeightedScore(curr);
+    if (ds.includeCurrentUnsaved && ((curr.name || '').trim() || currRes.ratedCount > 0)) {
+      const idx = pool.findIndex(r => r.id === curr.id);
+      if (idx >= 0) pool[idx] = curr;
+      else pool.unshift(curr);
+    }
+    return pool;
+  }
+
+  function getFilteredDashboardRecords() {
+    const ds = state.dashboardState;
+    const pool = getAllPoolRecordsForDashboard();
+    const specQ = (ds.specialtyFilter || '').trim().toLowerCase();
+
+    return pool.filter(r => {
+      if (ds.modelFilter !== 'all' && (r.modelKey || 'teacher') !== ds.modelFilter) return false;
+      if (ds.stageFilter !== 'all' && (r.stage || 'midyear') !== ds.stageFilter) return false;
+      if (specQ) {
+        const hay = `${r.name || ''} ${r.subject || ''}`.toLowerCase();
+        if (!hay.includes(specQ)) return false;
+      }
+      return true;
+    });
+  }
+
+  function computeSchoolAnalytics(records, activeModelKey = 'teacher') {
+    const evaluated = records
+      .map(r => ({ rec: r, res: computeWeightedScore(r) }))
+      .filter(x => x.res.ratedCount > 0);
+
+    const totalCount = evaluated.length;
+    const avgScore = totalCount
+      ? evaluated.reduce((acc, x) => acc + x.res.score, 0) / totalCount
+      : 0;
+
+    // رادار التوزيع الطبيعي للمستويات الخمسة (الدليل ص 7 وص 66)
+    const bands = [
+      { key: 'مثالي', label: '5 — مثالي (4.50–5.00)', color: '#4338ca', refMin: 5, refMax: 10, refTarget: 10, count: 0 },
+      { key: 'تخطى التوقعات', label: '4 — تخطى التوقعات (3.50–4.49)', color: '#059669', refMin: 15, refMax: 25, refTarget: 20, count: 0 },
+      { key: 'وافق التوقعات', label: '3 — وافق التوقعات (2.50–3.49)', color: '#0284c7', refMin: 50, refMax: 65, refTarget: 55, count: 0 },
+      { key: 'بحاجة إلى تطوير', label: '2 — بحاجة إلى تطوير (1.50–2.49)', color: '#d97706', refMin: 5, refMax: 15, refTarget: 10, count: 0 },
+      { key: 'غير مرضٍ', label: '1 — غير مرضٍ (1.00–1.49)', color: '#dc2626', refMin: 0, refMax: 5, refTarget: 5, count: 0 }
+    ];
+
+    let totalGapsAll = 0;
+    let totalStrengthsAll = 0;
+    let staffWithGapsCount = 0;
+
+    for (const item of evaluated) {
+      const b = bands.find(x => x.key === item.res.band);
+      if (b) b.count++;
+      totalGapsAll += item.res.gapsCount;
+      totalStrengthsAll += item.res.strengthsCount;
+      if (item.res.gapsCount > 0) staffWithGapsCount++;
+    }
+
+    bands.forEach(b => {
+      b.pct = totalCount ? Math.round((b.count / totalCount) * 100) : 0;
+    });
+
+    const topTwoPct = bands[0].pct + bands[1].pct;
+    const lowTwoPct = bands[3].pct + bands[4].pct;
+
+    let calibrationStatus = { type: 'info', title: 'بانتظار اكتمال البيانات', msg: 'احفظ تقييمات المنسوبين ليبدأ رادار التوزيع الطبيعي برصد التوازن.' };
+    if (totalCount > 0) {
+      if (totalCount < 4) {
+        calibrationStatus = {
+          type: 'info',
+          title: `عينة أولية (${totalCount} منسوبين)`,
+          msg: 'تزداد دقة قراءة منحنى التوزيع الطبيعي كلما زاد عدد المنسوبين المحفوظين في السجل.'
+        };
+      } else if (bands[0].pct > 15 || topTwoPct > 40) {
+        calibrationStatus = {
+          type: 'warn',
+          title: 'تنبيه معايرة مبكر: ارتفاع ملحوظ في التقديرات العليا',
+          msg: `بلغت نسبة (مثالي + تخطى التوقعات) ${topTwoPct}% (مثالي: ${bands[0].pct}%). يُوصى بمراجعة شواهد الأثر والابتكار قبل الاعتماد النهائي لضمان الامتثال لنسب التوزيع الطبيعي (الدليل ص 7).`
+        };
+      } else if (lowTwoPct > 30) {
+        calibrationStatus = {
+          type: 'warn',
+          title: 'تنبيه دعم مهني: ارتفاع نسبة الفجوات المدرسية',
+          msg: `بلغت نسبة (بحاجة لتطوير + غير مرضٍ) ${lowTwoPct}%. يُوصى بتفعيل «خطة التطوير المهني المدرسية» وتكثيف الزيارات التبادلية فورًا.`
+        };
+      } else {
+        calibrationStatus = {
+          type: 'ok',
+          title: 'توزيع متوازن ومنضبط',
+          msg: `تتوافق نسب التقييمات الحالية (${bands[2].pct}% وافق التوقعات، ${topTwoPct}% تميز) بشكل متوازن مع ميزان التقييم العادل.`
+        };
+      }
+    }
+
+    // تحليل العناصر التفصيلي (Heatmap) وخريطة نقل الخبرة الداخلية
+    const modelForCriteria = MODELS[activeModelKey] || MODELS.teacher;
+    const matchingModelEvaluated = activeModelKey === 'all'
+      ? evaluated.filter(x => (x.rec.modelKey || 'teacher') === 'teacher')
+      : evaluated.filter(x => (x.rec.modelKey || 'teacher') === activeModelKey);
+
+    const criteriaStats = modelForCriteria.criteria.map((c, idx) => {
+      let sum = 0;
+      let rated = 0;
+      let gapCount = 0;
+      let singleEvCount = 0;
+      const mentors = [];
+      const needSupport = [];
+
+      for (const { rec } of matchingModelEvaluated) {
+        const sc = Number(rec.scores?.[c.id] || 0);
+        const filesCnt = countUniqueEvidenceFiles(rec.attachments?.[c.id] || []);
+        const empName = (rec.name || 'منسوب').trim();
+        if (sc >= 1 && sc <= 5) {
+          sum += sc;
+          rated++;
+          if (sc <= 2) {
+            gapCount++;
+            needSupport.push({ name: empName, score: sc, subject: rec.subject || '' });
+          } else if (sc === 3 && filesCnt <= 1) {
+            singleEvCount++;
+            needSupport.push({ name: empName, score: sc, subject: rec.subject || '', singleEv: true });
+          } else if (sc >= 4) {
+            mentors.push({ name: empName, score: sc, subject: rec.subject || '' });
+          }
+        }
+      }
+
+      const avg = rated ? sum / rated : 0;
+      const priorityScore = (gapCount * 3) + (singleEvCount * 1.5) + (rated ? Math.max(0, 4 - avg) * 2 : 0);
+      return {
+        index: idx + 1,
+        criterion: c,
+        rated,
+        avg,
+        gapCount,
+        singleEvCount,
+        mentors: mentors.sort((a, b) => b.score - a.score),
+        needSupport: needSupport.sort((a, b) => a.score - b.score),
+        priorityScore
+      };
+    });
+
+    // مقارنة التخصصات / الأقسام
+    const specMap = new Map();
+    for (const { rec, res } of evaluated) {
+      const key = (rec.subject || 'غير محدد').trim() || 'غير محدد';
+      if (!specMap.has(key)) {
+        specMap.set(key, { specialty: key, count: 0, sum: 0, max: 0, min: 5, gaps: 0, strengths: 0 });
+      }
+      const entry = specMap.get(key);
+      entry.count++;
+      entry.sum += res.score;
+      if (res.score > entry.max) entry.max = res.score;
+      if (res.score < entry.min) entry.min = res.score;
+      entry.gaps += res.gapsCount;
+      entry.strengths += res.strengthsCount;
+    }
+    const specialties = Array.from(specMap.values())
+      .map(s => ({ ...s, avg: s.count ? s.sum / s.count : 0 }))
+      .sort((a, b) => b.avg - a.avg);
+
+    let generalBand = 'غير محدد';
+    if (totalCount > 0) {
+      if (avgScore >= 4.5) generalBand = 'مثالي';
+      else if (avgScore >= 3.5) generalBand = 'تخطى التوقعات';
+      else if (avgScore >= 2.5) generalBand = 'وافق التوقعات';
+      else if (avgScore >= 1.5) generalBand = 'بحاجة إلى تطوير';
+      else generalBand = 'غير مرضٍ';
+    }
+
+    return {
+      evaluated,
+      totalCount,
+      avgScore,
+      generalBand,
+      bands,
+      topTwoPct,
+      lowTwoPct,
+      totalGapsAll,
+      totalStrengthsAll,
+      staffWithGapsCount,
+      calibrationStatus,
+      criteriaStats,
+      criteriaSampleSize: matchingModelEvaluated.length,
+      modelLabel: modelForCriteria.label,
+      specialties
+    };
+  }
+
+  function autoGenerateSchoolPdPlan(silent = false) {
+    const records = getFilteredDashboardRecords();
+    const activeModel = state.dashboardState.modelFilter === 'all' ? 'teacher' : state.dashboardState.modelFilter;
+    const analytics = computeSchoolAnalytics(records, activeModel);
+
+    if (!analytics.criteriaSampleSize) {
+      if (!silent) showToast('لا توجد سجلات مقيّمة كافية لتوليد خطة التطوير المهني للمدرسة.', 'warn');
+      return;
+    }
+
+    const ranked = [...analytics.criteriaStats]
+      .filter(s => s.rated > 0)
+      .sort((a, b) => (b.priorityScore - a.priorityScore) || (a.avg - b.avg))
+      .slice(0, 5);
+
+    const todayParts = getHijriDateParts();
+    state.dashboardState.schoolPdPlan = ranked.map((item, idx) => {
+      const mentorNames = item.mentors.slice(0, 3).map(m => `${m.name} (${m.score}/5)`).join('، ');
+      const targetNames = item.needSupport.slice(0, 4).map(m => m.name).join('، ');
+      const targetCount = item.needSupport.length || item.rated;
+      const modeLabel = item.mentors.length
+        ? 'مجتمع تعلم مهني (PLC) + زيارات تبادلية داخلية'
+        : 'ورشة عمل تطبيقية + توجيه إشرافي مدرسي';
+
+      return {
+        priority: idx + 1,
+        criterionTitle: item.criterion.title,
+        avgScore: Number(item.avg.toFixed(2)),
+        gapsCount: item.gapCount,
+        singleEvCount: item.singleEvCount,
+        programTitle: `برنامج تطوير ممارسات «${item.criterion.title}» وتوثيق الأثر`,
+        deliveryMode: modeLabel,
+        facilitators: mentorNames || 'وكيل الشؤون التعليمية / منسق مجتمع التعلم المهني (PLC)',
+        targetGroup: targetNames ? `${targetCount} منسوبًا (${targetNames}${item.needSupport.length > 4 ? ' وآخرون' : ''})` : `جميع منسوبي النموذج (${item.rated})`,
+        timeline: computeFutureHijriMilestone(idx, ranked.length),
+        expectedImpact: `رفع متوسط المدرسة في العنصر من (${item.avg.toFixed(2)}/5) إلى (${Math.min(5, item.avg + 0.7).toFixed(2)}/5) وإغلاق الفجوات المرصودة قبل نهاية العام ${todayParts.year}هـ.`
+      };
+    });
+
+    if (!silent) {
+      renderActiveTab();
+      showToast(`تم توليد «خطة التطوير المهني للمدرسة» (${ranked.length} برامج ذات أولوية) مع خريطة نقل الخبرة الداخلية.`, 'success');
+    }
+  }
+
+  async function enhanceSchoolPdPlanWithAI() {
+    if (state.dashboardState.schoolPdLoading) return;
+    const records = getFilteredDashboardRecords();
+    const activeModel = state.dashboardState.modelFilter === 'all' ? 'teacher' : state.dashboardState.modelFilter;
+    const analytics = computeSchoolAnalytics(records, activeModel);
+
+    if (!analytics.criteriaSampleSize) {
+      showToast('أضف أو احفظ تقييمًا واحدًا على الأقل أولًا ليتمكن الذكاء الاصطناعي من بناء خطة المدرسة.', 'warn');
+      return;
+    }
+
+    const ranked = [...analytics.criteriaStats]
+      .filter(s => s.rated > 0)
+      .sort((a, b) => (b.priorityScore - a.priorityScore) || (a.avg - b.avg))
+      .slice(0, 5);
+
+    const summaryText = ranked.map((s, idx) =>
+      `${idx + 1}. ${s.criterion.title} | متوسط المدرسة: ${s.avg.toFixed(2)}/5 | فجوات (1–2): ${s.gapCount} | شواهد فردية: ${s.singleEvCount} | الميسّرون المتميزون (4–5): ${s.mentors.map(m => m.name).join('، ') || 'لا يوجد حاليًا'} | المستهدفون: ${s.needSupport.length || s.rated}`
+    ).join('\n');
+
+    const schema = {
+      type: 'OBJECT',
+      properties: {
+        items: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              priority: { type: 'INTEGER' },
+              criterionTitle: { type: 'STRING' },
+              programTitle: { type: 'STRING' },
+              deliveryMode: { type: 'STRING' },
+              facilitators: { type: 'STRING' },
+              targetGroup: { type: 'STRING' },
+              timeline: { type: 'STRING' },
+              expectedImpact: { type: 'STRING' }
+            },
+            required: ['priority', 'criterionTitle', 'programTitle', 'deliveryMode', 'facilitators', 'targetGroup', 'timeline', 'expectedImpact']
+          }
+        }
+      },
+      required: ['items']
+    };
+
+    const startTs = Date.now();
+    state.dashboardState.schoolPdLoading = true;
+    state.dashboardState.schoolPdSec = 0;
+    renderActiveTab();
+
+    const tick = setInterval(() => {
+      if (state.dashboardState.schoolPdLoading) {
+        const sec = Math.floor((Date.now() - startTs) / 1000);
+        state.dashboardState.schoolPdSec = sec;
+        const btn = document.getElementById('btnEnhanceSchoolPdAI');
+        if (btn) btn.textContent = `⏳ جاري بناء الخطة المدرسية... (${sec}ث)`;
+      }
+    }, 500);
+
+    try {
+      const res = await callGeminiApi([{
+        role: 'user',
+        parts: [{
+          text: `أنت خبير تخطيط مدرسي وتطوير مهني وفق «الدليل الإرشادي لإدارة الأداء الوظيفي لشاغلي الوظائف التعليمية — الإصدار الثاني».
+قم ببناء «خطة التطوير المهني المدرسية الشاملة» لـ (${state.schoolMeta.schoolName || 'المدرسة'}) للعام الدراسي (${state.schoolMeta.academicYear || '1448هـ'}) استنادًا إلى تحليل بيانات أداء المنسوبين التالية:
+- متوسط أداء المدرسة العام: ${analytics.avgScore.toFixed(2)} / 5 (${analytics.generalBand})
+- تاريخ اليوم الهجري: ${getHijriDateString()} (يجب أن تكون جميع مواعيد التنفيذ مستقبلية بعد تاريخ اليوم وحتى نهاية العام ${getHijriYearNumeric()}هـ)
+- أهم العناصر ذات الأولوية المدرسية (${ranked.length} عناصر):
+${summaryText}
+
+التعليمات:
+1. أنشئ برنامجًا نوعيًا لكل عنصر من العناصر المدرجة أعلاه مع توظيف الميسّرين المتميزين (4–5) داخل المدرسة إن وُجدوا لنقل الخبرة، أو وكيل الشؤون التعليمية ومنسق PLC.
+2. صغ عناوين برامج احترافية وأساليب تنفيذ عملية (70-20-10: مجتمعات تعلم، زيارات تبادلية، ورش تطبيقية) ومؤشر أثر كمي قابل للقياس لمدير المدرسة.
+3. تجنب علامات التنصيص المزدوجة (") داخل النصوص العربية واستبدلها بـ «».`
+        }]
+      }], {
+        responseMimeType: 'application/json',
+        responseSchema: schema,
+        maxOutputTokens: 4096
+      });
+
+      const parsed = parseJsonSafely(res.text);
+      const rawItems = extractPlanItems(parsed);
+      if (!rawItems.length) throw new Error('لم يُرجع النموذج بنود الخطة المدرسية.');
+
+      state.dashboardState.schoolPdPlan = rawItems.map((it, idx) => {
+        const ref = ranked[idx];
+        return {
+          priority: idx + 1,
+          criterionTitle: ref?.criterion?.title || String(it.criterionTitle || '').trim(),
+          avgScore: ref ? Number(ref.avg.toFixed(2)) : 0,
+          gapsCount: ref ? ref.gapCount : 0,
+          singleEvCount: ref ? ref.singleEvCount : 0,
+          programTitle: String(it.programTitle || '').trim(),
+          deliveryMode: String(it.deliveryMode || '').trim(),
+          facilitators: String(it.facilitators || 'وكيل الشؤون التعليمية / منسق PLC').trim(),
+          targetGroup: String(it.targetGroup || '').trim(),
+          timeline: ensureFutureHijriDate(it.timeline || '', idx, rawItems.length),
+          expectedImpact: String(it.expectedImpact || '').trim()
+        };
+      });
+      showToast(`تم بناء وإثراء «خطة التطوير المهني للمدرسة» بالذكاء الاصطناعي خلال ${res.elapsedSec}ث.`, 'success');
+    } catch (err) {
+      showToast(`تعذر توليد الخطة المدرسية بالذكاء الاصطناعي: ${err.message}`, 'error', 6000);
+    } finally {
+      clearInterval(tick);
+      state.dashboardState.schoolPdLoading = false;
+      state.dashboardState.schoolPdSec = 0;
+      renderActiveTab();
+    }
+  }
+
+  function cloneCurrentAsFinalStage() {
+    const curr = state.currentTeacher;
+    if (!(curr.name || '').trim()) {
+      showToast('يرجى كتابة اسم شاغل الوظيفة أولًا قبل إنشاء نسخة التقييم النهائي.', 'warn');
+      return;
+    }
+    // حفظ السجل الحالي كخط أساس نصف سنوي أولًا
+    saveCurrentRecord();
+
+    // إنشاء نسخة جديدة للتقييم النهائي مع الإبقاء على السجل نصف السنوي محفوظًا للمقارنة الطولية
+    const finalCopy = JSON.parse(JSON.stringify(curr));
+    finalCopy.id = `rec_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    finalCopy.stage = 'final';
+    finalCopy.updatedAt = new Date().toISOString();
+    state.currentTeacher = finalCopy;
+    saveCurrentRecord();
+
+    state.dashboardState.compareBaseId = curr.id;
+    state.dashboardState.compareTargetId = finalCopy.id;
+    syncTopBarSummary();
+    switchTab('eval');
+    showToast(`تم حفظ المراجعة نصف السنوية وفتح نسخة «التقييم النهائي» لـ «${curr.name}» للمقارنة الطولية وقياس الأثر.`, 'success', 5500);
+  }
+
+  function getAutoMatchedLongitudinalPairs(pool) {
+    const byPerson = new Map();
+    for (const r of pool) {
+      const normName = normalizeArabicForMatch(r.name || '');
+      if (!normName) continue;
+      const key = `${normName}__${r.modelKey || 'teacher'}`;
+      if (!byPerson.has(key)) byPerson.set(key, []);
+      byPerson.get(key).push(r);
+    }
+
+    const pairs = [];
+    for (const group of byPerson.values()) {
+      if (group.length < 2) continue;
+      const mid = group.find(r => r.stage === 'midyear') || group.find(r => r.stage === 'planning');
+      const fin = group.find(r => r.stage === 'final');
+      if (mid && fin && mid.id !== fin.id) {
+        pairs.push({ base: mid, target: fin, name: fin.name || mid.name });
+      }
+    }
+    return pairs;
+  }
+
+  function exportSchoolToExcelCsv() {
+    const records = getFilteredDashboardRecords();
+    if (!records.length) {
+      showToast('لا توجد سجلات محفوظة للتصدير إلى Excel.', 'warn');
+      return;
+    }
+
+    const activeModelKey = state.dashboardState.modelFilter === 'all' ? 'teacher' : state.dashboardState.modelFilter;
+    const model = MODELS[activeModelKey] || MODELS.teacher;
+
+    const csvCell = v => {
+      const s = String(v ?? '').replace(/"/g, '""');
+      return `"${s}"`;
+    };
+
+    const headers = [
+      'م',
+      'اسم شاغل الوظيفة',
+      'التخصص / المسار',
+      'النموذج الوظيفي',
+      'مرحلة دورة الأداء',
+      ...model.criteria.map((c, idx) => `${idx + 1}. ${c.title} (${c.weight}%)`),
+      'التقدير العام الموزون (من 5)',
+      'مستوى التقدير العام',
+      'نطاق تحقق المستهدفات',
+      'عدد نقاط القوة (4-5)',
+      'عدد الفجوات (1-2)',
+      'تاريخ آخر تحديث'
+    ];
+
+    const stageNames = {
+      planning: 'تخطيط الأداء',
+      midyear: 'المراجعة نصف السنوية',
+      final: 'التقييم النهائي'
+    };
+
+    const rows = records.map((r, i) => {
+      const res = computeWeightedScore(r);
+      const rModel = getCurrentModel(r);
+      return [
+        i + 1,
+        r.name || 'غير محدد',
+        r.subject || '',
+        rModel.label,
+        stageNames[r.stage] || 'المراجعة نصف السنوية',
+        ...model.criteria.map(c => (r.scores?.[c.id] ? r.scores[c.id] : '')),
+        res.ratedCount ? res.score.toFixed(2) : '',
+        res.band,
+        res.targetBandHint || '',
+        res.strengthsCount,
+        res.gapsCount,
+        getHijriDateString(new Date(r.updatedAt || Date.now()))
+      ].map(csvCell).join(',');
+    });
+
+    const csvContent = '\ufeff' + [headers.map(csvCell).join(','), ...rows].join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const safeSchool = String(state.schoolMeta.schoolName || 'المدرسة').replace(/[\\/:*?"<>|]/g, '').trim();
+    const fileName = `كشف_الأداء_الوظيفي_${safeSchool}_${getHijriYearNumeric()}هـ.csv`;
+
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    showToast(`تم تصدير كشف المدرسة الكامل إلى Excel (${records.length} سجل) بنجاح.`, 'success');
+  }
+
+  function buildSchoolExecutivePrintHtml() {
+    const records = getFilteredDashboardRecords();
+    const activeModel = state.dashboardState.modelFilter === 'all' ? 'teacher' : state.dashboardState.modelFilter;
+    const analytics = computeSchoolAnalytics(records, activeModel);
+    const meta = state.schoolMeta;
+    const hijriToday = getHijriDateString();
+    const pdPlan = state.dashboardState.schoolPdPlan || [];
+
+    const sigEvaluator = getSignatureDataUrl('evaluator');
+    const sigPrincipal = getSignatureDataUrl('principal');
+
+    const innerHtml = `
+      <div class="print-official-header">
+        <div class="print-ministry-text">
+          المملكة العربية السعودية<br />
+          وزارة التعليم<br />
+          ${escapeHtml(meta.educationOffice || 'الإدارة العامة للتعليم')}<br />
+          ${escapeHtml(meta.schoolName || 'المدرسة')}
+        </div>
+        <div class="print-center-emblem">
+          <div class="print-moe-logo">${getMoeLogoMarkup()}</div>
+          <div class="print-report-title">التقرير التنفيذي للأداء الوظيفي وخطة التطوير المهني للمدرسة</div>
+          <div style="font-size:0.75rem;color:var(--muted);font-weight:700;">
+            نطاق التحليل: ${escapeHtml(analytics.modelLabel)} • العام الدراسي ${escapeHtml(meta.academicYear || '1448هـ')}
+          </div>
+        </div>
+        <div class="print-left-meta">
+          ${state.branding.schoolLogoDataUrl ? `<div class="print-school-logo"><img src="${state.branding.schoolLogoDataUrl}" alt="شعار المدرسة" /></div>` : ''}
+          <div>التاريخ: <strong>${escapeHtml(hijriToday)}</strong></div>
+          <div>إجمالي المقيّمين: <strong>${analytics.totalCount} منسوبًا</strong></div>
+          <div>المتوسط العام: <strong>${analytics.avgScore.toFixed(2)} / 5.00</strong></div>
+        </div>
+      </div>
+
+      <div class="report-kpi-grid">
+        <div class="report-kpi kpi-main">
+          <div class="k-lbl">المتوسط الموزون للمدرسة</div>
+          <div class="k-val">${analytics.avgScore.toFixed(2)} <span style="font-size:0.78rem;opacity:0.85;">/ 5.00</span></div>
+        </div>
+        <div class="report-kpi">
+          <div class="k-lbl" style="color:var(--muted);">المستوى المؤسسي العام</div>
+          <div class="k-val" style="font-size:1.02rem;color:#065f46;">${escapeHtml(analytics.generalBand)}</div>
+        </div>
+        <div class="report-kpi">
+          <div class="k-lbl" style="color:var(--muted);">نسبة التميز (4–5)</div>
+          <div class="k-val" style="color:#4338ca;">${analytics.topTwoPct}%</div>
+        </div>
+        <div class="report-kpi">
+          <div class="k-lbl" style="color:var(--muted);">الفجوات المرصودة (1–2)</div>
+          <div class="k-val" style="color:${analytics.totalGapsAll ? '#b91c1c' : '#065f46'};">${analytics.totalGapsAll} فجوة</div>
+        </div>
+      </div>
+
+      <div class="report-section-title">📊 أولًا: توزيع مستويات الأداء الوظيفي (رادار التوزيع الطبيعي — الدليل ص 7)</div>
+      <table class="report-table" style="margin-bottom:14px;">
+        <thead>
+          <tr><th>مستوى التقدير العام</th><th style="width:80px;">العدد</th><th style="width:90px;">النسبة الفعلية</th><th style="width:120px;">النطاق الاسترشادي</th></tr>
+        </thead>
+        <tbody>
+          ${analytics.bands.map(b => `
+            <tr>
+              <td style="font-weight:700;">${escapeHtml(b.label)}</td>
+              <td style="text-align:center;font-weight:800;">${b.count}</td>
+              <td style="text-align:center;font-weight:800;">${b.pct}%</td>
+              <td style="text-align:center;color:#475569;">${b.refMin}% – ${b.refMax}%</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+
+      <div class="report-section-title">🌡️ ثانيًا: تحليل متوسط عناصر الأداء الوظيفي وخريطة نقل الخبرة الداخلية</div>
+      <table class="report-table" style="margin-bottom:14px;">
+        <thead>
+          <tr><th style="width:32px;">م</th><th>عنصر التقييم</th><th style="width:72px;">المتوسط</th><th style="width:68px;">فجوات (1–2)</th><th style="width:76px;">شاهد فردي</th><th>الميسّرون لنقل الخبرة (4–5)</th></tr>
+        </thead>
+        <tbody>
+          ${analytics.criteriaStats.map(s => `
+            <tr>
+              <td style="text-align:center;font-weight:700;">${s.index}</td>
+              <td style="font-weight:700;">${escapeHtml(s.criterion.title)}</td>
+              <td style="text-align:center;font-weight:800;">${s.rated ? `${s.avg.toFixed(2)} / 5` : '—'}</td>
+              <td style="text-align:center;">${s.gapCount}</td>
+              <td style="text-align:center;">${s.singleEvCount}</td>
+              <td>${s.mentors.length ? escapeHtml(s.mentors.slice(0, 4).map(m => `${m.name} (${m.score})`).join('، ')) : '<span style="color:#94a3b8;">—</span>'}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+
+      ${pdPlan.length ? `
+        <div class="report-section-title">🏫 ثالثًا: خطة التطوير المهني المدرسية الشاملة (للعام الدراسي ${escapeHtml(meta.academicYear || '1448هـ')})</div>
+        <table class="report-table" style="margin-bottom:14px;">
+          <thead>
+            <tr><th style="width:36px;">م</th><th>البرنامج التطويري والعنصر المستهدف</th><th>أسلوب التنفيذ (70-20-10)</th><th>الميسّر / المنفّذ</th><th>الفئة المستهدفة</th><th style="width:86px;">الموعد</th><th>الأثر المؤسسي المتوقع</th></tr>
+          </thead>
+          <tbody>
+            ${pdPlan.map(p => `
+              <tr>
+                <td style="text-align:center;font-weight:800;">${p.priority}</td>
+                <td><strong>${escapeHtml(p.programTitle)}</strong><div style="font-size:0.7rem;color:#065f46;">${escapeHtml(p.criterionTitle)}</div></td>
+                <td>${escapeHtml(p.deliveryMode)}</td>
+                <td>${escapeHtml(p.facilitators)}</td>
+                <td>${escapeHtml(p.targetGroup)}</td>
+                <td style="white-space:nowrap;">${escapeHtml(p.timeline)}</td>
+                <td>${escapeHtml(p.expectedImpact)}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      ` : ''}
+
+      <div class="signatures-grid" style="grid-template-columns:repeat(2, 1fr);">
+        <div class="sig-box">
+          <div class="sig-role">وكيل الشؤون التعليمية (المراجعة والتدقيق)</div>
+          <div class="sig-name">${escapeHtml(meta.evaluatorName || '................................')}</div>
+          ${sigEvaluator ? `<div class="sig-img-wrap"><img src="${sigEvaluator}" alt="توقيع الوكيل" /></div>` : ''}
+          <div class="sig-line ${sigEvaluator ? 'has-sig' : ''}">التوقيع والتاريخ • ${escapeHtml(hijriToday)}</div>
+        </div>
+        <div class="sig-box">
+          <div class="sig-role">مدير المدرسة (الاعتماد الرسمي)</div>
+          <div class="sig-name">${escapeHtml(meta.principalName || '................................')}</div>
+          ${sigPrincipal ? `<div class="sig-img-wrap"><img src="${sigPrincipal}" alt="توقيع مدير المدرسة" /></div>` : ''}
+          <div class="sig-line ${sigPrincipal ? 'has-sig' : ''}">التوقيع والختم الرسمي • ${escapeHtml(hijriToday)}</div>
+        </div>
+      </div>
+    `;
+
+    return wrapWithOfficialPageFrame(innerHtml, {
+      footerRight: `${meta.schoolName || 'المدرسة'} — التقرير التنفيذي وخطة التطوير المهني المدرسية`,
+      footerLeft: `تاريخ الإصدار: ${hijriToday}`
+    });
+  }
+
+  function printSchoolExecutiveReport() {
+    if (!state.dashboardState.schoolPdPlan.length) {
+      autoGenerateSchoolPdPlan(true);
+    }
+    renderActiveTab();
+    setTimeout(() => window.print(), 180);
+  }
+
+  function renderDashboardTabHtml() {
+    const ds = state.dashboardState;
+    const pool = getAllPoolRecordsForDashboard();
+    const filteredRecords = getFilteredDashboardRecords();
+    const activeModelKey = ds.modelFilter === 'all' ? 'teacher' : ds.modelFilter;
+    const analytics = computeSchoolAnalytics(filteredRecords, activeModelKey);
+
+    // إعداد المقارنة الطولية (نصف سنوي مقابل نهائي)
+    const autoPairs = getAutoMatchedLongitudinalPairs(pool);
+    if (!ds.compareBaseId && !ds.compareTargetId && autoPairs.length) {
+      ds.compareBaseId = autoPairs[0].base.id;
+      ds.compareTargetId = autoPairs[0].target.id;
+    }
+    const baseRec = pool.find(r => r.id === ds.compareBaseId) || null;
+    const targetRec = pool.find(r => r.id === ds.compareTargetId) || null;
+    let compareHtml = '';
+    if (baseRec && targetRec && baseRec.id !== targetRec.id) {
+      const baseRes = computeWeightedScore(baseRec);
+      const targetRes = computeWeightedScore(targetRec);
+      const diffTotal = targetRes.score - baseRes.score;
+      const closedGaps = Math.max(0, baseRes.gapsCount - targetRes.gapsCount);
+      const cmpModel = getCurrentModel(targetRec);
+
+      compareHtml = `
+        <div class="dash-kpi-grid" style="margin-top:12px;">
+          <div class="dash-kpi-card">
+            <div class="dash-kpi-lbl">تقدير خط الأساس (${baseRec.stage === 'midyear' ? 'نصف سنوي' : baseRec.stage === 'planning' ? 'تخطيط' : 'نهائي'})</div>
+            <div class="dash-kpi-val" style="color:#334155;">${baseRes.score.toFixed(2)} / 5</div>
+            <div class="dash-kpi-sub">${escapeHtml(baseRes.band)} • فجوات: ${baseRes.gapsCount}</div>
+          </div>
+          <div class="dash-kpi-card">
+            <div class="dash-kpi-lbl">تقدير المقارنة (${targetRec.stage === 'final' ? 'تقييم نهائي' : targetRec.stage === 'midyear' ? 'نصف سنوي' : 'تخطيط'})</div>
+            <div class="dash-kpi-val" style="color:#065f46;">${targetRes.score.toFixed(2)} / 5</div>
+            <div class="dash-kpi-sub">${escapeHtml(targetRes.band)} • فجوات: ${targetRes.gapsCount}</div>
+          </div>
+          <div class="dash-kpi-card" style="border-top-color:${diffTotal > 0 ? '#059669' : diffTotal < 0 ? '#dc2626' : '#64748b'};">
+            <div class="dash-kpi-lbl">صافي النمو والأثر (Δ)</div>
+            <div class="dash-kpi-val" style="color:${diffTotal > 0 ? '#059669' : diffTotal < 0 ? '#dc2626' : '#334155'};">
+              ${diffTotal > 0 ? `+${diffTotal.toFixed(2)}` : diffTotal.toFixed(2)}
+            </div>
+            <div class="dash-kpi-sub">
+              ${closedGaps > 0 ? `✅ تم إغلاق ${closedGaps} فجوة أداء` : diffTotal > 0 ? '📈 تحسن إيجابي موثق في الأداء' : diffTotal < 0 ? '⚠️ تراجع يحتاج مراجعة' : 'ثبات في مستوى الأداء'}
+            </div>
+          </div>
+        </div>
+        <div class="table-wrap" style="margin-top:10px;">
+          <table>
+            <thead>
+              <tr><th style="width:36px;">م</th><th>عنصر التقييم</th><th style="width:95px;">درجة الأساس</th><th style="width:95px;">الدرجة اللاحقة</th><th style="width:95px;">مؤشر النمو (Δ)</th></tr>
+            </thead>
+            <tbody>
+              ${cmpModel.criteria.map((c, idx) => {
+                const s1 = Number(baseRec.scores?.[c.id] || 0);
+                const s2 = Number(targetRec.scores?.[c.id] || 0);
+                const d = (s1 && s2) ? (s2 - s1) : 0;
+                const dBadge = (!s1 || !s2)
+                  ? '<span class="delta-badge delta-flat">—</span>'
+                  : d > 0
+                    ? `<span class="delta-badge delta-up">▲ +${d}</span>`
+                    : d < 0
+                      ? `<span class="delta-badge delta-down">▼ ${d}</span>`
+                      : '<span class="delta-badge delta-flat">● 0</span>';
+                return `
+                  <tr>
+                    <td style="text-align:center;font-weight:700;">${idx + 1}</td>
+                    <td style="font-weight:700;">${escapeHtml(c.title)}</td>
+                    <td style="text-align:center;">${s1 ? `${s1} / 5` : '—'}</td>
+                    <td style="text-align:center;font-weight:800;">${s2 ? `${s2} / 5` : '—'}</td>
+                    <td style="text-align:center;">${dBadge}</td>
+                  </tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>`;
+    } else {
+      compareHtml = `
+        <div style="text-align:center;padding:20px;background:#f8fafc;border:1px dashed var(--border-strong);border-radius:12px;color:var(--muted);font-size:0.84rem;margin-top:10px;">
+          اختر سجلين مختلفين أعلاه (مثل المراجعة نصف السنوية والتقييم النهائي لنفس المعلم) لعرض قياس الأثر الطولي، أو اضغط على زر <strong>«📋 إنشاء نسخة تقييم نهائي من السجل الحالي»</strong> للانتقال للتقييم النهائي مع حفظ خط الأساس.
+        </div>`;
+    }
+
+    const heatBadge = avg => {
+      if (!avg) return '<span class="badge badge-slate">—</span>';
+      if (avg >= 4.0) return `<span class="heat-pill heat-high">${avg.toFixed(2)} / 5</span>`;
+      if (avg >= 3.0) return `<span class="heat-pill heat-mid">${avg.toFixed(2)} / 5</span>`;
+      if (avg >= 2.5) return `<span class="heat-pill heat-warn">${avg.toFixed(2)} / 5</span>`;
+      return `<span class="heat-pill heat-low">${avg.toFixed(2)} / 5</span>`;
+    };
+
+    const pdPlan = ds.schoolPdPlan || [];
+
+    return `
+      <!-- شريط القيادة والتصفية والتصدير -->
+      <div class="card no-print">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">📊 لوحة القيادة التنفيذية والتحليلات المدرسية — ${escapeHtml(state.schoolMeta.schoolName || 'المدرسة')}</h2>
+            <p class="card-subtitle">رؤية مؤسسية شاملة لمتوسطات الأداء، رادار التوزيع الطبيعي (الدليل ص 7)، خريطة الفجوات الحرارية، ومولّد خطة التطوير المهني للمدرسة</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-soft-emerald btn-sm" onclick="exportSchoolToExcelCsv()">📥 تصدير كشف المدرسة (Excel)</button>
+            <button class="btn btn-outline btn-sm" onclick="state.dashboardState.showSchoolPrintPreview = !state.dashboardState.showSchoolPrintPreview; if(state.dashboardState.showSchoolPrintPreview && !state.dashboardState.schoolPdPlan.length) autoGenerateSchoolPdPlan(true); renderActiveTab();">
+              ${ds.showSchoolPrintPreview ? '🙈 إخفاء معاينة A4' : '👁️ معاينة التقرير التنفيذي A4'}
+            </button>
+            <button class="btn btn-primary btn-sm" onclick="printSchoolExecutiveReport()">🖨️ طباعة التقرير التنفيذي للمدرسة (A4)</button>
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;background:#f8fafc;padding:12px;border-radius:12px;border:1px solid var(--border);align-items:end;">
+          <div class="field">
+            <label>تصفية حسب النموذج الوظيفي</label>
+            <select onchange="state.dashboardState.modelFilter = this.value; renderActiveTab();">
+              <option value="all" ${ds.modelFilter === 'all' ? 'selected' : ''}>جميع النماذج المدرسية</option>
+              ${Object.values(MODELS).map(m => `<option value="${m.key}" ${ds.modelFilter === m.key ? 'selected' : ''}>${escapeHtml(m.label)} (${m.criteria.length})</option>`).join('')}
+            </select>
+          </div>
+          <div class="field">
+            <label>مرحلة دورة الأداء</label>
+            <select onchange="state.dashboardState.stageFilter = this.value; renderActiveTab();">
+              <option value="all" ${ds.stageFilter === 'all' ? 'selected' : ''}>جميع المراحل</option>
+              <option value="planning" ${ds.stageFilter === 'planning' ? 'selected' : ''}>مرحلة التخطيط</option>
+              <option value="midyear" ${ds.stageFilter === 'midyear' ? 'selected' : ''}>المراجعة نصف السنوية</option>
+              <option value="final" ${ds.stageFilter === 'final' ? 'selected' : ''}>التقييم النهائي</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>بحث بالاسم أو التخصص</label>
+            <input type="text" placeholder="مثال: كيمياء / رياضيات..." value="${escapeHtml(ds.specialtyFilter)}" oninput="state.dashboardState.specialtyFilter = this.value; renderActiveTab();" />
+          </div>
+          <div style="padding-bottom:6px;">
+            <label style="display:flex;align-items:center;gap:6px;font-size:0.8rem;font-weight:700;color:var(--primary-deep);cursor:pointer;">
+              <input type="checkbox" ${ds.includeCurrentUnsaved ? 'checked' : ''} onchange="state.dashboardState.includeCurrentUnsaved = this.checked; renderActiveTab();" />
+              تضمين السجل المفتوح حاليًا في الإحصاءات
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- المؤشرات التنفيذية الأربعة للمدرسة -->
+      <div class="dash-kpi-grid no-print">
+        <div class="dash-kpi-card kpi-hero">
+          <div class="dash-kpi-lbl">المتوسط العام الموزون للمدرسة</div>
+          <div class="dash-kpi-val">${analytics.avgScore.toFixed(2)} <span style="font-size:0.9rem;opacity:0.85;">/ 5.00</span></div>
+          <div class="dash-kpi-sub">التقدير المؤسسي العام: ${escapeHtml(analytics.generalBand)}</div>
+        </div>
+        <div class="dash-kpi-card">
+          <div class="dash-kpi-lbl">عدد المنسوبين المقيّمين</div>
+          <div class="dash-kpi-val" style="color:var(--primary-deep);">${analytics.totalCount} <span style="font-size:0.85rem;color:var(--muted);">من ${filteredRecords.length} سجل</span></div>
+          <div class="dash-kpi-sub">عدد التخصصات المرصودة: ${analytics.specialties.length}</div>
+        </div>
+        <div class="dash-kpi-card" style="border-top-color:#4338ca;">
+          <div class="dash-kpi-lbl">نسبة التميز (مثالي + تخطى التوقعات)</div>
+          <div class="dash-kpi-val" style="color:#4338ca;">${analytics.topTwoPct}%</div>
+          <div class="dash-kpi-sub">مثالي: ${analytics.bands[0].count} • تخطى التوقعات: ${analytics.bands[1].count}</div>
+        </div>
+        <div class="dash-kpi-card" style="border-top-color:${analytics.totalGapsAll ? '#dc2626' : '#059669'};">
+          <div class="dash-kpi-lbl">الفجوات المرصودة (الدرجتان 1 و 2)</div>
+          <div class="dash-kpi-val" style="color:${analytics.totalGapsAll ? '#b91c1c' : '#065f46'};">${analytics.totalGapsAll} <span style="font-size:0.85rem;">فجوة</span></div>
+          <div class="dash-kpi-sub">منسوبون بحاجة لدعم فوري: ${analytics.staffWithGapsCount}</div>
+        </div>
+      </div>
+
+      <!-- الصف التحليلي الأول: رادار التوزيع الطبيعي + مقارنة التخصصات -->
+      <div class="dash-two-col no-print">
+        <div class="card" style="margin-bottom:0;">
+          <div class="card-header" style="margin-bottom:10px;">
+            <div>
+              <h3 class="card-title">⚖️ رادار التوزيع الطبيعي للمدرسة (الدليل ص 7)</h3>
+              <p class="card-subtitle">مقارنة التوزيع الفعلي للتقديرات مع المؤشر الاسترشادي للتوزيع الطبيعي (الخط الأسود)</p>
+            </div>
+          </div>
+          ${analytics.bands.map(b => `
+            <div class="dist-row">
+              <div style="display:flex;justify-content:space-between;font-size:0.8rem;font-weight:700;">
+                <span>${escapeHtml(b.label)}</span>
+                <span><strong>${b.count}</strong> منسوب (${b.pct}%) <span style="color:var(--muted);font-weight:600;">• استرشادي: ${b.refMin}–${b.refMax}%</span></span>
+              </div>
+              <div class="dist-track">
+                <div class="dist-fill" style="width:${b.pct}%;background:${b.color};"></div>
+                <div class="dist-ref-marker" style="right:${b.refTarget}%;" title="المؤشر الاسترشادي (${b.refTarget}%)"></div>
+              </div>
+            </div>
+          `).join('')}
+          <div class="diag-box ${analytics.calibrationStatus.type === 'ok' ? 'diag-ok' : analytics.calibrationStatus.type === 'warn' ? 'diag-err' : 'diag-info'}" style="margin-top:12px;">
+            <strong>${escapeHtml(analytics.calibrationStatus.title)}:</strong> ${escapeHtml(analytics.calibrationStatus.msg)}
+          </div>
+        </div>
+
+        <div class="card" style="margin-bottom:0;">
+          <div class="card-header" style="margin-bottom:10px;">
+            <div>
+              <h3 class="card-title">🏫 مقارنة الأداء حسب التخصصات والأقسام</h3>
+              <p class="card-subtitle">ترتيب التخصصات حسب المتوسط الموزون وإجمالي نقاط القوة والفجوات</p>
+            </div>
+          </div>
+          ${analytics.specialties.length ? `
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>التخصص / القسم</th><th style="width:55px;">العدد</th><th style="width:82px;">المتوسط</th><th style="width:76px;">قوة / فجوة</th></tr>
+                </thead>
+                <tbody>
+                  ${analytics.specialties.map(s => `
+                    <tr>
+                      <td style="font-weight:700;">${escapeHtml(s.specialty)}</td>
+                      <td style="text-align:center;">${s.count}</td>
+                      <td style="text-align:center;">${heatBadge(s.avg)}</td>
+                      <td style="text-align:center;font-size:0.78rem;font-weight:700;">
+                        <span style="color:#065f46;">${s.strengths}</span> / <span style="color:#b91c1c;">${s.gaps}</span>
+                      </td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          ` : '<div style="text-align:center;padding:24px;color:var(--muted);font-size:0.84rem;">لا توجد بيانات تخصصات بعد.</div>'}
+        </div>
+      </div>
+
+      <!-- خريطة الفجوات الحرارية ونقل الخبرة الداخلية -->
+      <div class="card no-print">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">🌡️ خريطة الفجوات الحرارية وخريطة «نقل الخبرة الداخلية» (${escapeHtml(analytics.modelLabel)} • العينة: ${analytics.criteriaSampleSize})</h3>
+            <p class="card-subtitle">تكشف العناصر الأضعف على مستوى المدرسة وتربط تلقائيًا المتميزين (4–5) كميسّرين لنقل الخبرة مع الزملاء المحتاجين للدعم</p>
+          </div>
+        </div>
+        ${analytics.criteriaSampleSize ? `
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:36px;">م</th>
+                  <th>عنصر التقييم</th>
+                  <th style="width:92px;">متوسط المدرسة</th>
+                  <th style="width:76px;">فجوات (1–2)</th>
+                  <th style="width:82px;">شاهد فردي (3)</th>
+                  <th>🌟 الميسّرون لنقل الخبرة (4–5)</th>
+                  <th>🎯 المستهدفون بالدعم</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${analytics.criteriaStats.map(s => `
+                  <tr>
+                    <td style="text-align:center;font-weight:700;">${s.index}</td>
+                    <td style="font-weight:700;">${escapeHtml(s.criterion.title)} <span style="font-size:0.72rem;color:var(--muted);">(${s.criterion.weight}%)</span></td>
+                    <td style="text-align:center;">${heatBadge(s.avg)}</td>
+                    <td style="text-align:center;font-weight:800;color:${s.gapCount ? '#b91c1c' : '#64748b'};">${s.gapCount}</td>
+                    <td style="text-align:center;font-weight:800;color:${s.singleEvCount ? '#b45309' : '#64748b'};">${s.singleEvCount}</td>
+                    <td style="font-size:0.78rem;">
+                      ${s.mentors.length
+                        ? s.mentors.map(m => `<span class="badge badge-emerald" style="margin:2px;">${escapeHtml(m.name)} (${m.score})</span>`).join(' ')
+                        : '<span style="color:var(--muted);">—</span>'}
+                    </td>
+                    <td style="font-size:0.78rem;">
+                      ${s.needSupport.length
+                        ? s.needSupport.slice(0, 4).map(m => `<span class="badge ${m.score <= 2 ? 'badge-red' : 'badge-amber'}" style="margin:2px;">${escapeHtml(m.name)} (${m.score})</span>`).join(' ')
+                          + (s.needSupport.length > 4 ? ` <span class="badge badge-slate">+${s.needSupport.length - 4}</span>` : '')
+                        : '<span style="color:#065f46;font-weight:700;">مكتمل ✓</span>'}
+                    </td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        ` : '<div style="text-align:center;padding:24px;color:var(--muted);font-size:0.84rem;">احفظ تقييمًا واحدًا على الأقل لهذا النموذج الوظيفي لعرض خريطة الفجوات الحرارية.</div>'}
+      </div>
+
+      <!-- مولّد خطة التطوير المهني المدرسية الشاملة -->
+      <div class="card no-print">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">🏫 المولّد المؤسسي لـ «خطة التطوير المهني للمدرسة» (شاهد رسمي لمدير المدرسة والوكيل)</h3>
+            <p class="card-subtitle">يُجمّع احتياجات جميع المنسوبين تلقائيًا ويبني برامج تطويرية ومجتمعات تعلم مهنية (PLC) مبنية على البيانات الفعلية</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-soft-emerald btn-sm" onclick="autoGenerateSchoolPdPlan(false)">⚡ توليد فوري من بيانات المدرسة</button>
+            <button id="btnEnhanceSchoolPdAI" class="btn btn-primary btn-sm" ${ds.schoolPdLoading ? 'disabled' : ''} onclick="enhanceSchoolPdPlanWithAI()">
+              ${ds.schoolPdLoading ? `⏳ جاري بناء الخطة المدرسية... (${ds.schoolPdSec}ث)` : '🤖 بناء وإثراء الخطة بالذكاء الاصطناعي'}
+            </button>
+          </div>
+        </div>
+        ${pdPlan.length ? `
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:42px;">الأولوية</th>
+                  <th>البرنامج التطويري والعنصر المستهدف</th>
+                  <th>أسلوب التنفيذ (70-20-10)</th>
+                  <th>الميسّر / الخبير الداخلي</th>
+                  <th>الفئة المستهدفة</th>
+                  <th style="width:105px;">الموعد</th>
+                  <th>الأثر المؤسسي المتوقع</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${pdPlan.map((p, idx) => `
+                  <tr>
+                    <td style="text-align:center;font-weight:800;">${p.priority}</td>
+                    <td>
+                      <input style="width:100%;min-width:170px;padding:5px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;font-weight:700;margin-bottom:4px;" value="${escapeHtml(p.programTitle)}" oninput="state.dashboardState.schoolPdPlan[${idx}].programTitle = this.value" />
+                      <div style="font-size:0.72rem;color:#065f46;font-weight:700;">العنصر: ${escapeHtml(p.criterionTitle)}${p.avgScore ? ` (متوسط ${p.avgScore}/5)` : ''}</div>
+                    </td>
+                    <td><textarea rows="2" style="width:145px;padding:5px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;" oninput="state.dashboardState.schoolPdPlan[${idx}].deliveryMode = this.value">${escapeHtml(p.deliveryMode)}</textarea></td>
+                    <td><textarea rows="2" style="width:145px;padding:5px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;" oninput="state.dashboardState.schoolPdPlan[${idx}].facilitators = this.value">${escapeHtml(p.facilitators)}</textarea></td>
+                    <td><textarea rows="2" style="width:135px;padding:5px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;" oninput="state.dashboardState.schoolPdPlan[${idx}].targetGroup = this.value">${escapeHtml(p.targetGroup)}</textarea></td>
+                    <td><input style="width:100px;padding:5px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;" value="${escapeHtml(p.timeline)}" oninput="state.dashboardState.schoolPdPlan[${idx}].timeline = this.value" /></td>
+                    <td><textarea rows="2" style="width:165px;padding:5px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;" oninput="state.dashboardState.schoolPdPlan[${idx}].expectedImpact = this.value">${escapeHtml(p.expectedImpact)}</textarea></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        ` : '<div style="text-align:center;padding:24px;color:var(--muted);font-size:0.84rem;">اضغط على «⚡ توليد فوري من بيانات المدرسة» أو «🤖 بناء وإثراء الخطة بالذكاء الاصطناعي» لتوليد خطة التطوير المهني الشاملة للمدرسة.</div>'}
+      </div>
+
+      <!-- القياس الطولي للأثر: مقارنة المراجعة نصف السنوية بالتقييم النهائي -->
+      <div class="card no-print">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">📈 القياس الطولي للأثر (مقارنة المراجعة نصف السنوية بالتقييم النهائي)</h3>
+            <p class="card-subtitle">قياس نمو أداء المعلم وإغلاق الفجوات بين المراجعة نصف السنوية والتقييم النهائي بالأرقام والمؤشرات</p>
+          </div>
+          <button class="btn btn-waed btn-sm" onclick="cloneCurrentAsFinalStage()">📋 إنشاء نسخة «تقييم نهائي» من السجل الحالي للمقارنة</button>
+        </div>
+
+        ${autoPairs.length ? `
+          <div style="margin-bottom:10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:0.79rem;">
+            <strong style="color:var(--primary-deep);">🔗 مقارنات مكتشفة تلقائيًا:</strong>
+            ${autoPairs.map(p => `
+              <button type="button" class="btn btn-soft-emerald btn-sm" onclick="state.dashboardState.compareBaseId='${p.base.id}'; state.dashboardState.compareTargetId='${p.target.id}'; renderActiveTab();">
+                ${escapeHtml(p.name)} (نصف سنوي ⟵ نهائي)
+              </button>
+            `).join('')}
+          </div>
+        ` : ''}
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;">
+          <div class="field">
+            <label>سجل خط الأساس (المراجعة نصف السنوية)</label>
+            <select onchange="state.dashboardState.compareBaseId = this.value; renderActiveTab();">
+              <option value="">-- اختر سجل المراجعة نصف السنوية --</option>
+              ${pool.map(r => `<option value="${r.id}" ${ds.compareBaseId === r.id ? 'selected' : ''}>${escapeHtml(r.name || 'بدون اسم')} • ${r.stage === 'final' ? 'نهائي' : r.stage === 'planning' ? 'تخطيط' : 'نصف سنوي'} (${computeWeightedScore(r).score.toFixed(2)}/5)</option>`).join('')}
+            </select>
+          </div>
+          <div class="field">
+            <label>السجل اللاحق (التقييم النهائي / المتابعة)</label>
+            <select onchange="state.dashboardState.compareTargetId = this.value; renderActiveTab();">
+              <option value="">-- اختر سجل التقييم النهائي --</option>
+              ${pool.map(r => `<option value="${r.id}" ${ds.compareTargetId === r.id ? 'selected' : ''}>${escapeHtml(r.name || 'بدون اسم')} • ${r.stage === 'final' ? 'نهائي' : r.stage === 'planning' ? 'تخطيط' : 'نصف سنوي'} (${computeWeightedScore(r).score.toFixed(2)}/5)</option>`).join('')}
+            </select>
+          </div>
+        </div>
+        ${compareHtml}
+      </div>
+
+      <!-- جدول المنسوبين السريع مع زر نسخ رسالة التغذية الراجعة للواتساب -->
+      <div class="card no-print">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">👥 كشف المنسوبين ضمن النطاق الحالي (${filteredRecords.length})</h3>
+            <p class="card-subtitle">افتح أي سجل مباشرة أو انسخ له رسالة تغذية راجعة مهنية جاهزة للإرسال عبر الواتساب أو البريد الإلكتروني</p>
+          </div>
+        </div>
+        ${filteredRecords.length ? `
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>الاسم</th><th>التخصص</th><th>المرحلة</th><th>الموزون</th><th>التقدير العام</th><th>إجراءات سريعة</th></tr>
+              </thead>
+              <tbody>
+                ${filteredRecords.map(r => {
+                  const sc = computeWeightedScore(r);
+                  const stageLbl = r.stage === 'final' ? 'تقييم نهائي' : r.stage === 'planning' ? 'تخطيط' : 'نصف سنوي';
+                  const isCurrent = r.id === state.currentTeacher.id;
+                  return `
+                    <tr>
+                      <td style="font-weight:700;">${escapeHtml(r.name || 'غير محدد')} ${isCurrent ? '<span class="badge badge-indigo">مفتوح</span>' : ''}</td>
+                      <td>${escapeHtml(r.subject || '—')}</td>
+                      <td>${stageLbl}</td>
+                      <td style="font-weight:800;">${sc.ratedCount ? `${sc.score.toFixed(2)} / 5` : '—'}</td>
+                      <td><span class="badge ${sc.badgeClass}">${sc.band}</span></td>
+                      <td style="display:flex;gap:6px;flex-wrap:wrap;">
+                        ${!isCurrent ? `<button class="btn btn-outline btn-sm" onclick="loadSavedRecord('${r.id}')">فتح</button>` : ''}
+                        <button class="btn btn-soft-emerald btn-sm" onclick="copyTeacherFeedbackMessage('${r.id}')">💬 نسخ رسالة تغذية راجعة</button>
+                      </td>
+                    </tr>`;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        ` : '<div style="text-align:center;padding:20px;color:var(--muted);">لا توجد سجلات مطابقة لمعايير التصفية الحالية.</div>'}
+      </div>
+
+      <!-- التقرير التنفيذي المطبوع للمدرسة (يظهر عند المعاينة أو الطباعة A4 فقط) -->
+      <div class="school-print-container ${ds.showSchoolPrintPreview ? 'preview-open' : ''}">
+        ${buildSchoolExecutivePrintHtml()}
+      </div>
+    `;
+  }
+
   function renderActiveTab() {
     const root = document.getElementById('tabContent');
     if (!root) return;
@@ -5746,6 +6946,7 @@ ${details}`
     else if (state.activeTab === 'gaps') root.innerHTML = renderGapsTabHtml();
     else if (state.activeTab === 'idp') root.innerHTML = renderIdpTabHtml();
     else if (state.activeTab === 'print') root.innerHTML = renderPrintTabHtml();
+    else if (state.activeTab === 'dashboard') root.innerHTML = renderDashboardTabHtml();
     else if (state.activeTab === 'settings') root.innerHTML = renderSettingsTabHtml();
   }
 
@@ -6005,6 +7206,7 @@ ${details}`
             <button id="btnDraftMidyearAI" class="btn btn-primary btn-sm" ${busy.loading ? 'disabled' : ''} onclick="draftMidyearFeedbackWithAI()">
               ${busy.loading ? `⏳ جاري الصياغة الذكية... (${busy.sec}ث)` : '🤖 صياغة ذكية للتقرير'}
             </button>
+            <button class="btn btn-soft-emerald btn-sm" onclick="copyTeacherFeedbackMessage()">💬 نسخ رسالة واتساب للمعلم</button>
           </div>
         </div>
         <div style="display:grid;gap:14px;">
