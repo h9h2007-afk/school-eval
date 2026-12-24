@@ -234,7 +234,7 @@
 
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.12-evidence-review';
+    const BUILD_VERSION = 'v2.13-waed-files';
     const BUILD_REF_COMMIT = '0c2ec64';
 
     const TEACHER_CRITERIA = [
@@ -647,32 +647,32 @@
     function extractWaedEvidenceItems(payload) {
       if (Array.isArray(payload)) return payload;
       const pick = (...values)=>values.find(v=>Array.isArray(v)&&v.length) ?? values.find(Array.isArray);
+      // Waed eval-sync returns items containing files, not individual evidence rows.
+      const groups = pick(payload.criteria,payload.elements,payload.standards,payload.categories,
+        Array.isArray(payload.items) && payload.items.some(g=>Array.isArray(g?.files)) ? payload.items : undefined);
+      if (groups?.length) {
+        return groups.flatMap(g => (pick(g.evidence,g.evidences,g.files,g.items,g.attachments) || [])
+          .filter(f=>f && typeof f==='object')
+          .map(f=>({...f, criterionTitle:f.criterionTitle || f.criterion_title || g.criterionTitle || g.criterion_title || g.title || g.name || '',
+            criterionId:f.criterionId || f.criterion_id || g.criterionId || g.criterion_id || g.id,
+            criterionKey:g.criterionKey || null})));
+      }
       const direct = pick(payload.evidence,payload.evidences,payload.items,payload.files,payload.records,payload.attachments);
       if (direct?.length) return direct;
-
-
-      const groups = pick(payload.criteria,payload.elements,payload.standards,payload.categories);
-      if (Array.isArray(groups) && groups.length) {
-        const out = [];
-        groups.forEach((g, idx) => {
-          const files = pick(g.evidence,g.evidences,g.files,g.items,g.attachments) || [];
-          if (Array.isArray(files)) {
-            files.forEach(f => out.push({
-              ...f,
-              criterionTitle: f.criterionTitle || f.criterion_title || g.title || g.name || '',
-              criterionId: f.criterionId || f.criterion_id || g.criterionId || g.criterion_id || g.id,
-              criterionIndex: f.criterionIndex ?? f.criterion_index ?? (idx + 1)
-            }));
-          }
-        });
-        return out;
-      }
       return [];
     }
 
     function matchWaedCriterionId(ev) {
       const key = ev?.criterionId || ev?.criterion_id;
       if (TEACHER_CRITERIA.some(c=>c.id===key)) return key;
+      const sourceTitle = normalizeArabic(ev?.criterionTitle || ev?.criterion_title || '');
+      const officialAliases = [
+        'أداء الواجبات الوظيفية','التفاعل مع المجتمع المهني','التفاعل مع أولياء الأمور','التنويع في استراتيجيات التدريس',
+        'تحسين نتائج المتعلمين','إعداد وتنفيذ خطة التعلم','توظيف تقنيات ووسائل التعلم المناسبة','تهيئة بيئة تعليمية',
+        'الإدارة الصفية','تحليل نتائج المتعلمين وتشخيص مستوياتهم','تنوع أساليب التقويم'
+      ];
+      const idx = officialAliases.findIndex(t=>sourceTitle===normalizeArabic(t));
+      if (idx>=0) return TEACHER_CRITERIA[idx].id;
       const hint = normalizeArabic([
         ev?.criterionTitle, ev?.criterion_title, ev?.categoryName, ev?.folderPath,
         ev?.title, ev?.name, ev?.fileName
@@ -729,6 +729,10 @@
         if (!res.ok || resp?.ok === false) throw new Error(resp?.error || `تعذر جلب الشواهد (${res.status})`);
         const payload = unwrapWaedPayload(resp);
         const list = extractWaedEvidenceItems(payload);
+        const countRow = waedTeachersCache.find(t=>String(t.id ?? t.teacherId)===String(teacherId));
+        const expected = countRow?.evidenceCount ?? countRow?.evidence_count ?? countRow?.evidencesCount ?? countRow?.count;
+        if (expected != null && Number(expected)!==list.length) throw Error('عدد الشواهد غير مطابق: المتوقع '+expected+' والمسترجع '+list.length+'. لم يُغيّر السجل.');
+        if (payload?.teacher?.id && String(payload.teacher.id)!==String(teacherId)) throw Error('هوية المعلم المسترجعة غير مطابقة.');
         if (!list.length) throw Error('لم تُسترجع شواهد قابلة للاستيراد. بقي السجل الحالي دون تغيير.');
         const nextRec = newBlankTeacherRecord();
         const tObj = payload?.teacher || payload?.profile || {};
