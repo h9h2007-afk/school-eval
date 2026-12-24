@@ -674,42 +674,56 @@
         ev?.fileUrl || ev?.file_url ||
         ev?.downloadUrl || ev?.download_url ||
         ev?.publicUrl || ev?.public_url ||
-        ev?.url || ''
+        ev?.storageUrl || ev?.storage_url ||
+        ev?.url || ev?.href || ev?.link || ''
       ).trim();
 
       const pushIfFile = (ev, parentMeta = null) => {
-        if (!ev || typeof ev !== 'object') return;
+        if (!ev) return;
+        if (typeof ev === 'string') {
+          const isUrl = /^https?:\/\//i.test(ev.trim());
+          const item = {
+            name: decodeURIComponent(ev.split('/').pop()?.split('?')[0] || 'شاهد مرفق'),
+            _fileUrl: isUrl ? ev.trim() : '',
+            _parentTitle: parentMeta?.title || '',
+            _parentKey: parentMeta?.key || '',
+            _parentOrder: parentMeta?.order ?? null
+          };
+          const key = `${item._fileUrl}|${item.name}|${item._parentTitle}`;
+          if (!seen.has(key)) { seen.add(key); result.push(item); }
+          return;
+        }
+        if (typeof ev !== 'object') return;
+
         const fileUrl = pickUrl(ev);
-        const storagePath = String(ev.storagePath || ev.storage_path || ev.filePath || ev.file_path || ev.path || '').trim();
-        const hasFile = Boolean(fileUrl || storagePath || ev.fileName || ev.file_name || ev.originalName || ev.original_name);
+        const storagePath = String(
+          ev.storagePath || ev.storage_path || ev.filePath || ev.file_path || ev.bucketPath || ev.bucket_path || ev.path || ''
+        ).trim();
+        const fileName = String(
+          ev.originalName || ev.original_name || ev.fileName || ev.file_name ||
+          ev.documentName || ev.document_name || ev.title || ev.name || ev.label || ''
+        ).trim();
+
+        const hasFile = Boolean(fileUrl || storagePath || fileName || ev.id);
         if (!hasFile) return;
 
-        // دمج بيانات العنصر الأب (من المجموعة) مع بيانات الشاهد نفسه
         const merged = {
           ...ev,
           _fileUrl: fileUrl,
+          _storagePath: storagePath,
           _parentTitle: parentMeta?.title || '',
           _parentKey: parentMeta?.key || '',
           _parentOrder: parentMeta?.order ?? null
         };
 
-        const dedupKey = `${ev.id || ''}|${fileUrl || storagePath}|${merged._parentTitle || ev.criterion_id || ev.criterionId || ''}`;
+        const dedupKey = `${ev.id || ''}|${fileUrl || storagePath || fileName}|${merged._parentTitle || ev.criterion_id || ev.criterionId || ''}`;
         if (seen.has(dedupKey)) return;
         seen.add(dedupKey);
         result.push(merged);
       };
 
-      // 1) الهياكل المتداخلة: criteria[].evidence / elements[].files ...
-      const groupSources = [
-        payload?.criteria,
-        payload?.elements,
-        payload?.standards,
-        payload?.categories,
-        payload?.teacher?.criteria,
-        payload?.data?.criteria
-      ].filter(Array.isArray);
-
-      for (const groups of groupSources) {
+      const visitGroups = (groups) => {
+        if (!Array.isArray(groups)) return;
         groups.forEach((g, gIdx) => {
           if (!g || typeof g !== 'object') return;
           const parentMeta = {
@@ -717,14 +731,22 @@
             key: String(g.key || g.code || g.id || g.criterionKey || '').trim(),
             order: g.order ?? g.sort_order ?? g.index ?? g.number ?? (gIdx + 1)
           };
-          const subArrays = [g.evidence, g.evidences, g.files, g.attachments, g.uploads, g.documents, g.items].filter(Array.isArray);
+          const subArrays = [g.evidence, g.evidences, g.files, g.attachments, g.uploads, g.documents, g.items, g.records].filter(Array.isArray);
           for (const arr of subArrays) {
             arr.forEach(sf => pushIfFile(sf, parentMeta));
           }
         });
-      }
+      };
 
-      // 2) القوائم المباشرة: payload.evidence / payload.evidences / payload.files ...
+      // 1) الهياكل المتداخلة: criteria[].evidence / elements[].files ...
+      visitGroups(payload?.criteria);
+      visitGroups(payload?.elements);
+      visitGroups(payload?.standards);
+      visitGroups(payload?.categories);
+      visitGroups(payload?.teacher?.criteria);
+      visitGroups(payload?.data?.criteria);
+
+      // 2) القوائم المباشرة أو المفهرسة ككائنات { c_duties: [...] }
       const flatSources = [
         payload?.evidence,
         payload?.evidences,
@@ -738,15 +760,27 @@
         payload?.teacher?.evidences,
         payload?.data?.evidence,
         payload?.data?.evidences
-      ].filter(Array.isArray);
+      ];
 
-      for (const arr of flatSources) {
-        arr.forEach(ev => pushIfFile(ev, null));
+      for (const src of flatSources) {
+        if (Array.isArray(src)) {
+          src.forEach(ev => pushIfFile(ev, null));
+        } else if (src && typeof src === 'object') {
+          Object.entries(src).forEach(([groupKey, arr]) => {
+            if (!Array.isArray(arr)) return;
+            const lookup = criteriaLookup?.get(String(groupKey));
+            const parentMeta = {
+              title: lookup?.title || '',
+              key: lookup?.key || String(groupKey),
+              order: lookup?.order ?? null
+            };
+            arr.forEach(ev => pushIfFile(ev, parentMeta));
+          });
+        }
       }
 
-      // إذا وُجدت ملفات بروابط حقيقية، نستبعد أي سجلات نصية بلا رابط حتى لا تتكرر عناوين المؤشرات
-      const withUrls = result.filter(x => Boolean(x._fileUrl));
-      return withUrls.length ? withUrls : result;
+      // إرجاع جميع الشواهد المستخرجة دون إسقاط الملفات التي تعتمد على storagePath أو توقيع لاحق
+      return result;
     }
 
     // مطابقة حرفية 100% لعنصر المعلم في بوابة «واعد» فقط (بدون أي اجتهاد أو تخمين من اسم الملف)
@@ -1103,15 +1137,18 @@
         });
         const resp = await res.json().catch(() => ({}));
         if (!res.ok || !resp.ok) throw new Error(resp.error || 'تعذر جلب الشواهد');
-        const payload = resp.data || {};
+        const rawData = resp.data || {};
+        const payload = (rawData && typeof rawData === 'object' && (rawData.criteria || rawData.evidence || rawData.evidences || rawData.files || rawData.items))
+          ? rawData
+          : (rawData.data && typeof rawData.data === 'object' ? rawData.data : rawData);
 
         // 1) بناء جدول المعايير من رد «واعد» واستخراج ملفات الشواهد الفعلية فقط
         const criteriaLookup = buildWaedCriteriaLookup(payload);
         const rawList = extractWaedEvidenceLiteral(payload, criteriaLookup);
 
         const nextRec = newBlankTeacherRecord();
-        nextRec.name = payload.teacher?.name || teacherName || '';
-        nextRec.subject = payload.teacher?.subject || payload.teacher?.specialty || '';
+        nextRec.name = payload.teacher?.name || rawData.teacher?.name || teacherName || '';
+        nextRec.subject = payload.teacher?.subject || payload.teacher?.specialty || rawData.teacher?.subject || '';
 
         let matched = 0;
         let unmatched = 0;
@@ -1123,6 +1160,7 @@
           const item = {
             name,
             sourceUrl: fileUrl,
+            storagePath: ev._storagePath || '',
             mimeType: ev.mimeType || ev.mime_type || '',
             waedCriterionTitle: waedLabel || ''
           };
