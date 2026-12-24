@@ -183,16 +183,16 @@ export default async function handler(req, res) {
       try {
         data = rawText ? JSON.parse(rawText) : {};
       } catch (_) {
-        data = { rawText };
+        return res.status(502).json({ ok: false, proxyReached: true, error: 'استجابة جسر واعد ليست JSON صالحًا؛ لا يمكن اعتبار الشواهد مفقودة.' });
       }
 
-      if (!bridgeRes.ok) {
+      if (!bridgeRes.ok || data?.ok === false || data?.success === false || data?.error) {
         const msg =
           data?.error?.message ||
           (typeof data?.error === 'string' ? data.error : '') ||
           data?.message ||
           `تعذر تنفيذ الطلب من جسر واعد (رمز ${bridgeRes.status}).`;
-        return res.status(bridgeRes.status === 404 ? 502 : bridgeRes.status).json({
+        return res.status(bridgeRes.ok || bridgeRes.status === 404 ? 502 : bridgeRes.status).json({
           ok: false,
           proxyReached: true,
           error: msg
@@ -223,7 +223,7 @@ export default async function handler(req, res) {
     }
 
     try {
-      const fileRes = await fetchWithTimeout(fileUrl, { method: 'GET' }, 30000);
+      const fileRes = await fetchWithTimeout(fileUrl, { method: 'GET', redirect: 'error' }, 30000);
       if (!fileRes.ok) {
         return res.status(fileRes.status === 404 ? 410 : fileRes.status).json({
           proxyReached: true,
