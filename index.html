@@ -234,7 +234,7 @@
 
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.18-passage-confidence';
+    const BUILD_VERSION = 'v2.19-evidence-confidence';
     const BUILD_REF_COMMIT = '0c2ec64';
 
     const TEACHER_CRITERIA = [
@@ -454,10 +454,27 @@
       if(/بيئة تعزز الفهم/.test(req) && /(?:تخطيط|إعداد خطة|مقياس أنماط)/.test(quote) && !/(?:نفذ (?:النشاط|الإجراء|الدرس)|تنفيذ (?:الأنشطة|الإجراءات|الدرس)|مشاركة الطلاب|ملاحظة صفية|تحسن الفهم)/.test(quote))return false;
       return true;
     }
+    // Conservative local checks against the extracted observations complement model-selected passages.
+    // Additional conditions for levels 4 and 5 still require explicit evidence.
+    const DIRECT_SUPPORT={
+      c_duties:{3:[/(إحصاءات أداء|تفعيل الدروس).*(الواجبات|الاختبارات|الإثراءات)|تأدية الحصص|إنجاز التكليف/,/(?:سجل (?:دوام|حضور)|التزم (?:بالمواعيد|بالوقت)|في الوقت المحدد|في موعده|حضور موثق)/]},
+      c_plc:{3:[/(?:مشاركة أسبوعية|مشاركة شهرية|حضور دوري|مشاركة منتظمة).*(تواريخ|أسبوع|شهر|فترات|مرات)/,/(?:تبادل الخبرات|تبادل المعرفة|تبادل المعارف|نقل أثر التدريب للزملاء)/]},
+      c_parents:{3:[/(?:تواصل أسبوعي|تواصل شهري|سجل تواصل دوري|تواصل منتظم).*(تواريخ|أسبوع|شهر|فترات|مرات)/,/(?:عرض مستوى التحصيل|تزويد الأسرة بالتقارير|توضيح قنوات التواصل|إبلاغ الأسرة بنتائج)/]},
+      c_strategies:{3:[/(?:استخدام|تطبيق|تنفيذ).*(?:استراتيجيات متنوعة|استراتيجيتين|استراتيجيات متعددة).*(?:الأهداف|المحتوى|مناسبة)/,/(?:استراتيجيات|استراتيجية).*(?:أسبوعيا|أسبوعيًا|على مدار|في عدة دروس|دورياً|دوريًا)/]},
+      c_improve_results:{3:[/(?:خطة علاجية|خطط علاجية|دعم إضافي|إجراءات علاجية)/,/(?:الهدف المحدد|بلغ.*الهدف|أهداف.*تحسين|هدف تحسن)/],4:[/(?:تشخيص دقيق|تشخيص المتعثرين|تحديد المتعثرين في اختبارات)/,/(?:خطة علاجية|خطط علاجية)/,/(?:تتبع أثر الخطة|قياس قبلي وبعدي|متابعة.*قياس أثر|تقييم قبلي وبعدي)/,/(?:تحسن ملحوظ|ارتفعت درجة|ارتفاع.*نتائج).*(?:قياس|هدف|نسبة|%|الطلاب)|(?:قياس قبلي وبعدي).*(?:تحسن ملحوظ|ارتفاع)/]},
+      c_lesson_plan:{3:[/(?:أهدافاً محددة وواضحة|أهدافًا محددة وواضحة|أهداف محددة وواضحة|أهداف واضحة محددة)/,/(?:مراعاة الفروق الفردية|تكييف الخطة حسب|تفريد الخطة).*(?:أنشطة|تدريس|تنفيذ)/,/(?:توزيعاً منهجياً لفصل دراسي كامل|توزيعًا منهجيًا لفصل دراسي كامل|توزيع المنهج.*الأسابيع|تغطية المحتوى)/]},
+      c_tech:{3:[/(?:استخدام أسبوعي|استخدام يومي|توظيف التقنية على مدار|سجل استخدام.*تواريخ)/,/(?:وسيلة تقنية مناسبة للمحتوى|وسيلة مناسبة للمحتوى|أداة تعليمية لتدريس موضوع)/]},
+      c_environment:{3:[/(?:بيئة صفية|بيئة تعليمية).*(?:تحسن الفهم|مشاركة الطلاب|نشاط فعلي)/,/(?:تحليل الفروق الفردية|مراعاة التنوع التعليمي|مراعاة الفروق الفردية)/]},
+      c_classroom_mgmt:{3:[/(?:ممارسة إدارة صفية منظمة|تحسن معدلات الانضباط|ضبط وقت الأنشطة|تنظيم الانتقالات)/,/(?:توجيه المتعلمين لتطبيق القواعد|تطبيق قواعد الصف|التزام الطلاب بالقواعد)/]},
+      c_analysis:{3:[/(?:تحليلاً شاملاً لنتائج المتعلمين|تحليل نتائج المتعلمين|توزيع مستويات الطلاب|تحليل النتائج)/,/(?:باستخدام أدوات تقنية|أدوات تحليلية وتشخيصية|منصة تعليمية)/]},
+      c_assessment:{3:[/(?:التقويم المعتمد على الأداء|سلم تقدير|قوائم رصد|ملف إنجاز|تقويم ذاتي)/,/(?:ربطها بمجالات مهامية|تعزيز نواتج التعلم وتصحيح المفاهيم|مرتبطة بالأهداف والمخرجات|قياس مستوى الإتقان)/]}
+    };
     // Confidence is an auditable evidence-support index, not a calibrated probability.
     function validateAudit(c,result,evidence){
       const requirements=SCORE_REQUIREMENTS[c.id]||{};
-      const checks=Array.isArray(result?.checks)?result.checks:[];
+      const checks=Array.isArray(result?.checks)?[...result.checks]:[];
+      const passages=evidencePassages(evidence);
+      for(const [lev,patterns] of Object.entries(DIRECT_SUPPORT[c.id]||{}))patterns.forEach((pattern,i)=>{const p=passages.find(x=>pattern.test(x.text));if(p)checks.push({level:Number(lev),index:i+1,supported:true,file:p.file,quote:p.text});});
       const negative=/(لا (يثبت|يوضح|يظهر|يوفر|يدل|يؤكد)|لم (يثبت|يظهر|يتضح|يتم|تظهر|تتوفر)|غير (واضح|متوفر|كاف)|نقص|غياب|يفتقر)/;
       function validQuote(k,req=''){
         const n=k?.file,quote=normalizeQuote(k?.quote);
@@ -473,7 +490,8 @@
         });
         return {level,requirements:reqs,supported,coverage:reqs.length?supported.length/reqs.length:0,missing:reqs.filter((_,i)=>!supported.some(k=>k.index===i+1))};
       });
-      const observed=validQuote(result?.practice)?result.practice:null;
+      const backup=passages.find(p=>PRACTICE_WORDS[c.id]?.test(p.text)&&validQuote({file:p.file,quote:p.text}));
+      const observed=validQuote(result?.practice)?result.practice:backup?{file:backup.file,quote:backup.text}:null;
       // Full substantiation takes precedence. Partial advanced levels can be shown as candidates
       // only when their own evidence supports most conditions and the preceding level is complete.
       const fully=levels.filter(l=>l.coverage===1).pop();
@@ -484,13 +502,13 @@
       const score=choice.level;
       const visual=evidence.filter(e=>e?.ok!==false&&e?.visual).length;
       const coverage=evidence.length?visual/evidence.length:0;
-      const confidence=Math.round(90*choice.coverage*coverage);
+      const confidence=Math.round((20+70*choice.coverage)*coverage);
       const kind=choice.coverage===1&&coverage===1?'supported':'provisional';
       const descriptor=RUBRIC_SUMMARIES[c.id]?.[score-1]||'';
       let reason=kind==='supported'?'توجد ملاحظات استوفت متطلبات الوصف المختصر للمستوى '+score+' ('+descriptor+').':'المستوى '+score+' تقدير أولي للمناقشة بناءً على ممارسة مرتبطة بالمعيار، ولم يثبت استيفاء جميع متطلباته ('+descriptor+').';
       if(choice.missing.length)reason+=' ما يحتاج تحققًا: '+choice.missing.join('، ')+'.';
       if(coverage<1)reason+=' بعض الشواهد لم تُقرأ بصريًا.';
-      if(confidence===0)reason+=' نسبة السند صفر؛ الرقم مرجع أولي فقط وليس نتيجة مثبتة.';
+      if(choice.coverage===0)reason+=' لا يوجد شرط مثبت بالكامل؛ الرقم مرجع أولي منخفض السند للمناقشة فقط.';
       reason+=' غياب التوثيق لا يثبت قصور المعلم.';
       return {score,confidence,reason,checks:choice.supported,missing:choice.missing,kind,practice:observed};
     }
@@ -1306,7 +1324,7 @@
             <span>الدرجة الاسترشادية الموزونة: ${aiWeighted} ${aiConfidence!==null?' • مؤشر الثقة الموزون: '+aiConfidence+'%':''} • للمناقشة فقط، مستقلة عن التقييم الرسمي.</span>
           </div>
           ${activeAnalysis?'<div class="w-full"><p id="analysisProgress" role="status" class="mb-1"></p><div class="h-2 rounded bg-slate-700"><div id="analysisBar" class="h-2 rounded bg-emerald-400" style="width:0%"></div></div></div>':''}
-          <div class="w-full text-slate-200">الثقة = 90% × نسبة متطلبات المستوى المدعومة × نسبة القراءة البصرية. مقياس سند الشواهد، وليس احتمال صحة الدرجة. لا تتحول الدرجات الأولية إلى تقييم رسمي.</div><div class="font-bold">🧾 ورقة التحقق البصري (A4): العناصر المحللة ذكيًا ${Object.values(r.aiAnalyses || {}).filter(a=>a?.visualCount || a?.textCount).length} / ${TEACHER_CRITERIA.length}</div>
+          <div class="w-full text-slate-200">الثقة = (20% لوجود ممارسة ذات صلة + 70% × نسبة متطلبات المستوى المدعومة) × نسبة القراءة البصرية. مقياس سند الشواهد، وليس احتمال صحة الدرجة. لا تتحول الدرجات الأولية إلى تقييم رسمي.</div><div class="font-bold">🧾 ورقة التحقق البصري (A4): العناصر المحللة ذكيًا ${Object.values(r.aiAnalyses || {}).filter(a=>a?.visualCount || a?.textCount).length} / ${TEACHER_CRITERIA.length}</div>
           <div class="text-emerald-300">إجمالي الشواهد المصنّفة: ${Object.values(r.attachments || {}).reduce((acc, arr) => acc + (Array.isArray(arr) ? arr.length : 0), 0)} • بانتظار التصنيف: ${unmatchedList.length}</div>
         </div>
       `;
