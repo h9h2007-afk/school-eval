@@ -312,6 +312,32 @@
     </div>
   </div>
 
+  <!-- نافذة معاينة الشاهد والتأكد من صحته -->
+  <div id="evidencePreviewModal" class="modal-backdrop hidden fixed inset-0 bg-slate-900/70 z-50 flex items-center justify-center p-3 sm:p-5">
+    <div class="bg-white rounded-2xl max-w-4xl w-full h-[88vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-emerald-950 text-white">
+        <div class="min-w-0 flex-1">
+          <h3 id="evPreviewTitle" class="text-sm sm:text-base font-extrabold truncate">معاينة الشاهد</h3>
+          <p id="evPreviewSubtitle" class="text-[11px] text-emerald-200 truncate"></p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <a id="evPreviewOpenLink" href="#" target="_blank" rel="noopener noreferrer"
+            class="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-bold">
+            ↗ فتح في نافذة مستقلة
+          </a>
+          <a id="evPreviewDownloadLink" href="#" download
+            class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">
+            ⬇️ تحميل
+          </a>
+          <button onclick="closeEvidencePreviewModal()" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-sm">✕</button>
+        </div>
+      </div>
+      <div id="evPreviewBody" class="flex-1 bg-slate-100 flex items-center justify-center overflow-auto p-3">
+        جاري تحميل الشاهد...
+      </div>
+    </div>
+  </div>
+
   <script>
     // =========================================================================
     // 1. البيانات الأساسية: معايير المعلم (11 عنصرًا) وحالة التطبيق (state)
@@ -575,33 +601,356 @@
         .replace(/ى/g, 'ي')
         .replace(/ة/g, 'ه')
         .replace(/[\u064B-\u0652]/g, '')
+        .replace(/[^\u0600-\u06FFa-zA-Z0-9\s]/g, ' ')
+        .replace(/\s+/g, ' ')
         .toLowerCase()
         .trim();
     }
 
-    function matchWaedCriterionId(ev) {
-      const text = normalizeArabic(`${ev?.criterionTitle || ''} ${ev?.title || ''} ${ev?.rawName || ''} ${ev?.name || ''}`);
-      if (!text) return '';
-      for (const c of TEACHER_CRITERIA) {
-        if (text.includes(normalizeArabic(c.title))) return c.id;
+    // استخراج اسم الملف الحقيقي للشاهد بدون استبداله بكلمة عامة
+    function extractWaedFileName(ev, fileUrl) {
+      const direct = String(
+        ev?.originalName || ev?.original_name ||
+        ev?.fileName || ev?.file_name ||
+        ev?.documentName || ev?.document_name ||
+        ev?.title || ev?.name || ev?.label || ''
+      ).trim();
+      if (direct) return direct;
+
+      const sp = String(ev?.storagePath || ev?.storage_path || ev?.filePath || ev?.file_path || ev?.path || '').trim();
+      if (sp) {
+        const seg = sp.split('/').pop();
+        if (seg) return decodeURIComponent(seg);
       }
-      const keywordMap = [
-        ['c_duties', ['واجبات', 'انضباط', 'دوام', 'حضور', 'انتماء', 'سلوك وظيفي', 'مناوبه', 'انتظار', 'تعميم', 'اجازات', 'تصحيح الكتب', 'اذاعه', 'زمن الحصه']],
-        ['c_plc', ['مجتمع مهني', 'مجتمعات تعلم', 'ورشه', 'ورش', 'زياره تبادليه', 'زيارات تبادليه', 'تطوير مهني', 'تدريب', 'plc', 'مبادره']],
-        ['c_parents', ['اولياء', 'ولي امر', 'اسره', 'شراكه اسريه', 'تقارير مستويات']],
-        ['c_strategies', ['استراتيجيات', 'اساليب تدريس', 'تعلم نشط', 'تعلم تعاوني', 'تفكير', 'طرائق', 'تجارب معملية']],
-        ['c_improve_results', ['تحسين نتائج', 'خطه علاجيه', 'علاجي', 'اثرائي', 'دعم الطلاب', 'فاقد تعليمي']],
-        ['c_lesson_plan', ['خطه تعلم', 'تحضير', 'تخطيط درس', 'اهداف تعليميه', 'مدرستي', 'توزيع المنهج', 'خطه اسبوعيه']],
-        ['c_tech', ['تقنيات', 'وسائل تعلم', 'وسيله تعليميه', 'رقمي', 'منصه', 'بوربوينت', 'تقنيه']],
-        ['c_environment', ['بيئه تعليميه', 'بيئه صفيه', 'امن نفسي', 'صف جاذب', 'تهيئه بيئه']],
-        ['c_classroom_mgmt', ['اداره صفيه', 'قوانين صفيه', 'ضبط الصف', 'سلوك الطلاب', 'تحفيز', 'تعزيز', 'كشف متابعه', 'اداره الوقت']],
-        ['c_analysis', ['تحليل نتائج', 'تشخيص', 'احصائيات', 'بيانات اختبار', 'رصد درجات', 'نقاط القوه والضعف']],
-        ['c_assessment', ['تقويم', 'اختبار', 'مهمات ادائيه', 'ملف انجاز', 'تكويني', 'ختامي', 'تغذيه راجعه']]
-      ];
-      for (const [cid, words] of keywordMap) {
-        if (words.some(w => text.includes(normalizeArabic(w)))) return cid;
+
+      if (fileUrl) {
+        try {
+          const p = new URL(fileUrl).pathname.split('/').pop() || '';
+          const decoded = decodeURIComponent(p.split('?')[0]);
+          if (decoded) return decoded;
+        } catch (_) {}
       }
-      return '';
+      return 'شاهد مرفق';
+    }
+
+    // بناء جدول مرجعي لمعايير بوابة «واعد» (يربط UUID أو key أو الترتيب بعنوان العنصر الحقيقي)
+    function buildWaedCriteriaLookup(payload) {
+      const byId = new Map();
+      const lists = [
+        payload?.criteria,
+        payload?.elements,
+        payload?.standards,
+        payload?.categories,
+        payload?.axes,
+        payload?.domains,
+        payload?.teacher?.criteria,
+        payload?.data?.criteria
+      ].filter(Array.isArray);
+
+      for (const list of lists) {
+        list.forEach((g, idx) => {
+          if (!g || typeof g !== 'object') return;
+          const info = {
+            title: String(g.title || g.name || g.label || g.ar || g.criterionTitle || g.criterion_title || g.elementTitle || g.element_title || '').trim(),
+            key: String(g.key || g.code || g.slug || g.criterionKey || g.criterion_key || g.elementKey || g.element_key || '').trim(),
+            order: g.order ?? g.sort_order ?? g.index ?? g.number ?? (idx + 1)
+          };
+          const ids = [g.id, g.criterion_id, g.criterionId, g.element_id, g.elementId, g.key, g.code].filter(Boolean);
+          for (const rawId of ids) {
+            byId.set(String(rawId).trim(), info);
+          }
+        });
+      }
+      return byId;
+    }
+
+    // استخراج ملفات الشواهد الفعلية فقط مع ربط كل ملف بعنصره الحرفي من بوابة «واعد»
+    function extractWaedEvidenceLiteral(payload, criteriaLookup) {
+      const result = [];
+      const seen = new Set();
+
+      const pickUrl = (ev) => String(
+        ev?.signedUrl || ev?.signed_url ||
+        ev?.fileUrl || ev?.file_url ||
+        ev?.downloadUrl || ev?.download_url ||
+        ev?.publicUrl || ev?.public_url ||
+        ev?.url || ''
+      ).trim();
+
+      const pushIfFile = (ev, parentMeta = null) => {
+        if (!ev || typeof ev !== 'object') return;
+        const fileUrl = pickUrl(ev);
+        const storagePath = String(ev.storagePath || ev.storage_path || ev.filePath || ev.file_path || ev.path || '').trim();
+        const hasFile = Boolean(fileUrl || storagePath || ev.fileName || ev.file_name || ev.originalName || ev.original_name);
+        if (!hasFile) return;
+
+        // دمج بيانات العنصر الأب (من المجموعة) مع بيانات الشاهد نفسه
+        const merged = {
+          ...ev,
+          _fileUrl: fileUrl,
+          _parentTitle: parentMeta?.title || '',
+          _parentKey: parentMeta?.key || '',
+          _parentOrder: parentMeta?.order ?? null
+        };
+
+        const dedupKey = `${ev.id || ''}|${fileUrl || storagePath}|${merged._parentTitle || ev.criterion_id || ev.criterionId || ''}`;
+        if (seen.has(dedupKey)) return;
+        seen.add(dedupKey);
+        result.push(merged);
+      };
+
+      // 1) الهياكل المتداخلة: criteria[].evidence / elements[].files ...
+      const groupSources = [
+        payload?.criteria,
+        payload?.elements,
+        payload?.standards,
+        payload?.categories,
+        payload?.teacher?.criteria,
+        payload?.data?.criteria
+      ].filter(Array.isArray);
+
+      for (const groups of groupSources) {
+        groups.forEach((g, gIdx) => {
+          if (!g || typeof g !== 'object') return;
+          const parentMeta = {
+            title: String(g.title || g.name || g.label || g.criterionTitle || g.criterion_title || g.elementTitle || '').trim(),
+            key: String(g.key || g.code || g.id || g.criterionKey || '').trim(),
+            order: g.order ?? g.sort_order ?? g.index ?? g.number ?? (gIdx + 1)
+          };
+          const subArrays = [g.evidence, g.evidences, g.files, g.attachments, g.uploads, g.documents, g.items].filter(Array.isArray);
+          for (const arr of subArrays) {
+            arr.forEach(sf => pushIfFile(sf, parentMeta));
+          }
+        });
+      }
+
+      // 2) القوائم المباشرة: payload.evidence / payload.evidences / payload.files ...
+      const flatSources = [
+        payload?.evidence,
+        payload?.evidences,
+        payload?.files,
+        payload?.attachments,
+        payload?.uploads,
+        payload?.documents,
+        payload?.items,
+        payload?.records,
+        payload?.teacher?.evidence,
+        payload?.teacher?.evidences,
+        payload?.data?.evidence,
+        payload?.data?.evidences
+      ].filter(Array.isArray);
+
+      for (const arr of flatSources) {
+        arr.forEach(ev => pushIfFile(ev, null));
+      }
+
+      // إذا وُجدت ملفات بروابط حقيقية، نستبعد أي سجلات نصية بلا رابط حتى لا تتكرر عناوين المؤشرات
+      const withUrls = result.filter(x => Boolean(x._fileUrl));
+      return withUrls.length ? withUrls : result;
+    }
+
+    // مطابقة حرفية 100% لعنصر المعلم في بوابة «واعد» فقط (بدون أي اجتهاد أو تخمين من اسم الملف)
+    function matchWaedCriterionLiteral(ev, criteriaLookup) {
+      const nested = ev?.criterion || ev?.element || ev?.standard || ev?.category || ev?.section || ev?.axis || ev?.domain || null;
+      const lookupId = String(
+        ev?.criterion_id || ev?.criterionId ||
+        ev?.element_id || ev?.elementId ||
+        ev?.standard_id || ev?.standardId ||
+        ev?.category_id || ev?.categoryId ||
+        ev?.criterion_key || ev?.criterionKey ||
+        ev?.element_key || ev?.elementKey ||
+        (nested && typeof nested === 'object' ? (nested.id || nested.key || nested.code || '') : '') ||
+        ''
+      ).trim();
+
+      const fromLookup = (lookupId && criteriaLookup && criteriaLookup.get(lookupId)) || null;
+
+      const rawTitle = String(
+        ev?.criterionTitle || ev?.criterion_title ||
+        ev?.criterionName || ev?.criterion_name ||
+        ev?.elementTitle || ev?.element_title ||
+        ev?.elementName || ev?.element_name ||
+        ev?.standardTitle || ev?.standard_title ||
+        ev?.categoryTitle || ev?.category_title ||
+        ev?.categoryName || ev?.category_name ||
+        ev?.sectionTitle || ev?.section_title ||
+        ev?.axisTitle || ev?.axis_title ||
+        (nested && typeof nested === 'object' ? (nested.title || nested.name || nested.label || nested.ar || '') : (typeof nested === 'string' ? nested : '')) ||
+        fromLookup?.title ||
+        ev?._parentTitle ||
+        ''
+      ).trim();
+
+      const rawKey = String(
+        ev?.criterionKey || ev?.criterion_key ||
+        ev?.elementKey || ev?.element_key ||
+        (nested && typeof nested === 'object' ? (nested.key || nested.code || nested.slug || '') : '') ||
+        fromLookup?.key ||
+        ev?._parentKey ||
+        lookupId ||
+        ''
+      ).trim();
+
+      const rawOrder =
+        ev?.criterionIndex ?? ev?.criterion_index ??
+        ev?.elementIndex ?? ev?.element_index ??
+        ev?.criterionOrder ?? ev?.criterion_order ??
+        ev?.criterionNumber ?? ev?.criterion_number ??
+        (nested && typeof nested === 'object' ? (nested.order ?? nested.sort_order ?? nested.index ?? nested.number) : null) ??
+        fromLookup?.order ??
+        ev?._parentOrder ??
+        null;
+
+      // 1) المطابقة الحرفية بعنوان العنصر الرسمي من «واعد»
+      const normTitle = normalizeArabic(rawTitle);
+      if (normTitle) {
+        // مطابقة تامة أولًا
+        for (const c of TEACHER_CRITERIA) {
+          if (normalizeArabic(c.title) === normTitle) return { cid: c.id, waedLabel: rawTitle };
+        }
+        // تمييز دقيق بين «تحسين نتائج» و«تحليل نتائج»
+        if (normTitle.includes('تحليل') && normTitle.includes('نتائج')) {
+          return { cid: 'c_analysis', waedLabel: rawTitle };
+        }
+        if (normTitle.includes('تحسين') && normTitle.includes('نتائج')) {
+          return { cid: 'c_improve_results', waedLabel: rawTitle };
+        }
+        // مطابقة احتواء لعنوان العنصر فقط (مع إزالة «ال» التعريف مثل تهيئة البيئة / تهيئة بيئة)
+        const stripAl = (t) => t.replace(/\bال/g, '').replace(/\s+/g, ' ').trim();
+        const normNoAl = stripAl(normTitle);
+        for (const c of TEACHER_CRITERIA) {
+          const nc = stripAl(normalizeArabic(c.title));
+          if (nc && (normNoAl === nc || normNoAl.includes(nc) || nc.includes(normNoAl))) {
+            return { cid: c.id, waedLabel: rawTitle };
+          }
+        }
+      }
+
+      // 2) المطابقة المباشرة بمفتاح العنصر (c_duties أو رقم 1..11)
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawKey);
+      if (rawKey && !isUuid) {
+        const exact = TEACHER_CRITERIA.find(c => c.id === rawKey);
+        if (exact) return { cid: exact.id, waedLabel: rawTitle || exact.title };
+        const numMatch = rawKey.match(/^(?:t|c|cr|crit|criterion|element|el|item|std|cat)[_\-]?(\d{1,2})$/i);
+        if (numMatch) {
+          const n = Number(numMatch[1]);
+          if (n >= 1 && n <= TEACHER_CRITERIA.length) {
+            return { cid: TEACHER_CRITERIA[n - 1].id, waedLabel: rawTitle || TEACHER_CRITERIA[n - 1].title };
+          }
+        }
+      }
+
+      // 3) المطابقة بترتيب العنصر الرسمي (1 إلى 11)
+      if (rawOrder !== null && rawOrder !== undefined && rawOrder !== '') {
+        const n = Number(rawOrder);
+        if (Number.isInteger(n) && n >= 1 && n <= TEACHER_CRITERIA.length) {
+          return { cid: TEACHER_CRITERIA[n - 1].id, waedLabel: rawTitle || TEACHER_CRITERIA[n - 1].title };
+        }
+      }
+
+      return { cid: '', waedLabel: rawTitle };
+    }
+
+    // إغلاق نافذة معاينة الشاهد وتنظيف الرابط المؤقت
+    let activePreviewBlobUrl = '';
+    function closeEvidencePreviewModal() {
+      closeModal('evidencePreviewModal');
+      if (activePreviewBlobUrl) {
+        URL.revokeObjectURL(activePreviewBlobUrl);
+        activePreviewBlobUrl = '';
+      }
+      const body = document.getElementById('evPreviewBody');
+      if (body) body.innerHTML = '';
+    }
+
+    // معاينة الشاهد مباشرة (صور / PDF) مع دعم الجلب عبر خادم /api/waed تلقائيًا
+    async function showEvidenceItemPreview(item, criterionLabel = '') {
+      if (!item) return;
+      const modal = document.getElementById('evidencePreviewModal');
+      const titleEl = document.getElementById('evPreviewTitle');
+      const subEl = document.getElementById('evPreviewSubtitle');
+      const openLink = document.getElementById('evPreviewOpenLink');
+      const dlLink = document.getElementById('evPreviewDownloadLink');
+      const body = document.getElementById('evPreviewBody');
+
+      if (activePreviewBlobUrl) {
+        URL.revokeObjectURL(activePreviewBlobUrl);
+        activePreviewBlobUrl = '';
+      }
+
+      const fileName = item.name || 'شاهد مرفق';
+      const url = item.sourceUrl || '';
+      if (titleEl) titleEl.textContent = `📎 ${fileName}`;
+      if (subEl) subEl.textContent = criterionLabel ? `العنصر: ${criterionLabel}` : (item.waedCriterionTitle ? `تصنيف واعد: ${item.waedCriterionTitle}` : '');
+      if (openLink) {
+        openLink.href = url || '#';
+        openLink.style.display = url ? 'inline-flex' : 'none';
+      }
+      if (dlLink) {
+        dlLink.href = url || '#';
+        dlLink.download = fileName;
+        dlLink.style.display = url ? 'inline-flex' : 'none';
+      }
+      if (body) body.innerHTML = '<div class="text-sm font-bold text-slate-600">⏳ جاري تحميل ومعاينة الشاهد...</div>';
+      modal?.classList.remove('hidden');
+
+      if (!url) {
+        if (body) body.innerHTML = '<div class="text-sm font-bold text-rose-700 bg-rose-50 px-4 py-3 rounded-xl border border-rose-200">لا يوجد رابط ملف لهذا الشاهد.</div>';
+        return;
+      }
+
+      const ext = (fileName.split('.').pop() || '').toLowerCase();
+      const mime = String(item.mimeType || '').toLowerCase();
+      const isImage = mime.startsWith('image/') || ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'].includes(ext);
+      const isPdf = mime.includes('pdf') || ext === 'pdf';
+
+      // محاولة جلب الملف عبر /api/waed كـ Blob لضمان عمل المعاينة داخل الإطار بدون قيود CORS/X-Frame
+      let displayUrl = url;
+      try {
+        const code = document.getElementById('waedSchoolCode')?.value?.trim() || localStorage.getItem('school_eval_school_code') || '';
+        const proxyRes = await fetch('/api/waed', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...(code ? { 'X-School-Code': code } : {}) },
+          body: JSON.stringify({ action: 'fetch_file', url })
+        });
+        if (proxyRes.ok) {
+          const blob = await proxyRes.blob();
+          activePreviewBlobUrl = URL.createObjectURL(blob);
+          displayUrl = activePreviewBlobUrl;
+          if (openLink) openLink.href = displayUrl;
+          if (dlLink) dlLink.href = displayUrl;
+        }
+      } catch (_) {
+        // في حال تعذر الجلب الوسيط، نستخدم الرابط المباشر
+      }
+
+      if (!body) return;
+      if (isImage) {
+        body.innerHTML = `<img src="${escapeHtml(displayUrl)}" alt="${escapeHtml(fileName)}" class="max-w-full max-h-full object-contain rounded-xl shadow bg-white" />`;
+      } else if (isPdf) {
+        body.innerHTML = `<iframe src="${escapeHtml(displayUrl)}" title="${escapeHtml(fileName)}" class="w-full h-full rounded-xl border border-slate-300 bg-white"></iframe>`;
+      } else {
+        body.innerHTML = `
+          <div class="text-center bg-white p-6 rounded-2xl border border-slate-200 shadow-sm max-w-md">
+            <div class="text-3xl mb-2">📄</div>
+            <div class="font-extrabold text-slate-900 mb-1">${escapeHtml(fileName)}</div>
+            <p class="text-xs text-slate-500 mb-4">هذا النوع من الملفات يُفتح أو يُحمّل مباشرةً للعرض.</p>
+            <a href="${escapeHtml(displayUrl)}" target="_blank" rel="noopener noreferrer" class="inline-block px-4 py-2 rounded-xl bg-emerald-800 text-white text-xs font-bold hover:bg-emerald-900">
+              ↗ فتح / تحميل الملف
+            </a>
+          </div>`;
+      }
+    }
+
+    function openEvidencePreview(cid, idx) {
+      const c = TEACHER_CRITERIA.find(x => x.id === cid);
+      const item = state.currentTeacher.attachments?.[cid]?.[idx];
+      if (item) showEvidenceItemPreview(item, c?.title || '');
+    }
+
+    function openUnmatchedEvidencePreview(idx) {
+      const item = state.currentTeacher.unmatchedEvidence?.[idx];
+      if (item) showEvidenceItemPreview(item, item.waedCriterionTitle || 'شاهد بدون تصنيف من واعد');
     }
 
     async function checkCloudHealth() {
@@ -745,7 +1094,7 @@
 
     async function importWaedTeacher(teacherId, teacherName) {
       const code = document.getElementById('waedSchoolCode')?.value?.trim() || localStorage.getItem('school_eval_school_code') || '';
-      showToast(`⏳ جاري استيراد شواهد «${teacherName}»...`, 'info');
+      showToast(`⏳ جاري استيراد شواهد «${teacherName}» حرفيًا من بوابة واعد...`, 'info');
       try {
         const res = await fetch('/api/waed', {
           method: 'POST',
@@ -755,65 +1104,28 @@
         const resp = await res.json().catch(() => ({}));
         if (!res.ok || !resp.ok) throw new Error(resp.error || 'تعذر جلب الشواهد');
         const payload = resp.data || {};
-        // تفكيك جميع الهياكل الممكنة القادمة من بوابة واعد (مباشرة أو متداخلة داخل criteria/elements)
-        let rawList = [];
-        const groups = payload.criteria || payload.elements || payload.standards || payload.categories || [];
-        if (Array.isArray(groups) && groups.length) {
-          groups.forEach((g, gIdx) => {
-            const gTitle = g.title || g.name || g.label || g.criterionTitle || g.elementTitle || '';
-            const gKey = g.key || g.code || g.criterionKey || g.elementKey || '';
-            const gOrder = g.order ?? g.index ?? (gIdx + 1);
-            const subFiles = g.evidence || g.evidences || g.files || g.items || g.attachments || [];
-            if (Array.isArray(subFiles)) {
-              subFiles.forEach(sf => {
-                rawList.push({
-                  ...sf,
-                  criterionTitle: sf.criterionTitle || sf.criterion_title || gTitle,
-                  criterionKey: sf.criterionKey || sf.criterion_key || gKey,
-                  criterionIndex: sf.criterionIndex ?? sf.criterion_index ?? gOrder
-                });
-              });
-            }
-          });
-        }
-        if (!rawList.length) {
-          rawList = payload.evidence || payload.evidences || payload.files || payload.items || [];
-        }
-        // استبعاد العناصر النصية التي ليس لها ملف فعلي (المؤشرات الوهمية) إن وُجدت ملفات حقيقية
-        const withRealUrl = rawList.filter(ev =>
-          Boolean(ev && (ev.signedUrl || ev.signed_url || ev.fileUrl || ev.file_url || ev.url || ev.downloadUrl || ev.download_url))
-        );
-        if (withRealUrl.length) rawList = withRealUrl;
+
+        // 1) بناء جدول المعايير من رد «واعد» واستخراج ملفات الشواهد الفعلية فقط
+        const criteriaLookup = buildWaedCriteriaLookup(payload);
+        const rawList = extractWaedEvidenceLiteral(payload, criteriaLookup);
 
         const nextRec = newBlankTeacherRecord();
         nextRec.name = payload.teacher?.name || teacherName || '';
         nextRec.subject = payload.teacher?.subject || payload.teacher?.specialty || '';
+
         let matched = 0;
         let unmatched = 0;
+
         for (const ev of rawList) {
-          const fileUrl = ev.signedUrl || ev.signed_url || ev.fileUrl || ev.file_url || ev.url || ev.downloadUrl || ev.download_url || '';
-          const urlName = (() => {
-            try {
-              const p = new URL(fileUrl).pathname.split('/').pop() || '';
-              return decodeURIComponent(p.split('?')[0]);
-            } catch (_) { return ''; }
-          })();
-          const pathName = (() => {
-            const sp = String(ev.storagePath || ev.storage_path || ev.filePath || ev.file_path || ev.path || '').trim();
-            return sp ? sp.split('/').pop() : '';
-          })();
-          const name = String(
-            ev.originalName || ev.original_name ||
-            ev.fileName || ev.file_name ||
-            ev.title || ev.name || ev.label ||
-            pathName || urlName || 'شاهد'
-          ).trim();
-          const item = { name, sourceUrl: fileUrl, mimeType: ev.mimeType || ev.mime_type || '' };
-          let cid = matchWaedCriterionId({ ...ev, title: ev.criterionTitle || ev.criterion_title || ev.title, rawName: name });
-          if (!cid && Number.isInteger(Number(ev.criterionIndex))) {
-            const n = Number(ev.criterionIndex);
-            if (n >= 1 && n <= TEACHER_CRITERIA.length) cid = TEACHER_CRITERIA[n - 1].id;
-          }
+          const fileUrl = ev._fileUrl || '';
+          const name = extractWaedFileName(ev, fileUrl);
+          const { cid, waedLabel } = matchWaedCriterionLiteral(ev, criteriaLookup);
+          const item = {
+            name,
+            sourceUrl: fileUrl,
+            mimeType: ev.mimeType || ev.mime_type || '',
+            waedCriterionTitle: waedLabel || ''
+          };
           if (cid) {
             if (!nextRec.attachments[cid]) nextRec.attachments[cid] = [];
             nextRec.attachments[cid].push(item);
@@ -823,12 +1135,16 @@
             unmatched++;
           }
         }
+
         state.currentTeacher = nextRec;
         persistLocal();
         syncTopSummary();
         closeModal('waedImportModal');
         switchTab('eval');
-        showToast(`✅ تم استيراد ${rawList.length} شاهد لـ «${nextRec.name}» (موزعة: ${matched} | تحتاج تحديد: ${unmatched}).`, rawList.length ? 'success' : 'warn');
+        showToast(
+          `✅ تم نقل ${rawList.length} شاهد حرفيًا لـ «${nextRec.name}» وفق توزيع المعلم (موزعة: ${matched}${unmatched ? ` | بدون تصنيف في واعد: ${unmatched}` : ''}).`,
+          rawList.length ? 'success' : 'warn'
+        );
       } catch (err) {
         showToast(err.message, 'error');
       }
@@ -984,27 +1300,6 @@ ${details}
       showToast(`تم إلحاق الشاهد «${item.name}» بنجاح.`, 'success');
     }
 
-    function autoDistributeUnmatchedEvidence() {
-      const list = state.currentTeacher.unmatchedEvidence || [];
-      if (!list.length) return;
-      const remaining = [];
-      let moved = 0;
-      for (const item of list) {
-        const cid = matchWaedCriterionId({ title: item.name, rawName: item.name });
-        if (cid) {
-          if (!state.currentTeacher.attachments[cid]) state.currentTeacher.attachments[cid] = [];
-          state.currentTeacher.attachments[cid].push(item);
-          moved++;
-        } else {
-          remaining.push(item);
-        }
-      }
-      state.currentTeacher.unmatchedEvidence = remaining;
-      persistLocal();
-      renderActiveTab();
-      showToast(`تم توزيع ${moved} شاهد تلقائيًا على العناصر المناسبة (المتبقي: ${remaining.length}).`, moved > 0 ? 'success' : 'warn');
-    }
-
     function renderActiveTab() {
       const root = document.getElementById('tabContent');
       if (!root) return;
@@ -1025,18 +1320,18 @@ ${details}
         const unmatchedHtml = (r.unmatchedEvidence && r.unmatchedEvidence.length) ? `
           <div class="card bg-amber-50 border-amber-300">
             <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-              <h3 class="font-extrabold text-amber-900 text-sm">📎 شواهد مستوردة تحتاج تحديد العنصر (${r.unmatchedEvidence.length})</h3>
+              <h3 class="font-extrabold text-amber-900 text-sm">📎 شواهد من واعد بدون عنصر محدد (${r.unmatchedEvidence.length})</h3>
               <div class="flex items-center gap-2">
-                <button onclick="autoDistributeUnmatchedEvidence()" class="text-xs font-bold px-3 py-1 bg-emerald-700 hover:bg-emerald-800 rounded-lg text-white shadow-sm">🪄 توزيع تلقائي للشواهد</button>
                 <button onclick="state.currentTeacher.unmatchedEvidence=[]; persistLocal(); renderActiveTab();" class="text-xs font-bold px-2.5 py-1 bg-white border border-amber-300 rounded-lg text-amber-900">مسح القائمة</button>
               </div>
             </div>
             <div class="space-y-2 max-h-72 overflow-y-auto">
               ${r.unmatchedEvidence.map((item, idx) => `
                 <div class="flex flex-wrap items-center justify-between gap-2 bg-white border border-amber-200 rounded-xl px-3 py-2 text-xs">
-                  <div class="flex items-center gap-2 font-bold text-slate-800">
-                    <span>${escapeHtml(item.name || 'شاهد')}</span>
-                    ${item.sourceUrl ? `<a href="${escapeHtml(item.sourceUrl)}" target="_blank" rel="noopener noreferrer" class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100">👁️ فتح</a>` : ''}
+                  <div class="flex flex-wrap items-center gap-2 font-bold text-slate-800">
+                    <span>📎 ${escapeHtml(item.name || 'شاهد')}</span>
+                    ${item.waedCriterionTitle ? `<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[11px]">${escapeHtml(item.waedCriterionTitle)}</span>` : ''}
+                    ${item.sourceUrl ? `<button type="button" onclick="openUnmatchedEvidencePreview(${idx})" class="px-2.5 py-0.5 rounded bg-indigo-600 text-white hover:bg-indigo-700 font-bold">👁️ عرض الشاهد</button>` : ''}
                   </div>
                   <select onchange="assignUnmatchedEvidence(${idx}, this.value)" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold text-xs">
                     <option value="">-- اختر العنصر لإلحاق الشاهد --</option>
@@ -1078,15 +1373,12 @@ ${details}
                 class="w-full mt-3 px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium focus:border-teal-600 focus:outline-none">${escapeHtml(r.notes?.[c.id] || '')}</textarea>
               ${atts.length ? `
                 <div class="mt-2 flex flex-wrap gap-1.5">
-                  ${atts.map(a => a.sourceUrl ? `
-                    <a href="${escapeHtml(a.sourceUrl)}" target="_blank" rel="noopener noreferrer"
-                      class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-900 border border-emerald-200 hover:bg-emerald-100 text-xs font-bold transition">
-                      📎 ${escapeHtml(a.name || 'شاهد')} <span class="text-emerald-700 text-[10px]">↗</span>
-                    </a>
-                  ` : `
-                    <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-900 border border-emerald-200 text-xs font-bold">
-                      📎 ${escapeHtml(a.name || 'شاهد')}
-                    </span>
+                  ${atts.map((a, aIdx) => `
+                    <button type="button" onclick="openEvidencePreview('${c.id}', ${aIdx})"
+                      class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-950 border border-emerald-300 hover:bg-emerald-100 text-xs font-bold transition cursor-pointer">
+                      <span>📎 ${escapeHtml(a.name || 'شاهد')}</span>
+                      <span class="px-1.5 py-0.5 rounded bg-emerald-700 text-white text-[10px]">👁️ عرض</span>
+                    </button>
                   `).join('')}
                 </div>
               ` : ''}
