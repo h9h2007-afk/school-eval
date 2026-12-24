@@ -4,7 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>منصة تقييم الأداء الوظيفي – مدرسة كعب بن عمرو الثانوية</title>
-  <!-- خط تجوال / Inter للوضوح العالي -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet" />
@@ -19,7 +18,6 @@
       --card: #ffffff;
       --border: #e2e8f0;
       --text: #0f172a;
-      --muted: #64748b;
     }
     * { box-sizing: border-box; }
     body {
@@ -90,7 +88,7 @@
       font-size: 0.88rem;
       color: #fff;
       box-shadow: 0 10px 25px rgba(0, 0, 0, 0.18);
-      max-width: 420px;
+      max-width: 460px;
     }
     @media print {
       .no-print, .topbar, #tabsNav, #cloudBar, #toastContainer, .modal-backdrop { display: none !important; }
@@ -100,11 +98,9 @@
   </style>
 </head>
 <body>
-  <!-- الشريط العلوي الرسمي -->
   <header class="topbar no-print">
     <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-3">
-        <!-- شعار وزارة التعليم الجديد عالي الدقة SVG -->
         <div id="headerMoeLogo" class="bg-white rounded-xl px-3 py-1.5 shadow-sm flex items-center justify-center shrink-0"></div>
         <div>
           <h1 class="text-base sm:text-lg font-extrabold leading-tight">
@@ -137,14 +133,13 @@
   </header>
 
   <main class="max-w-7xl mx-auto px-4 py-4">
-    <!-- شريط حالة السحابة والصلاحيات -->
     <section id="cloudBar" class="card no-print !py-2.5 !px-4 flex flex-wrap items-center justify-between gap-2 border-r-4 border-emerald-800">
       <div class="flex flex-wrap items-center gap-2 text-xs sm:text-sm">
         <span id="cloudStatusDot" class="inline-flex items-center gap-1.5 font-extrabold text-slate-700">
           <span class="w-2.5 h-2.5 rounded-full bg-slate-400"></span> وضع محلي
         </span>
         <span id="buildVersionBadge" class="px-2.5 py-1 rounded-full bg-emerald-950 text-emerald-100 font-bold text-xs">
-          🏷️ إصدار: v2.4-guideline
+          🏷️ v2.5-vision
         </span>
         <span id="cloudRoleBadge" class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-bold text-xs">
           💻 المستخدم المحلي
@@ -166,7 +161,6 @@
       </div>
     </section>
 
-    <!-- بطاقة بيانات شاغل الوظيفة والملخص المباشر -->
     <section class="card no-print grid grid-cols-1 lg:grid-cols-12 gap-3 items-center border-r-4 border-teal-700">
       <div class="lg:col-span-3">
         <label class="block text-xs font-bold text-slate-600 mb-1">اسم شاغل الوظيفة التعليمية *</label>
@@ -201,7 +195,6 @@
       </div>
     </section>
 
-    <!-- شريط التبويبات السبعة -->
     <nav id="tabsNav" class="card no-print !p-2 flex flex-wrap gap-2">
       <button class="tab-btn active" data-tab="eval" onclick="switchTab('eval')">1. تقييم العناصر والشواهد</button>
       <button class="tab-btn" data-tab="midyear" onclick="switchTab('midyear')">2. خلاصة المراجعة نصف السنوية</button>
@@ -212,7 +205,6 @@
       <button class="tab-btn" data-tab="settings" onclick="switchTab('settings')">7. السجل والسحابة والإعدادات</button>
     </nav>
 
-    <!-- شريط إجراءات الاعتماد -->
     <section id="workflowActionBar" class="card no-print !py-2.5 !px-4 flex flex-wrap items-center justify-between gap-2 bg-slate-50">
       <div class="text-xs sm:text-sm text-slate-700 font-bold" id="workflowHintText">
         السجل في وضع المسودة: يمكنك تعديل الدرجات والشواهد ثم إرساله للاعتماد أو اعتماده نهائيًا.
@@ -227,14 +219,12 @@
       </div>
     </section>
 
-    <!-- منطقة عرض التبويب النشط -->
     <section id="tabContent"></section>
   </main>
 
-  <!-- حاوية الإشعارات -->
   <div id="toastContainer"></div>
 
-  <!-- نافذة الدخول السحابي والصلاحيات -->
+  <!-- النوافذ المنبثقة -->
   <div id="cloudAuthModal" class="modal-backdrop hidden fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border border-slate-200">
       <div class="flex items-center justify-between mb-3">
@@ -248,41 +238,33 @@
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-1">الدور الوظيفي (RBAC)</label>
           <select id="authRoleSel" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold bg-white">
-            <option value="principal">مدير المدرسة (اعتماد نهائي + إعادة فتح + حذف)</option>
-            <option value="vice_principal">وكيل الشؤون التعليمية (تقييم ومراجعة وإرسال للاعتماد)</option>
-            <option value="student_vp">وكيل شؤون الطلاب (تقييم ومراجعة وإرسال للاعتماد)</option>
+            <option value="principal">مدير المدرسة</option>
+            <option value="vice_principal">وكيل الشؤون التعليمية</option>
+            <option value="student_vp">وكيل شؤون الطلاب</option>
           </select>
         </div>
         <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1">الاسم الظاهر في سجل التدقيق والاعتماد</label>
-          <input id="authDisplayName" type="text" placeholder="مثال: أ / بندر بن هشام المسند"
-            class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold" />
+          <label class="block text-xs font-bold text-slate-600 mb-1">الاسم الظاهر</label>
+          <input id="authDisplayName" type="text" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold" />
         </div>
-        <div id="authPasscodeWrap">
-          <label class="block text-xs font-bold text-slate-600 mb-1">رمز الدخول السري للدور</label>
-          <input id="authPasscode" type="password" placeholder="أدخل الرمز السري المحدد في Vercel"
-            class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold" />
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">رمز الدخول السري</label>
+          <input id="authPasscode" type="password" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold" />
         </div>
-        <div class="flex flex-wrap gap-2 pt-2">
-          <button onclick="submitCloudLogin()" class="flex-1 px-4 py-2 rounded-xl bg-emerald-800 text-white font-bold text-sm hover:bg-emerald-900">
-            ✅ تفعيل الدور والدخول
-          </button>
-          <button onclick="logoutCloudSession()" class="px-4 py-2 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 font-bold text-sm hover:bg-rose-100">
-            تسجيل الخروج
-          </button>
+        <div class="flex gap-2 pt-2">
+          <button onclick="submitCloudLogin()" class="flex-1 px-4 py-2 rounded-xl bg-emerald-800 text-white font-bold text-sm hover:bg-emerald-900">✅ دخول</button>
+          <button onclick="logoutCloudSession()" class="px-4 py-2 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 font-bold text-sm">خروج</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- نافذة استيراد المعلمين من بوابة واعد -->
   <div id="waedImportModal" class="modal-backdrop hidden fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-xl w-full p-5 shadow-2xl border border-slate-200 max-h-[85vh] flex flex-col">
       <div class="flex items-center justify-between mb-3">
         <h3 class="text-base font-extrabold text-indigo-900">☁️ الاستيراد المباشر من بوابة «واعد»</h3>
         <button onclick="closeModal('waedImportModal')" class="text-slate-500 hover:text-slate-800 font-bold text-lg">✕</button>
       </div>
-      <p class="text-xs text-slate-600 mb-3">يتم جلب أسماء المعلمين وشواهدهم عبر الخادم الآمن <code>/api/waed</code> وتوزيع الشواهد تلقائيًا على العناصر الـ 11 بدقة.</p>
       <div class="flex gap-2 mb-3">
         <input id="waedSchoolCode" type="password" placeholder="رمز المدرسة (SCHOOL_CODE) إن وُجد"
           class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold" />
@@ -291,32 +273,25 @@
         </button>
       </div>
       <div id="waedTeachersContainer" class="flex-1 overflow-y-auto border border-slate-200 rounded-xl p-3 bg-slate-50 text-sm text-slate-600">
-        اضغط «🔄 جلب قائمة المعلمين» لعرض المعلمين المتاحين للاستيراد.
+        اضغط «🔄 جلب قائمة المعلمين» لعرض المعلمين المتاحين.
       </div>
     </div>
   </div>
 
-  <!-- نافذة التحقق من رمز QR -->
   <div id="qrVerifyModal" class="modal-backdrop hidden fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border border-slate-200">
       <div class="flex items-center justify-between mb-3">
-        <h3 class="text-base font-extrabold text-emerald-950">🔎 التحقق الرقمي من شهادة الاعتماد (QR)</h3>
+        <h3 class="text-base font-extrabold text-emerald-950">🔎 التحقق الرقمي (QR)</h3>
         <button onclick="closeModal('qrVerifyModal')" class="text-slate-500 hover:text-slate-800 font-bold text-lg">✕</button>
       </div>
       <div class="flex gap-2 mb-3">
-        <input id="qrCodeInput" type="text" placeholder="مثال: VRF-1448-XXXXXX"
-          class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold uppercase" />
-        <button onclick="verifyQrCodeNow()" class="px-4 py-2 rounded-xl bg-emerald-800 text-white font-bold text-sm hover:bg-emerald-900">
-          تحقق
-        </button>
+        <input id="qrCodeInput" type="text" placeholder="VRF-1448-XXXXXX" class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold uppercase" />
+        <button onclick="verifyQrCodeNow()" class="px-4 py-2 rounded-xl bg-emerald-800 text-white font-bold text-sm">تحقق</button>
       </div>
-      <div id="qrVerifyResult" class="text-xs text-slate-600 bg-slate-50 rounded-xl p-3 border border-slate-200">
-        أدخل رمز التحقق المطبوع أسفل التقرير للتحقق من اعتماده الرسمي في Supabase.
-      </div>
+      <div id="qrVerifyResult" class="text-xs text-slate-600 bg-slate-50 rounded-xl p-3 border border-slate-200">أدخل رمز التحقق.</div>
     </div>
   </div>
 
-  <!-- نافذة معاينة الشاهد والتأكد من صحته -->
   <div id="evidencePreviewModal" class="modal-backdrop hidden fixed inset-0 bg-slate-900/70 z-50 flex items-center justify-center p-3 sm:p-5">
     <div class="bg-white rounded-2xl max-w-4xl w-full h-[88vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
       <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-emerald-950 text-white">
@@ -325,27 +300,16 @@
           <p id="evPreviewSubtitle" class="text-[11px] text-emerald-200 truncate"></p>
         </div>
         <div class="flex items-center gap-2 shrink-0">
-          <a id="evPreviewOpenLink" href="#" target="_blank" rel="noopener noreferrer"
-            class="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-bold">
-            ↗ فتح في نافذة مستقلة
-          </a>
-          <a id="evPreviewDownloadLink" href="#" download
-            class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">
-            ⬇️ تحميل
-          </a>
-          <button onclick="closeEvidencePreviewModal()" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-sm">✕</button>
+          <a id="evPreviewOpenLink" href="#" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-white/15 text-white text-xs font-bold">↗ فتح</a>
+          <a id="evPreviewDownloadLink" href="#" download class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold">⬇️ تحميل</a>
+          <button onclick="closeEvidencePreviewModal()" class="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold text-sm">✕</button>
         </div>
       </div>
-      <div id="evPreviewBody" class="flex-1 bg-slate-100 flex items-center justify-center overflow-auto p-3">
-        جاري تحميل الشاهد...
-      </div>
+      <div id="evPreviewBody" class="flex-1 bg-slate-100 flex items-center justify-center overflow-auto p-3"></div>
     </div>
   </div>
 
   <script>
-    // =========================================================================
-    // 1. البيانات الأساسية: معايير المعلم (11 عنصرًا) وحالة التطبيق (state)
-    // =========================================================================
     const TEACHER_CRITERIA = [
       { id: 'c_duties', title: 'أداء الواجبات الوظيفية', weight: 10, desc: 'الالتزام بالأنظمة وأخلاقيات المهنة والانضباط بالدوام والحصص.' },
       { id: 'c_plc', title: 'التفاعل مع المجتمع المهني', weight: 10, desc: 'المشاركة في مجتمعات التعلم المهنية والزيارات التبادلية وورش العمل.' },
@@ -361,7 +325,7 @@
     ];
 
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.4-guideline';
+    const BUILD_VERSION = 'v2.5-vision';
     const BUILD_REF_COMMIT = '0c2ec64';
 
     function newBlankTeacherRecord() {
@@ -376,6 +340,7 @@
         notes: {},
         attachments: {},
         aiMeta: {},
+        visualPagesPref: {},
         unmatchedEvidence: [],
         midyear: { strengths: '', improvements: '', recommendations: '' },
         updatedAt: new Date().toISOString()
@@ -395,6 +360,9 @@
       records: [],
       currentTeacher: newBlankTeacherRecord()
     };
+
+    const multimodalReadCache = new Map();
+    let activePreviewBlobUrl = '';
 
     function escapeHtml(str) {
       return String(str ?? '')
@@ -416,7 +384,7 @@
         type === 'warn' ? '#b45309' : '#0f766e';
       el.textContent = msg;
       box.appendChild(el);
-      setTimeout(() => { el.remove(); }, 3800);
+      setTimeout(() => { el.remove(); }, 4500);
     }
 
     function persistLocal() {
@@ -447,67 +415,14 @@
     function renderMoeLogo() {
       const svg = state.customMoeLogoDataUrl
         ? `<img src="${state.customMoeLogoDataUrl}" alt="شعار وزارة التعليم" class="h-10 w-auto object-contain" />`
-        : `<svg width="108" height="44" viewBox="0 0 260 112" xmlns="http://www.w3.org/2000/svg" aria-label="وزارة التعليم">
-            <defs>
-              <linearGradient id="moeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stop-color="#1b8a85" />
-                <stop offset="50%" stop-color="#269b75" />
-                <stop offset="100%" stop-color="#35ad5e" />
-              </linearGradient>
-            </defs>
-            <!-- شبكة نقاط الكتاب المفتوح (مطابقة لشعار وزارة التعليم الرسمي) -->
-            <g fill="url(#moeGrad)">
-              <!-- الصف العلوي -->
-              <circle cx="42" cy="14" r="6.2" />
-              <circle cx="60" cy="16" r="5.6" />
-              <circle cx="77" cy="20" r="5.1" />
-              <circle cx="94" cy="26" r="4.6" />
-              <circle cx="110" cy="34" r="4.1" />
-              <circle cx="130" cy="44" r="3.4" />
-              <circle cx="150" cy="34" r="4.1" />
-              <circle cx="166" cy="26" r="4.6" />
-              <circle cx="183" cy="20" r="5.1" />
-              <circle cx="200" cy="16" r="5.6" />
-              <circle cx="218" cy="14" r="6.2" />
-              <!-- الصف الأوسط -->
-              <circle cx="42" cy="30" r="5.8" />
-              <circle cx="60" cy="32" r="5.2" />
-              <circle cx="77" cy="36" r="4.6" />
-              <circle cx="94" cy="42" r="4.1" />
-              <circle cx="110" cy="49" r="3.6" />
-              <circle cx="130" cy="56" r="3.0" />
-              <circle cx="150" cy="49" r="3.6" />
-              <circle cx="166" cy="42" r="4.1" />
-              <circle cx="183" cy="36" r="4.6" />
-              <circle cx="200" cy="32" r="5.2" />
-              <circle cx="218" cy="30" r="5.8" />
-              <!-- الصف السفلي -->
-              <circle cx="42" cy="45" r="5.2" />
-              <circle cx="60" cy="47" r="4.7" />
-              <circle cx="77" cy="50" r="4.1" />
-              <circle cx="94" cy="55" r="3.5" />
-              <circle cx="110" cy="60" r="2.9" />
-              <circle cx="130" cy="66" r="2.5" />
-              <circle cx="150" cy="60" r="2.9" />
-              <circle cx="166" cy="55" r="3.5" />
-              <circle cx="183" cy="50" r="4.1" />
-              <circle cx="200" cy="47" r="4.7" />
-              <circle cx="218" cy="45" r="5.2" />
-            </g>
-            <!-- النص العربي والإنجليزي -->
-            <text x="130" y="90" text-anchor="middle" font-family="Tajawal, sans-serif" font-size="23" font-weight="900" fill="url(#moeGrad)">وزارة التعليم</text>
-            <text x="130" y="106" text-anchor="middle" font-family="Tajawal, Arial, sans-serif" font-size="13.5" font-weight="700" fill="url(#moeGrad)" letter-spacing="0.4">Ministry of Education</text>
-          </svg>`;
+        : `<div class="text-emerald-950 font-black text-sm px-2">وزارة التعليم</div>`;
       const hdr = document.getElementById('headerMoeLogo');
       if (hdr) hdr.innerHTML = svg;
       return svg;
     }
 
     function computeWeightedScore(rec = state.currentTeacher) {
-      let total = 0;
-      let rated = 0;
-      let strengths = 0;
-      let gaps = 0;
+      let total = 0, rated = 0, strengths = 0, gaps = 0;
       for (const c of TEACHER_CRITERIA) {
         const sc = Number(rec?.scores?.[c.id] || 0);
         if (sc >= 1 && sc <= 5) {
@@ -517,18 +432,16 @@
           if (sc <= 2) gaps++;
         }
       }
-      // مقياس التصنيف في الدليل الإرشادي (ص 6): نسبة التحقق = (الدرجة الموزونة / 5) * 100
-      const attainmentPct = rated > 0 ? (total / 5) * 100 : 0;
-      let band = 'غير مقيم بعد';
-      let bandCls = 'bg-slate-100 text-slate-700';
+      const pct = rated > 0 ? (total / 5) * 100 : 0;
+      let band = 'غير مقيم بعد', bandCls = 'bg-slate-100 text-slate-700';
       if (rated > 0) {
-        if (attainmentPct >= 90) { band = 'مثالي'; bandCls = 'bg-indigo-100 text-indigo-800'; }
-        else if (attainmentPct >= 80) { band = 'تخطى التوقعات'; bandCls = 'bg-emerald-100 text-emerald-800'; }
-        else if (attainmentPct >= 70) { band = 'وافق التوقعات'; bandCls = 'bg-sky-100 text-sky-800'; }
-        else if (attainmentPct >= 60) { band = 'بحاجة إلى تطوير'; bandCls = 'bg-amber-100 text-amber-800'; }
+        if (pct >= 90) { band = 'مثالي'; bandCls = 'bg-indigo-100 text-indigo-800'; }
+        else if (pct >= 80) { band = 'تخطى التوقعات'; bandCls = 'bg-emerald-100 text-emerald-800'; }
+        else if (pct >= 70) { band = 'وافق التوقعات'; bandCls = 'bg-sky-100 text-sky-800'; }
+        else if (pct >= 60) { band = 'بحاجة إلى تطوير'; bandCls = 'bg-amber-100 text-amber-800'; }
         else { band = 'غير مرضٍ'; bandCls = 'bg-rose-100 text-rose-800'; }
       }
-      return { score: total, attainmentPct, rated, strengths, gaps, band, bandCls };
+      return { score: total, attainmentPct: pct, rated, strengths, gaps, band, bandCls };
     }
 
     function syncTopSummary() {
@@ -588,672 +501,24 @@
       showToast('تم فتح سجل جديد.', 'info');
     }
 
-    function closeModal(id) {
-      const el = document.getElementById(id);
-      if (el) el.classList.add('hidden');
-    }
+    function closeModal(id) { document.getElementById(id)?.classList.add('hidden'); }
+    function openCloudAuthModal() { document.getElementById('cloudAuthModal')?.classList.remove('hidden'); }
+    function openWaedImportModal() { document.getElementById('waedImportModal')?.classList.remove('hidden'); }
+    function openQrVerifyModal() { document.getElementById('qrVerifyModal')?.classList.remove('hidden'); }
 
-    function openCloudAuthModal() {
-      document.getElementById('cloudAuthModal')?.classList.remove('hidden');
-    }
-
-    function openWaedImportModal() {
-      document.getElementById('waedImportModal')?.classList.remove('hidden');
-    }
-
-    function openQrVerifyModal() {
-      document.getElementById('qrVerifyModal')?.classList.remove('hidden');
-    }
-
-    function normalizeArabic(s) {
-      return String(s || '')
-        .replace(/[إأآا]/g, 'ا')
-        .replace(/ى/g, 'ي')
-        .replace(/ة/g, 'ه')
-        .replace(/[\u064B-\u0652]/g, '')
-        .replace(/[^\u0600-\u06FFa-zA-Z0-9\s]/g, ' ')
-        .replace(/\s+/g, ' ')
-        .toLowerCase()
-        .trim();
-    }
-
-    // استخراج اسم الملف الحقيقي للشاهد بدون استبداله بكلمة عامة
-    function extractWaedFileName(ev, fileUrl) {
-      const direct = String(
-        ev?.originalName || ev?.original_name ||
-        ev?.fileName || ev?.file_name ||
-        ev?.documentName || ev?.document_name ||
-        ev?.title || ev?.name || ev?.label || ''
-      ).trim();
-      if (direct) return direct;
-
-      const sp = String(ev?.storagePath || ev?.storage_path || ev?.filePath || ev?.file_path || ev?.path || '').trim();
-      if (sp) {
-        const seg = sp.split('/').pop();
-        if (seg) return decodeURIComponent(seg);
-      }
-
-      if (fileUrl) {
-        try {
-          const p = new URL(fileUrl).pathname.split('/').pop() || '';
-          const decoded = decodeURIComponent(p.split('?')[0]);
-          if (decoded) return decoded;
-        } catch (_) {}
-      }
-      return 'شاهد مرفق';
-    }
-
-    // بناء جدول مرجعي لمعايير بوابة «واعد» (يربط UUID أو key أو الترتيب بعنوان العنصر الحقيقي)
-    function buildWaedCriteriaLookup(payload) {
-      const byId = new Map();
-      const lists = [
-        payload?.criteria,
-        payload?.elements,
-        payload?.standards,
-        payload?.categories,
-        payload?.axes,
-        payload?.domains,
-        payload?.teacher?.criteria,
-        payload?.data?.criteria,
-        payload?.result?.criteria,
-        payload?.payload?.criteria
-      ].filter(Array.isArray);
-
-      for (const list of lists) {
-        list.forEach((g, idx) => {
-          if (!g || typeof g !== 'object') return;
-          const info = {
-            title: String(g.title || g.name || g.label || g.ar || g.criterionTitle || g.criterion_title || g.elementTitle || g.element_title || '').trim(),
-            key: String(g.key || g.code || g.slug || g.criterionKey || g.criterion_key || g.elementKey || g.element_key || '').trim(),
-            order: g.order ?? g.sort_order ?? g.index ?? g.number ?? (idx + 1)
-          };
-          const ids = [g.id, g.criterion_id, g.criterionId, g.element_id, g.elementId, g.key, g.code].filter(Boolean);
-          for (const rawId of ids) {
-            byId.set(String(rawId).trim(), info);
-          }
-        });
-      }
-      return byId;
-    }
-
-    // استخراج ملفات الشواهد الفعلية فقط مع ربط كل ملف بعنصره الحرفي من بوابة «واعد»
-    function extractWaedEvidenceLiteral(payload, criteriaLookup) {
-      const result = [];
-      const seen = new Set();
-
-      const pickUrl = (ev) => String(
-        ev?.signedUrl || ev?.signed_url ||
-        ev?.fileUrl || ev?.file_url ||
-        ev?.downloadUrl || ev?.download_url ||
-        ev?.publicUrl || ev?.public_url ||
-        ev?.storageUrl || ev?.storage_url ||
-        ev?.url || ev?.href || ev?.link || ''
-      ).trim();
-
-      const pushIfFile = (ev, parentMeta = null) => {
-        if (!ev) return;
-        if (typeof ev === 'string') {
-          const isUrl = /^https?:\/\//i.test(ev.trim());
-          const item = {
-            name: decodeURIComponent(ev.split('/').pop()?.split('?')[0] || 'شاهد مرفق'),
-            _fileUrl: isUrl ? ev.trim() : '',
-            _parentTitle: parentMeta?.title || '',
-            _parentKey: parentMeta?.key || '',
-            _parentOrder: parentMeta?.order ?? null
-          };
-          const key = `${item._fileUrl}|${item.name}|${item._parentTitle}`;
-          if (!seen.has(key)) { seen.add(key); result.push(item); }
-          return;
-        }
-        if (typeof ev !== 'object') return;
-
-        const fileUrl = pickUrl(ev);
-        const storagePath = String(
-          ev.storagePath || ev.storage_path || ev.filePath || ev.file_path || ev.bucketPath || ev.bucket_path || ev.path || ''
-        ).trim();
-        const fileName = String(
-          ev.originalName || ev.original_name || ev.fileName || ev.file_name ||
-          ev.documentName || ev.document_name || ev.title || ev.name || ev.label || ''
-        ).trim();
-
-        const hasFile = Boolean(fileUrl || storagePath || fileName || ev.id);
-        if (!hasFile) return;
-
-        const merged = {
-          ...ev,
-          _fileUrl: fileUrl,
-          _storagePath: storagePath,
-          _parentTitle: parentMeta?.title || '',
-          _parentKey: parentMeta?.key || '',
-          _parentOrder: parentMeta?.order ?? null
-        };
-
-        const dedupKey = `${ev.id || ''}|${fileUrl || storagePath || fileName}|${merged._parentTitle || ev.criterion_id || ev.criterionId || ''}`;
-        if (seen.has(dedupKey)) return;
-        seen.add(dedupKey);
-        result.push(merged);
-      };
-
-      const visitGroups = (groups) => {
-        if (!Array.isArray(groups)) return;
-        groups.forEach((g, gIdx) => {
-          if (!g || typeof g !== 'object') return;
-          const parentMeta = {
-            title: String(g.title || g.name || g.label || g.criterionTitle || g.criterion_title || g.elementTitle || '').trim(),
-            key: String(g.key || g.code || g.id || g.criterionKey || '').trim(),
-            order: g.order ?? g.sort_order ?? g.index ?? g.number ?? (gIdx + 1)
-          };
-          const subArrays = [g.evidence, g.evidences, g.files, g.attachments, g.uploads, g.documents, g.items, g.records].filter(Array.isArray);
-          for (const arr of subArrays) {
-            arr.forEach(sf => pushIfFile(sf, parentMeta));
-          }
-        });
-      };
-
-      // 1) الهياكل المتداخلة: criteria[].evidence / elements[].files ...
-      visitGroups(payload?.criteria);
-      visitGroups(payload?.elements);
-      visitGroups(payload?.standards);
-      visitGroups(payload?.categories);
-      visitGroups(payload?.teacher?.criteria);
-      visitGroups(payload?.data?.criteria);
-      visitGroups(payload?.result?.criteria);
-      visitGroups(payload?.payload?.criteria);
-
-      // 2) القوائم المباشرة أو المفهرسة ككائنات { c_duties: [...] }
-      const flatSources = [
-        payload?.evidence,
-        payload?.evidences,
-        payload?.files,
-        payload?.attachments,
-        payload?.uploads,
-        payload?.documents,
-        payload?.items,
-        payload?.records,
-        payload?.teacher?.evidence,
-        payload?.teacher?.evidences,
-        payload?.data?.evidence,
-        payload?.data?.evidences,
-        payload?.result?.evidence,
-        payload?.result?.evidences,
-        payload?.payload?.evidence,
-        payload?.payload?.evidences
-      ];
-
-      for (const src of flatSources) {
-        if (Array.isArray(src)) {
-          src.forEach(ev => pushIfFile(ev, null));
-        } else if (src && typeof src === 'object') {
-          Object.entries(src).forEach(([groupKey, arr]) => {
-            if (!Array.isArray(arr)) return;
-            const lookup = criteriaLookup?.get(String(groupKey));
-            const parentMeta = {
-              title: lookup?.title || '',
-              key: lookup?.key || String(groupKey),
-              order: lookup?.order ?? null
-            };
-            arr.forEach(ev => pushIfFile(ev, parentMeta));
-          });
-        }
-      }
-
-      // 3) فحص احتياطي عميق لأي مصفوفة تحتوي كائنات شواهد داخل الرد (بحد أقصى 4 مستويات)
-      if (!result.length && payload && typeof payload === 'object') {
-        const visitedObjs = new Set();
-        const scanDeep = (node, depth = 0, parentMeta = null) => {
-          if (!node || typeof node !== 'object' || depth > 4 || visitedObjs.has(node)) return;
-          visitedObjs.add(node);
-          if (Array.isArray(node)) {
-            node.forEach(el => {
-              if (el && typeof el === 'object' && (pickUrl(el) || el.storagePath || el.storage_path || el.fileName || el.file_name || el.originalName || el.original_name)) {
-                pushIfFile(el, parentMeta);
-              } else {
-                scanDeep(el, depth + 1, parentMeta);
-              }
-            });
-            return;
-          }
-          const nextMeta = {
-            title: String(node.title || node.name || node.criterionTitle || node.criterion_title || parentMeta?.title || '').trim(),
-            key: String(node.key || node.code || node.criterionKey || parentMeta?.key || '').trim(),
-            order: node.order ?? node.index ?? parentMeta?.order ?? null
-          };
-          for (const v of Object.values(node)) {
-            scanDeep(v, depth + 1, nextMeta);
-          }
-        };
-        scanDeep(payload, 0, null);
-      }
-
-      return result;
-    }
-
-    // مطابقة حرفية 100% لعنصر المعلم في بوابة «واعد» فقط (بدون أي اجتهاد أو تخمين من اسم الملف)
-    function matchWaedCriterionLiteral(ev, criteriaLookup) {
-      const nested = ev?.criterion || ev?.element || ev?.standard || ev?.category || ev?.section || ev?.axis || ev?.domain || null;
-      const lookupId = String(
-        ev?.criterion_id || ev?.criterionId ||
-        ev?.element_id || ev?.elementId ||
-        ev?.standard_id || ev?.standardId ||
-        ev?.category_id || ev?.categoryId ||
-        ev?.criterion_key || ev?.criterionKey ||
-        ev?.element_key || ev?.elementKey ||
-        (nested && typeof nested === 'object' ? (nested.id || nested.key || nested.code || '') : '') ||
-        ''
-      ).trim();
-
-      const fromLookup = (lookupId && criteriaLookup && criteriaLookup.get(lookupId)) || null;
-
-      const rawTitle = String(
-        ev?.criterionTitle || ev?.criterion_title ||
-        ev?.criterionName || ev?.criterion_name ||
-        ev?.elementTitle || ev?.element_title ||
-        ev?.elementName || ev?.element_name ||
-        ev?.standardTitle || ev?.standard_title ||
-        ev?.categoryTitle || ev?.category_title ||
-        ev?.categoryName || ev?.category_name ||
-        ev?.sectionTitle || ev?.section_title ||
-        ev?.axisTitle || ev?.axis_title ||
-        (nested && typeof nested === 'object' ? (nested.title || nested.name || nested.label || nested.ar || '') : (typeof nested === 'string' ? nested : '')) ||
-        fromLookup?.title ||
-        ev?._parentTitle ||
-        ''
-      ).trim();
-
-      const rawKey = String(
-        ev?.criterionKey || ev?.criterion_key ||
-        ev?.elementKey || ev?.element_key ||
-        (nested && typeof nested === 'object' ? (nested.key || nested.code || nested.slug || '') : '') ||
-        fromLookup?.key ||
-        ev?._parentKey ||
-        lookupId ||
-        ''
-      ).trim();
-
-      const rawOrder =
-        ev?.criterionIndex ?? ev?.criterion_index ??
-        ev?.elementIndex ?? ev?.element_index ??
-        ev?.criterionOrder ?? ev?.criterion_order ??
-        ev?.criterionNumber ?? ev?.criterion_number ??
-        (nested && typeof nested === 'object' ? (nested.order ?? nested.sort_order ?? nested.index ?? nested.number) : null) ??
-        fromLookup?.order ??
-        ev?._parentOrder ??
-        null;
-
-      // 1) المطابقة الحرفية بعنوان العنصر الرسمي من «واعد»
-      const normTitle = normalizeArabic(rawTitle);
-      if (normTitle) {
-        // مطابقة تامة أولًا
-        for (const c of TEACHER_CRITERIA) {
-          if (normalizeArabic(c.title) === normTitle) return { cid: c.id, waedLabel: rawTitle };
-        }
-        // تمييز دقيق بين «تحسين نتائج» و«تحليل نتائج»
-        if (normTitle.includes('تحليل') && normTitle.includes('نتائج')) {
-          return { cid: 'c_analysis', waedLabel: rawTitle };
-        }
-        if (normTitle.includes('تحسين') && normTitle.includes('نتائج')) {
-          return { cid: 'c_improve_results', waedLabel: rawTitle };
-        }
-        // مطابقة احتواء لعنوان العنصر فقط (مع إزالة «ال» التعريف مثل تهيئة البيئة / تهيئة بيئة)
-        const stripAl = (t) => t.replace(/\bال/g, '').replace(/\s+/g, ' ').trim();
-        const normNoAl = stripAl(normTitle);
-        for (const c of TEACHER_CRITERIA) {
-          const nc = stripAl(normalizeArabic(c.title));
-          if (nc && (normNoAl === nc || normNoAl.includes(nc) || nc.includes(normNoAl))) {
-            return { cid: c.id, waedLabel: rawTitle };
-          }
-        }
-      }
-
-      // 2) المطابقة المباشرة بمفتاح العنصر (c_duties أو رقم 1..11)
-      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawKey);
-      if (rawKey && !isUuid) {
-        const exact = TEACHER_CRITERIA.find(c => c.id === rawKey);
-        if (exact) return { cid: exact.id, waedLabel: rawTitle || exact.title };
-        const numMatch = rawKey.match(/^(?:t|c|cr|crit|criterion|element|el|item|std|cat)[_\-]?(\d{1,2})$/i);
-        if (numMatch) {
-          const n = Number(numMatch[1]);
-          if (n >= 1 && n <= TEACHER_CRITERIA.length) {
-            return { cid: TEACHER_CRITERIA[n - 1].id, waedLabel: rawTitle || TEACHER_CRITERIA[n - 1].title };
-          }
-        }
-      }
-
-      // 3) المطابقة بترتيب العنصر الرسمي (1 إلى 11)
-      if (rawOrder !== null && rawOrder !== undefined && rawOrder !== '') {
-        const n = Number(rawOrder);
-        if (Number.isInteger(n) && n >= 1 && n <= TEACHER_CRITERIA.length) {
-          return { cid: TEACHER_CRITERIA[n - 1].id, waedLabel: rawTitle || TEACHER_CRITERIA[n - 1].title };
-        }
-      }
-
-      return { cid: '', waedLabel: rawTitle };
-    }
-
-    // إغلاق نافذة معاينة الشاهد وتنظيف الرابط المؤقت
-    let activePreviewBlobUrl = '';
     function closeEvidencePreviewModal() {
       closeModal('evidencePreviewModal');
-      if (activePreviewBlobUrl) {
-        URL.revokeObjectURL(activePreviewBlobUrl);
-        activePreviewBlobUrl = '';
-      }
+      if (activePreviewBlobUrl) { URL.revokeObjectURL(activePreviewBlobUrl); activePreviewBlobUrl = ''; }
       const body = document.getElementById('evPreviewBody');
       if (body) body.innerHTML = '';
     }
 
-    // معاينة الشاهد مباشرة (صور / PDF) مع دعم الجلب عبر خادم /api/waed تلقائيًا
-    async function showEvidenceItemPreview(item, criterionLabel = '') {
-      if (!item) return;
-      const modal = document.getElementById('evidencePreviewModal');
-      const titleEl = document.getElementById('evPreviewTitle');
-      const subEl = document.getElementById('evPreviewSubtitle');
-      const openLink = document.getElementById('evPreviewOpenLink');
-      const dlLink = document.getElementById('evPreviewDownloadLink');
-      const body = document.getElementById('evPreviewBody');
-
-      if (activePreviewBlobUrl) {
-        URL.revokeObjectURL(activePreviewBlobUrl);
-        activePreviewBlobUrl = '';
-      }
-
-      const fileName = item.name || 'شاهد مرفق';
-      const url = item.sourceUrl || '';
-      if (titleEl) titleEl.textContent = `📎 ${fileName}`;
-      if (subEl) subEl.textContent = criterionLabel ? `العنصر: ${criterionLabel}` : (item.waedCriterionTitle ? `تصنيف واعد: ${item.waedCriterionTitle}` : '');
-      if (openLink) {
-        openLink.href = url || '#';
-        openLink.style.display = url ? 'inline-flex' : 'none';
-      }
-      if (dlLink) {
-        dlLink.href = url || '#';
-        dlLink.download = fileName;
-        dlLink.style.display = url ? 'inline-flex' : 'none';
-      }
-      if (body) body.innerHTML = '<div class="text-sm font-bold text-slate-600">⏳ جاري تحميل ومعاينة الشاهد...</div>';
-      modal?.classList.remove('hidden');
-
-      if (!url) {
-        if (body) body.innerHTML = '<div class="text-sm font-bold text-rose-700 bg-rose-50 px-4 py-3 rounded-xl border border-rose-200">لا يوجد رابط ملف لهذا الشاهد.</div>';
-        return;
-      }
-
-      const ext = (fileName.split('.').pop() || '').toLowerCase();
-      const mime = String(item.mimeType || '').toLowerCase();
-      const isImage = mime.startsWith('image/') || ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'].includes(ext);
-      const isPdf = mime.includes('pdf') || ext === 'pdf';
-
-      // محاولة جلب الملف عبر /api/waed كـ Blob لضمان عمل المعاينة داخل الإطار بدون قيود CORS/X-Frame
-      let displayUrl = url;
-      try {
-        const code = document.getElementById('waedSchoolCode')?.value?.trim() || localStorage.getItem('school_eval_school_code') || '';
-        const proxyRes = await fetch('/api/waed', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...(code ? { 'X-School-Code': code } : {}) },
-          body: JSON.stringify({ action: 'fetch_file', url })
-        });
-        if (proxyRes.ok) {
-          const blob = await proxyRes.blob();
-          activePreviewBlobUrl = URL.createObjectURL(blob);
-          displayUrl = activePreviewBlobUrl;
-          if (openLink) openLink.href = displayUrl;
-          if (dlLink) dlLink.href = displayUrl;
-        }
-      } catch (_) {
-        // في حال تعذر الجلب الوسيط، نستخدم الرابط المباشر
-      }
-
-      if (!body) return;
-      if (isImage) {
-        body.innerHTML = `<img src="${escapeHtml(displayUrl)}" alt="${escapeHtml(fileName)}" class="max-w-full max-h-full object-contain rounded-xl shadow bg-white" />`;
-      } else if (isPdf) {
-        body.innerHTML = `<iframe src="${escapeHtml(displayUrl)}" title="${escapeHtml(fileName)}" class="w-full h-full rounded-xl border border-slate-300 bg-white"></iframe>`;
-      } else {
-        body.innerHTML = `
-          <div class="text-center bg-white p-6 rounded-2xl border border-slate-200 shadow-sm max-w-md">
-            <div class="text-3xl mb-2">📄</div>
-            <div class="font-extrabold text-slate-900 mb-1">${escapeHtml(fileName)}</div>
-            <p class="text-xs text-slate-500 mb-4">هذا النوع من الملفات يُفتح أو يُحمّل مباشرةً للعرض.</p>
-            <a href="${escapeHtml(displayUrl)}" target="_blank" rel="noopener noreferrer" class="inline-block px-4 py-2 rounded-xl bg-emerald-800 text-white text-xs font-bold hover:bg-emerald-900">
-              ↗ فتح / تحميل الملف
-            </a>
-          </div>`;
-      }
+    function normalizeArabic(s) {
+      return String(s || '')
+        .replace(/[إأآا]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
+        .replace(/[\u064B-\u0652]/g, '').replace(/[^\u0600-\u06FFa-zA-Z0-9\s]/g, ' ')
+        .replace(/\s+/g, ' ').toLowerCase().trim();
     }
-
-    function openEvidencePreview(cid, idx) {
-      const c = TEACHER_CRITERIA.find(x => x.id === cid);
-      const item = state.currentTeacher.attachments?.[cid]?.[idx];
-      if (item) showEvidenceItemPreview(item, c?.title || '');
-    }
-
-    function openUnmatchedEvidencePreview(idx) {
-      const item = state.currentTeacher.unmatchedEvidence?.[idx];
-      if (item) showEvidenceItemPreview(item, item.waedCriterionTitle || 'شاهد بدون تصنيف من واعد');
-    }
-
-    async function checkCloudHealth() {
-      const dot = document.getElementById('cloudStatusDot');
-      const notice = document.getElementById('cloudAuthNotice');
-      try {
-        const res = await fetch('/api/cloud', { method: 'GET' });
-        const data = await res.json().catch(() => ({}));
-        if (res.ok && data.configured) {
-          if (dot) dot.innerHTML = '<span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> متصل بـ Supabase';
-          if (notice) notice.textContent = '✅ خادم السحابة جاهز ومتصل بـ Supabase. اختر الدور وأدخل الرمز السري.';
-        } else {
-          if (dot) dot.innerHTML = '<span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> وضع محلي (السحابة غير مفعّلة)';
-          if (notice) notice.textContent = 'السحابة غير مهيّأة بعد على الخادم — يعمل التطبيق في الوضع المحلي.';
-        }
-      } catch (_) {
-        if (dot) dot.innerHTML = '<span class="w-2.5 h-2.5 rounded-full bg-slate-400"></span> وضع محلي';
-        if (notice) notice.textContent = 'لا يوجد اتصال بخادم السحابة (/api/cloud) حاليًا — يعمل الوضع المحلي.';
-      }
-    }
-
-    async function submitCloudLogin() {
-      const role = document.getElementById('authRoleSel')?.value || 'vice_principal';
-      const displayName = document.getElementById('authDisplayName')?.value?.trim() || '';
-      const passcode = document.getElementById('authPasscode')?.value?.trim() || '';
-      if (!passcode) { showToast('أدخل الرمز السري أولًا.', 'warn'); return; }
-      try {
-        const res = await fetch('/api/cloud', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'login', role, displayName, passcode })
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data.ok) throw new Error(data.error || 'فشل تسجيل الدخول');
-        state.cloudToken = data.token;
-        state.cloudUser = data.user;
-        localStorage.setItem('school_eval_cloud_token', data.token);
-        const badge = document.getElementById('cloudRoleBadge');
-        if (badge) badge.textContent = `👤 ${data.user.name} (${data.user.roleLabel})`;
-        closeModal('cloudAuthModal');
-        showToast('تم تفعيل الجلسة السحابية بنجاح.', 'success');
-      } catch (err) {
-        showToast(err.message, 'error');
-      }
-    }
-
-    function logoutCloudSession() {
-      state.cloudToken = '';
-      state.cloudUser = null;
-      localStorage.removeItem('school_eval_cloud_token');
-      const badge = document.getElementById('cloudRoleBadge');
-      if (badge) badge.textContent = '💻 المستخدم المحلي';
-      showToast('تم تسجيل الخروج من السحابة.', 'info');
-    }
-
-    async function syncPullFromCloud(showMsg = true) {
-      if (!state.cloudToken) {
-        if (showMsg) openCloudAuthModal();
-        return;
-      }
-      try {
-        const res = await fetch('/api/cloud', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${state.cloudToken}` },
-          body: JSON.stringify({ action: 'pull_all' })
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data.ok) throw new Error(data.error || 'تعذر المزامنة');
-        if (Array.isArray(data.records)) state.records = data.records;
-        if (data.schoolMeta) state.schoolMeta = { ...state.schoolMeta, ...data.schoolMeta };
-        persistLocal();
-        syncTopSummary();
-        renderActiveTab();
-        if (showMsg) showToast(`تمت المزامنة وجلب ${state.records.length} سجل من Supabase.`, 'success');
-      } catch (err) {
-        if (showMsg) showToast(err.message, 'error');
-      }
-    }
-
-    function changeWorkflowStatus(nextStatus) {
-      state.currentTeacher.workflowStatus = nextStatus;
-      const badge = document.getElementById('workflowBadge');
-      if (badge) {
-        badge.textContent =
-          nextStatus === 'approved' ? '✅ معتمد نهائيًا' :
-          nextStatus === 'submitted' ? '📤 مُرسل للاعتماد' : '📝 مسودة قيد الإعداد';
-      }
-      persistLocal();
-      showToast('تم تحديث حالة السجل محليًا.', 'success');
-    }
-
-    async function verifyQrCodeNow() {
-      const code = document.getElementById('qrCodeInput')?.value?.trim().toUpperCase() || '';
-      const out = document.getElementById('qrVerifyResult');
-      if (!code) return;
-      try {
-        const res = await fetch(`/api/cloud?verify=${encodeURIComponent(code)}`);
-        const data = await res.json().catch(() => ({}));
-        if (out) {
-          out.innerHTML = data.verified
-            ? `✅ وثيقة معتمدة: <strong>${escapeHtml(data.data.teacherName)}</strong> (${data.data.weightedScore}/5 — ${escapeHtml(data.data.ratingBand)})`
-            : `❌ ${escapeHtml(data.error || 'لم يُعثر على الوثيقة.')}`;
-        }
-      } catch (err) {
-        if (out) out.textContent = err.message;
-      }
-    }
-
-    async function fetchWaedTeachersList() {
-      const box = document.getElementById('waedTeachersContainer');
-      const code = document.getElementById('waedSchoolCode')?.value?.trim() || '';
-      if (code) localStorage.setItem('school_eval_school_code', code);
-      if (box) box.textContent = '⏳ جاري جلب قائمة المعلمين من بوابة واعد...';
-      try {
-        const res = await fetch('/api/waed', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...(code ? { 'X-School-Code': code } : {}) },
-          body: JSON.stringify({ action: 'list_teachers' })
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data.ok) throw new Error(data.error || 'تعذر جلب المعلمين');
-        const list = data.data?.teachers || data.data?.items || data.data || [];
-        if (!Array.isArray(list) || !list.length) {
-          if (box) box.textContent = 'لا توجد أسماء معلمين متاحة.';
-          return;
-        }
-        box.innerHTML = list.map(t => {
-          const tid = escapeHtml(t.id || t.teacherId || '');
-          const tname = escapeHtml(t.name || t.teacherName || 'معلم');
-          const cnt = t.evidenceCount ?? t.evidence_count ?? t.filesCount ?? (Array.isArray(t.evidence) ? t.evidence.length : 0);
-          return `<div class="flex items-center justify-between gap-2 bg-white p-2.5 rounded-xl border border-slate-200 mb-2">
-            <div><div class="font-bold text-slate-900 text-xs sm:text-sm">${tname}</div>
-            <div class="text-[11px] font-bold ${cnt > 0 ? 'text-emerald-700' : 'text-slate-400'}">📎 ${cnt} شاهد</div></div>
-            <button onclick="importWaedTeacher('${tid}', '${tname}')" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700">استيراد وتوزيع الشواهد</button>
-          </div>`;
-        }).join('');
-      } catch (err) {
-        if (box) box.textContent = `❌ ${err.message}`;
-      }
-    }
-
-    async function importWaedTeacher(teacherId, teacherName) {
-      const code = document.getElementById('waedSchoolCode')?.value?.trim() || localStorage.getItem('school_eval_school_code') || '';
-      showToast(`⏳ جاري استيراد شواهد «${teacherName}» حرفيًا من بوابة واعد...`, 'info');
-      try {
-        const res = await fetch('/api/waed', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...(code ? { 'X-School-Code': code } : {}) },
-          body: JSON.stringify({ action: 'get_teacher_evidence', teacherId })
-        });
-        const resp = await res.json().catch(() => ({}));
-        if (!res.ok || !resp.ok) throw new Error(resp.error || 'تعذر جلب الشواهد');
-        const rawData = resp.data || {};
-        const unwrapPayload = (obj) => {
-          if (!obj || typeof obj !== 'object') return {};
-          if (obj.criteria || obj.evidence || obj.evidences || obj.files || obj.items || obj.elements || obj.attachments) return obj;
-          for (const k of ['data', 'result', 'payload', 'record']) {
-            if (obj[k] && typeof obj[k] === 'object') {
-              const inner = unwrapPayload(obj[k]);
-              if (inner.criteria || inner.evidence || inner.evidences || inner.files || inner.items || inner.elements || inner.attachments) {
-                return inner;
-              }
-            }
-          }
-          return obj;
-        };
-        const payload = unwrapPayload(rawData);
-
-        // 1) بناء جدول المعايير من رد «واعد» واستخراج ملفات الشواهد الفعلية فقط
-        const criteriaLookup = buildWaedCriteriaLookup(payload);
-        const rawList = extractWaedEvidenceLiteral(payload, criteriaLookup);
-
-        const nextRec = newBlankTeacherRecord();
-        nextRec.name = payload.teacher?.name || rawData.teacher?.name || teacherName || '';
-        nextRec.subject = payload.teacher?.subject || payload.teacher?.specialty || rawData.teacher?.subject || '';
-
-        let matched = 0;
-        let unmatched = 0;
-
-        for (const ev of rawList) {
-          const fileUrl = ev._fileUrl || '';
-          const name = extractWaedFileName(ev, fileUrl);
-          const { cid, waedLabel } = matchWaedCriterionLiteral(ev, criteriaLookup);
-          const item = {
-            name,
-            sourceUrl: fileUrl,
-            storagePath: ev._storagePath || '',
-            mimeType: ev.mimeType || ev.mime_type || '',
-            waedCriterionTitle: waedLabel || ''
-          };
-          if (cid) {
-            if (!nextRec.attachments[cid]) nextRec.attachments[cid] = [];
-            nextRec.attachments[cid].push(item);
-            matched++;
-          } else {
-            nextRec.unmatchedEvidence.push(item);
-            unmatched++;
-          }
-        }
-
-        state.currentTeacher = nextRec;
-        persistLocal();
-        syncTopSummary();
-        closeModal('waedImportModal');
-        switchTab('eval');
-        if (!rawList.length) {
-          const keysInfo = Object.keys(payload || {}).slice(0, 8).join(', ') || 'فارغ';
-          console.warn('WAED empty evidence payload keys:', keysInfo, rawData);
-          showToast(`⚠️ لم يُعثر على ملفات شواهد في رد «واعد» (المفاتيح: ${keysInfo}).`, 'warn');
-        } else {
-          showToast(
-            `✅ تم نقل ${rawList.length} شاهد حرفيًا لـ «${nextRec.name}» وفق توزيع المعلم (موزعة: ${matched}${unmatched ? ` | بدون تصنيف في واعد: ${unmatched}` : ''}).`,
-            'success'
-          );
-        }
-      } catch (err) {
-        showToast(err.message, 'error');
-      }
-    }
-
-    // =========================================================================
-    // 6-ب. محرك الذكاء الاصطناعي (/api/gemini) لتحليل الشواهد وصياغة الخطط
-    // =========================================================================
-    const multimodalReadCache = new Map();
 
     function getProxySchoolCode() {
       return document.getElementById('waedSchoolCode')?.value?.trim() || localStorage.getItem('school_eval_school_code') || '';
@@ -1269,7 +534,7 @@
       return btoa(binary);
     }
 
-    function canvasToCompressedJpegBase64(canvas, maxDim = 1280, quality = 0.72) {
+    function canvasToCompressedJpegBase64(canvas, maxDim = 1150, quality = 0.68) {
       const scale = Math.min(1, maxDim / Math.max(canvas.width || 1, canvas.height || 1));
       const out = document.createElement('canvas');
       out.width = Math.max(1, Math.round((canvas.width || 1) * scale));
@@ -1278,16 +543,26 @@
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, out.width, out.height);
       ctx.drawImage(canvas, 0, 0, out.width, out.height);
-      const dataUrl = out.toDataURL('image/jpeg', quality);
-      return dataUrl.split(',')[1] || '';
+      return out.toDataURL('image/jpeg', quality).split(',')[1] || '';
+    }
+
+    function getItemUrl(item) {
+      return String(item?.sourceUrl || item?.signedUrl || item?.signed_url || item?.fileUrl || item?.file_url || item?.url || '').trim();
     }
 
     async function fetchEvidenceBytes(item) {
-      if (item?.base64 && item?.mimeType) {
-        return { bytes: Uint8Array.from(atob(item.base64), ch => ch.charCodeAt(0)), mimeType: item.mimeType };
+      if (item?.dataUrl && String(item.dataUrl).startsWith('data:')) {
+        const [meta, b64] = String(item.dataUrl).split(',');
+        const mime = (meta.match(/data:([^;]+)/)?.[1]) || item.mimeType || 'image/jpeg';
+        return { bytes: Uint8Array.from(atob(b64), ch => ch.charCodeAt(0)), mimeType: mime };
       }
-      const url = String(item?.sourceUrl || '').trim();
-      if (!url) return null;
+      if (item?.base64) {
+        const b64 = String(item.base64).includes(',') ? String(item.base64).split(',')[1] : String(item.base64);
+        return { bytes: Uint8Array.from(atob(b64), ch => ch.charCodeAt(0)), mimeType: item.mimeType || 'image/jpeg' };
+      }
+      const url = getItemUrl(item);
+      if (!url) throw new Error('لا يوجد رابط ملف للشاهد');
+
       const code = getProxySchoolCode();
       try {
         const proxyRes = await fetch('/api/waed', {
@@ -1297,10 +572,12 @@
         });
         if (proxyRes.ok) {
           const buf = await proxyRes.arrayBuffer();
-          const mime = proxyRes.headers.get('content-type') || item.mimeType || 'application/octet-stream';
-          return { bytes: new Uint8Array(buf), mimeType: mime };
+          if (buf.byteLength > 0) {
+            return { bytes: new Uint8Array(buf), mimeType: proxyRes.headers.get('content-type') || item.mimeType || 'application/octet-stream' };
+          }
         }
       } catch (_) {}
+
       const directRes = await fetch(url);
       if (!directRes.ok) throw new Error(`تعذر جلب الملف (${directRes.status})`);
       const buf = await directRes.arrayBuffer();
@@ -1318,40 +595,40 @@
       const images = [];
       for (let p = 1; p <= pageCount; p++) {
         const page = await doc.getPage(p);
-        const viewport = page.getViewport({ scale: 1.35 });
+        const viewport = page.getViewport({ scale: 1.25 });
         const canvas = document.createElement('canvas');
         canvas.width = Math.max(1, Math.round(viewport.width));
         canvas.height = Math.max(1, Math.round(viewport.height));
-        const ctx = canvas.getContext('2d');
-        await page.render({ canvasContext: ctx, viewport }).promise;
-        const b64 = canvasToCompressedJpegBase64(canvas, 1280, 0.72);
+        await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+        const b64 = canvasToCompressedJpegBase64(canvas, 1150, 0.68);
         if (b64) images.push({ mimeType: 'image/jpeg', data: b64, page: p, totalPages: doc.numPages });
       }
       return images;
     }
 
-    async function extractMultimodalPartsForCriterion(atts, maxFiles = 3) {
+    async function extractMultimodalPartsForCriterion(cid, atts, maxFiles = 3) {
+      const maxPagesPerPdf = Number(state.currentTeacher?.visualPagesPref?.[cid] || 2);
       const parts = [];
       let filesRead = 0;
       let pagesRead = 0;
+      let lastError = '';
       const totalFiles = Array.isArray(atts) ? atts.length : 0;
 
       for (const item of (atts || []).slice(0, maxFiles)) {
-        const cacheKey = `${item.sourceUrl || ''}|${item.name || ''}`;
+        const url = getItemUrl(item);
+        const cacheKey = `${url}|${item.name || ''}|p${maxPagesPerPdf}`;
         if (multimodalReadCache.has(cacheKey)) {
           const cached = multimodalReadCache.get(cacheKey);
-          for (const cp of cached.parts) {
-            parts.push({ inlineData: { mimeType: cp.mimeType, data: cp.data } });
-          }
+          for (const cp of cached.parts) parts.push({ inlineData: { mimeType: cp.mimeType, data: cp.data } });
           filesRead += cached.filesRead;
           pagesRead += cached.pagesRead;
           continue;
         }
         try {
           const fetched = await fetchEvidenceBytes(item);
-          if (!fetched?.bytes?.length) continue;
+          if (!fetched?.bytes?.length) { lastError = 'ملف فارغ'; continue; }
           const mime = String(fetched.mimeType || item.mimeType || '').toLowerCase();
-          const ext = (String(item.name || '').split('.').pop() || '').toLowerCase();
+          const ext = (String(item.name || url).split('?')[0].split('.').pop() || '').toLowerCase();
           const isPdf = mime.includes('pdf') || ext === 'pdf';
           const isImage = mime.startsWith('image/') || ['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(ext);
 
@@ -1365,7 +642,7 @@
               canvas.width = bmp.width;
               canvas.height = bmp.height;
               canvas.getContext('2d').drawImage(bmp, 0, 0);
-              b64 = canvasToCompressedJpegBase64(canvas, 1280, 0.72);
+              b64 = canvasToCompressedJpegBase64(canvas, 1150, 0.68);
               bmp.close?.();
             } else {
               b64 = arrayBufferToBase64(fetched.bytes);
@@ -1376,280 +653,27 @@
               pagesRead += 1;
             }
           } else if (isPdf) {
-            const pdfImgs = await renderPdfBytesToImages(fetched.bytes, 2);
+            const pdfImgs = await renderPdfBytesToImages(fetched.bytes, maxPagesPerPdf);
             for (const img of pdfImgs) {
               itemParts.push({ mimeType: img.mimeType, data: img.data });
               pagesRead += 1;
             }
             if (pdfImgs.length) filesRead += 1;
+            else lastError = 'تعذر تحويل PDF إلى صور';
+          } else {
+            lastError = `نوع ملف غير مدعوم بصريًا (${ext || mime})`;
           }
 
           if (itemParts.length) {
             multimodalReadCache.set(cacheKey, { parts: itemParts, filesRead: 1, pagesRead: itemParts.length });
-            for (const ip of itemParts) {
-              parts.push({ inlineData: { mimeType: ip.mimeType, data: ip.data } });
-            }
+            for (const ip of itemParts) parts.push({ inlineData: { mimeType: ip.mimeType, data: ip.data } });
           }
-        } catch (_) {}
-      }
-
-      return { parts, filesRead, pagesRead, totalFiles };
-    }
-
-    async function callGeminiProxy(promptText, extraParts = []) {
-      const code = getProxySchoolCode();
-      const parts = [{ text: promptText }, ...extraParts];
-      const res = await fetch('/api/gemini', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(code ? { 'X-School-Code': code } : {})
-        },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts }],
-          generationConfig: { maxOutputTokens: 2048 }
-        })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error?.message || `خطأ خادم الذكاء الاصطناعي (${res.status})`);
-      const geminiParts = data?.candidates?.[0]?.content?.parts || [];
-      const text = geminiParts.map(p => p?.text || '').join('').trim();
-      if (!text) throw new Error('لم يُرجع الذكاء الاصطناعي نصًا.');
-      return text;
-    }
-
-    async function analyzeSingleCriterionWithAI(cid) {
-      const c = TEACHER_CRITERIA.find(x => x.id === cid);
-      if (!c) return;
-      const r = state.currentTeacher;
-      const atts = r.attachments?.[cid] || [];
-      showToast(`🔬 جاري قراءة وتحليل شواهد «${c.title}» بصريًا عبر الذكاء الاصطناعي...`, 'info');
-      try {
-        const media = await extractMultimodalPartsForCriterion(atts, 3);
-        const filesSummary = atts.length
-          ? atts.map((a, i) => `${i + 1}. ${a.name}${a.extractedText ? ` — مقتطف: ${String(a.extractedText).slice(0, 180)}` : ''}`).join('\n')
-          : 'لا توجد ملفات شواهد مرفقة.';
-        const prompt = `أنت خبير قياس وتقويم تربوي تطبّق «الدليل الإرشادي لإدارة الأداء الوظيفي لشاغلي الوظائف التعليمية — الإصدار الثاني» (وزارة التعليم) والأسس العلمية للتقويم (التثليث، الصدق، والارتباط بالأثر).
-العنصر: ${c.title} (الوزن: ${c.weight}%)
-الوصف: ${c.desc}
-اسم المعلم: ${r.name || 'غير محدد'}
-الشواهد المرفقة (${atts.length}) — تم إرفاق ${media.pagesRead} صفحة/صورة فعلية من ${media.filesRead} ملف للمعاينة البصرية المباشرة:
-${filesSummary}
-
-الأسس العلمية ومعايير المستويات (1–5) وفق الدليل:
-- (1) غير مرضٍ: غياب الأدلة أو إخفاق جوهري في تلبية متطلبات العنصر.
-- (2) بحاجة إلى تطوير: أدلة جزئية أو قصور واضح يتطلب خطة تحسين موجهة.
-- (3) وافق التوقعات (الخط الأساسي): تحقق المتطلبات الأساسية والممارسات النظامية المتوقعة بانتظام، حتى لو كانت محدودة التنوع أو تفتقر إلى قياس أثر ممتد.
-- (4) تخطى التوقعات: اتساق عالٍ وتنوّع في الأدلة الداعمة مع دلالة واضحة على جودة التنفيذ وتحسّن الأداء بما يتجاوز الحد الأدنى النظامي.
-- (5) مثالي: تميّز استثنائي ومستدام مدعوم بمبادرة/ممارسة نوعية وأثر موثّق وقابل للتحقق على نواتج التعلم أو البيئة المدرسية، مع مراعاة التوزيع الطبيعي ومنع التضخيم الانطباعي.
-
-ضوابط الضبط العلمي:
-- افحص المحتوى البصري المرفق بدقة (نصوص، جداول، تواريخ، توقيعات، أرقام نتائج، أو مبادرات) ولا تكتفِ باسم الملف.
-- لا تُمنح (5) دون مؤشر واضح في الشواهد المفحوصة على مبادرة نوعية أو أثر موثّق يتجاوز الروتين اليومي.
-- اذكر في "note" ما ظهر فعليًا في الصفحات المفحوصة، ومبرر الدرجة وفق الدليل، وما ينقص للارتقاء.
-
-أجب بصيغة JSON فقط بدون أي نص إضافي:
-{"score": 3, "note": "تحليل بصري وعلمي مبني على الدليل والشواهد الفعلية"}`;
-        const raw = await callGeminiProxy(prompt, media.parts);
-        const match = raw.match(/\{[\s\S]*\}/);
-        if (!match) throw new Error('تنسيق رد غير متوقع');
-        const parsed = JSON.parse(match[0]);
-        const evidenceCorpus = `${parsed.note || ''} ` + atts.map(a => `${a.name || ''} ${a.extractedText || ''}`).join(' ');
-        const hasDocumentedImpactSignal = /(مبادره|ابتكار|قياس.?اثر|اثر.?موثق|دراسه.?حاله|مقارنه.?قبليه|بحث.?اجرائي|نشر.?تجربه|تحسن.?نتائج|نسب.?تحصيل)/i.test(normalizeArabic(evidenceCorpus));
-        let sc = Math.max(1, Math.min(5, Number(parsed.score) || 3));
-        const rawScore = sc;
-        if (atts.length === 0 && sc > 2) sc = 2;
-        if (sc === 5 && (atts.length === 0 || !hasDocumentedImpactSignal)) sc = 4;
-        r.scores[cid] = sc;
-        const noteText = String(parsed.note || '').trim();
-        const guardrailNote = rawScore !== sc
-          ? ` (ضبط علمي وفق الدليل: تم إبقاء التقدير عند ${sc}/5 لعدم اكتمال مؤشر الأثر/المبادرة الموثّقة في الشواهد المتاحة؛ يُراجع مهنيًا عند توفر شواهد أثر إضافية).`
-          : '';
-        const hasExtractedText = atts.some(a => String(a?.extractedText || '').trim().length > 0);
-        const readMode = media.pagesRead > 0
-          ? (media.filesRead >= Math.min(atts.length, 3) ? 'visual_full' : 'visual_partial')
-          : (hasExtractedText ? 'partial_text' : (atts.length ? 'filename_only' : 'no_evidence'));
-        r.aiMeta = r.aiMeta || {};
-        r.aiMeta[cid] = {
-          readMode,
-          filesRead: media.filesRead,
-          pagesRead: media.pagesRead,
-          totalFiles: totalFiles,
-          guardrailApplied: rawScore !== sc
-        };
-        r.notes[cid] = (atts.length === 0 && !noteText)
-          ? 'لا توجد شواهد مرفقة؛ يُنصح بإرفاق أدلة ميدانية موثقة لرفع موثوقية التقدير.'
-          : `${noteText}${guardrailNote}`.trim();
-        persistLocal();
-        syncTopSummary();
-        renderActiveTab();
-        showToast(`تم تحليل «${c.title}» (${r.scores[cid]}/5) — ${media.pagesRead ? `قُرئت ${media.pagesRead} صفحة بصريًا` : 'قراءة بالاسم/النص'}.`, 'success');
-      } catch (err) {
-        showToast(`تعذر التحليل: ${err.message}`, 'error');
-      }
-    }
-
-    async function analyzeAllCriteriaWithAI() {
-      const r = state.currentTeacher;
-      showToast('⏳ جاري تحليل جميع العناصر الـ 11 بالذكاء الاصطناعي...', 'info');
-      try {
-        const summary = TEACHER_CRITERIA.map((c, idx) => {
-          const atts = r.attachments?.[c.id] || [];
-          const names = atts.map(a => a.name).join('، ') || 'لا يوجد';
-          return `${idx + 1}. [${c.id}] ${c.title} (${atts.length} شاهد): ${names}`;
-        }).join('\n');
-
-        const prompt = `أنت خبير قياس وتقويم تربوي تطبّق «الدليل الإرشادي لإدارة الأداء الوظيفي لشاغلي الوظائف التعليمية — الإصدار الثاني» والأسس العلمية للتقويم (الصدق، التثليث، التوزيع الطبيعي، وقياس الأثر).
-قم بتقييم المعلم: ${r.name || 'شاغل الوظيفة'} (${r.subject || 'معلم'}) عبر العناصر الـ 11 التالية:
-${summary}
-
-الضوابط العلمية والمنهجية:
-- التزم بسلم التقدير (1–5) وتعريفات المستويات في الدليل؛ فالمستوى (3) يمثل الأداء المتوقع والمنضبط، و(4) يتطلب اتساقًا وجودة تتجاوز الحد الأدنى، و(5) يشترط مبادرة/ممارسة نوعية وأثرًا موثّقًا يتجاوز الأداء الروتيني.
-- تجنّب التضخيم الانطباعي أو منح (4) و(5) تلقائيًا دون قرينة جودة أو أثر، وفي الوقت ذاته لا تفرض سقفًا عدديًا تعسفيًا يتجاهل مضمون الشواهد.
-- اذكر في كل "note" الشواهد التي تم فحصها ومبرر الدرجة أو متطلب الارتقاء.
-
-أجب بمصفوفة JSON فقط:
-[{"id":"c_duties","score":3,"note":"تحليل علمي دقيق ومختصر"}]`;
-
-        const raw = await callGeminiProxy(prompt);
-        const match = raw.match(/\[[\s\S]*\]/);
-        if (!match) throw new Error('تنسيق رد غير متوقع من الذكاء الاصطناعي');
-        const arr = JSON.parse(match[0]);
-        let count = 0;
-        for (const it of arr) {
-          if (!it?.id || !TEACHER_CRITERIA.some(c => c.id === it.id)) continue;
-          const atts = r.attachments?.[it.id] || [];
-          const attsCount = atts.length;
-          const evidenceCorpus = atts.map(a => `${a.name || ''} ${a.extractedText || ''}`).join(' ');
-          const hasDocumentedImpactSignal = /(مبادره|ابتكار|قياس.?اثر|اثر.?موثق|دراسه.?حاله|مقارنه.?قبليه|بحث.?اجرائي|نشر.?تجربه|تحسن.?نتائج|نسب.?تحصيل)/i.test(normalizeArabic(evidenceCorpus));
-          let sc = Math.max(1, Math.min(5, Number(it.score) || 3));
-          const rawScore = sc;
-          if (attsCount === 0 && sc > 2) sc = 2;
-          if (sc === 5 && (attsCount === 0 || !hasDocumentedImpactSignal)) sc = 4;
-          r.scores[it.id] = sc;
-          let noteText = String(it.note || '').trim();
-          if (rawScore !== sc) {
-            noteText = `${noteText} (ضبط علمي وفق الدليل: أُبقي عند ${sc}/5 لعدم تحقق مؤشر الأثر/المبادرة الموثّقة في الشواهد).`.trim();
-          }
-          r.notes[it.id] = noteText;
-          const itemHasText = atts.some(a => String(a?.extractedText || '').trim().length > 0);
-          r.aiMeta = r.aiMeta || {};
-          r.aiMeta[it.id] = {
-            readMode: itemHasText ? 'partial_text' : (attsCount ? 'filename_only' : 'no_evidence'),
-            guardrailApplied: rawScore !== sc
-          };
-          count++;
+        } catch (err) {
+          lastError = err?.message || 'تعذر الوصول للملف';
         }
-        persistLocal();
-        syncTopSummary();
-        renderActiveTab();
-        showToast(`✅ تم تحليل وتقييم ${count} عنصرًا بالذكاء الاصطناعي بنجاح!`, 'success');
-      } catch (err) {
-        showToast(`تعذر التحليل الشامل: ${err.message}`, 'error');
       }
-    }
 
-    async function draftMidyearWithAI() {
-      const r = state.currentTeacher;
-      const res = computeWeightedScore(r);
-      showToast('⏳ جاري صياغة خلاصة المراجعة نصف السنوية بالذكاء الاصطناعي...', 'info');
-      try {
-        const details = TEACHER_CRITERIA.map((c, idx) =>
-          `${idx + 1}. ${c.title}: ${r.scores?.[c.id] || 'غير مقيم'}/5 | ${r.notes?.[c.id] || ''}`
-        ).join('\n');
-        const prompt = `بصفتك خبير إشراف وتقويم أداء وظيفي، صغ خلاصة المراجعة نصف السنوية للمعلم (${r.name || 'شاغل الوظيفة'}) — التقدير الموزون: ${res.score.toFixed(2)}/5 (${res.band}):
-${details}
-
-أجب بصيغة JSON فقط:
-{"strengths":"...","improvements":"...","recommendations":"..."}`;
-        const raw = await callGeminiProxy(prompt);
-        const match = raw.match(/\{[\s\S]*\}/);
-        if (!match) throw new Error('تنسيق رد غير متوقع');
-        const parsed = JSON.parse(match[0]);
-        r.midyear = {
-          strengths: String(parsed.strengths || '').trim(),
-          improvements: String(parsed.improvements || '').trim(),
-          recommendations: String(parsed.recommendations || '').trim()
-        };
-        persistLocal();
-        renderActiveTab();
-        showToast('✅ تمت صياغة خلاصة المراجعة نصف السنوية بالذكاء الاصطناعي.', 'success');
-      } catch (err) {
-        showToast(`تعذر الصياغة: ${err.message}`, 'error');
-      }
-    }
-
-    function assignUnmatchedEvidence(idx, cid) {
-      if (!cid) return;
-      const item = state.currentTeacher.unmatchedEvidence.splice(idx, 1)[0];
-      if (!item) return;
-      if (!state.currentTeacher.attachments[cid]) state.currentTeacher.attachments[cid] = [];
-      state.currentTeacher.attachments[cid].push(item);
-      persistLocal();
-      renderActiveTab();
-      showToast(`تم إلحاق الشاهد «${item.name}» بنجاح.`, 'success');
-    }
-
-    // بناء معايير التميز والابتكار والأثر لكل عنصر وفق الدليل الإرشادي (ص 19–25 و67–68)
-    function buildGuidelineExcellencePlan(rec = state.currentTeacher) {
-      const idpFrames = {
-        c_duties: { exp70: 'قيادة مبادرة تعزز الانضباط والالتزام المؤسسي داخل المدرسة', soc20: 'تبادل ممارسات الحوكمة مع الزملاء', form10: 'دورة في أخلاقيات المهنة والأنظمة التعليمية' },
-        c_plc: { exp70: 'تنسيق مجتمع تعلم مهني أو ورشة تطبيقية موثقة الأثر', soc20: 'زيارات تبادلية ومشاركة خبرات مع المنسوبين', form10: 'برنامج تدريبي في التطوير المهني التشاركي' },
-        c_parents: { exp70: 'تفعيل قناة تواصل تفاعلية دورية مع الأسر وقياس أثرها', soc20: 'لقاءات تشاورية مشتركة لمتابعة التعلم', form10: 'ورشة في الشراكة الأسرية الفعالة' },
-        c_strategies: { exp70: 'تطبيق استراتيجيات تدريس متمايزة مع مقارنة قبلية وبعدية', soc20: 'ملاحظة صفية متبادلة لممارسات التعلم النشط', form10: 'برنامج في تصميم التدريس المتمايز' },
-        c_improve_results: { exp70: 'تنفيذ خطط علاجية وإثرائية مبنية على البيانات مع قياس الفاقد', soc20: 'مراجعة دورية للنتائج مع فريق التخصص', form10: 'دورة في قياس الأثر وتحسين التحصيل' },
-        c_lesson_plan: { exp70: 'بناء خطط تعلم مرنة مرتبطة بنواتج التشخيص والتقويم', soc20: 'مراجعة تشاركية للخطط الأسبوعية مع الزملاء', form10: 'ورشة في التخطيط القائم على نواتج التعلم' },
-        c_tech: { exp70: 'ابتكار نشاط أو أداة رقمية تفاعلية ترفع تفاعل المتعلمين', soc20: 'تبادل نماذج التوظيف التقني داخل القسم', form10: 'دورة في توظيف التقنيات التعليمية الحديثة' },
-        c_environment: { exp70: 'تصميم بيئة صفية آمنة وداعمة للانضباط الذاتي وقياس أثرها', soc20: 'جولات إرشادية داخلية لتبادل تهيئة البيئة', form10: 'برنامج في إدارة المناخ الصفي الإيجابي' },
-        c_classroom_mgmt: { exp70: 'تطبيق آلية ضبط صفي إيجابي تعزز المشاركة وتخفض المشتتات', soc20: 'مشاركة تجارب إدارة الصف مع المعلمين الجدد', form10: 'ورشة في استراتيجيات الإدارة الصفية' },
-        c_analysis: { exp70: 'إعداد لوحة تحليل تشخيصي للمهارات وبناء معالجات موجهة', soc20: 'قراءة جماعية لبيانات الاختبارات مع التخصص', form10: 'دورة في تحليل البيانات التربوية' },
-        c_assessment: { exp70: 'تنويع أدوات التقويم التكويني والختامي مع تغذية راجعة موثقة', soc20: 'معايرة مشتركة للمهمات الأدائية والمحكات', form10: 'ورشة في بناء أدوات التقويم الصادقة' }
-      };
-
-      return TEACHER_CRITERIA.map((c, idx) => {
-        const score = Number(rec?.scores?.[c.id] || 0);
-        const evCount = (rec?.attachments?.[c.id] || []).length;
-        const frames = idpFrames[c.id] || {
-          exp70: 'تنفيذ مبادرة صفية موثقة الأثر',
-          soc20: 'مشاركة الخبرات مع الزملاء',
-          form10: 'برنامج تطوير مهني تخصصي'
-        };
-
-        let priority = 'متابعة دورية';
-        let targetLevel = score >= 4 ? 5 : 4;
-        let requirement = 'توثيق الاستدامة ونشر الممارسة كنموذج مرجعي (المستوى 5).';
-
-        if (score > 0 && score <= 2) {
-          priority = 'أولوية قصوى (فجوة أداء)';
-          targetLevel = 3;
-          requirement = 'معالجة الفجوة عبر خطة تصحيحية عاجلة وإرفاق شواهد موثقة للوصول إلى (3) ثم (4).';
-        } else if (score === 3 || score === 0) {
-          priority = evCount <= 1 ? 'متابعة للتثليث' : 'ارتقاء للتميز';
-          targetLevel = 4;
-          requirement = evCount <= 1
-            ? 'إضافة شاهد داعم ثانٍ أو أداة تحقق إضافية لتعزيز التثليث قبل استحقاق (4).'
-            : 'توثيق اتساق التنفيذ وجودته عبر شواهد متعددة لبلوغ المستوى (4).';
-        } else if (score === 4) {
-          priority = 'ترشيح للتميز النوعي';
-          targetLevel = 5;
-          requirement = 'تقديم مبادرة أو ممارسة مبتكرة مع قياس أثر كمي/نوعي موثق لبلوغ (5).';
-        }
-
-        return {
-          order: idx + 1,
-          id: c.id,
-          title: c.title,
-          weight: c.weight,
-          score,
-          evCount,
-          targetLevel,
-          priority,
-          requirement,
-          exp70: frames.exp70,
-          soc20: frames.soc20,
-          form10: frames.form10
-        };
-      });
+      return { parts, filesRead, pagesRead, totalFiles, maxPagesPerPdf, lastError };
     }
 
     function getCriterionConfidenceBadge(cid, atts = []) {
@@ -1658,37 +682,163 @@ ${details}
       const readMode = meta?.readMode || (hasExtractedText ? 'partial_text' : (atts.length ? 'filename_only' : 'no_evidence'));
 
       if (atts.length === 0) {
-        return {
-          level: 'ثقة منخفضة',
-          readLabel: 'قراءة الشاهد: غير مكتملة (لا توجد ملفات)',
-          cls: 'bg-rose-50 text-rose-800 border-rose-200',
-          icon: '⚠️'
-        };
+        return { level: 'ثقة منخفضة', readLabel: 'لا توجد ملفات شواهد مرفقة', cls: 'bg-rose-50 text-rose-800 border-rose-200', icon: '⚠️', reason: '' };
       }
       if (readMode === 'visual_full') {
-        return {
-          level: 'ثقة مرتفعة',
-          readLabel: `قراءة بصرية: ${meta.pagesRead} صفحة من ${meta.filesRead} ملف`,
-          cls: 'bg-emerald-50 text-emerald-900 border-emerald-300',
-          icon: '✅'
-        };
+        return { level: 'ثقة مرتفعة', readLabel: `قراءة بصرية: ${meta.pagesRead} صفحة من ${meta.filesRead} ملف`, cls: 'bg-emerald-50 text-emerald-900 border-emerald-300', icon: '✅', reason: '' };
       }
-      if (readMode === 'visual_partial' || (readMode === 'partial_text' && !meta?.guardrailApplied)) {
-        return {
-          level: 'ثقة متوسطة',
-          readLabel: meta?.pagesRead
-            ? `قراءة بصرية جزئية: ${meta.pagesRead} صفحة (${meta.filesRead}/${meta.totalFiles || atts.length} ملف)`
-            : 'قراءة الشاهد: نص مستخرج جزئيًا',
-          cls: 'bg-sky-50 text-sky-800 border-sky-200',
-          icon: '🔵'
-        };
+      if (readMode === 'visual_partial') {
+        return { level: 'ثقة متوسطة', readLabel: `قراءة بصرية جزئية: ${meta.pagesRead} صفحة (${meta.filesRead}/${meta.totalFiles || atts.length} ملف)`, cls: 'bg-sky-50 text-sky-800 border-sky-200', icon: '🔵', reason: meta.lastError || '' };
+      }
+      if (readMode === 'partial_text' && !meta?.guardrailApplied) {
+        return { level: 'ثقة متوسطة', readLabel: 'قراءة نص مستخرج جزئيًا', cls: 'bg-sky-50 text-sky-800 border-sky-200', icon: '🔵', reason: '' };
       }
       return {
         level: meta?.guardrailApplied ? 'ثقة منخفضة (ضبط علمي)' : 'ثقة منخفضة',
-        readLabel: 'قراءة الشاهد: اسم الملف فقط (لم يُقرأ محتوى PDF/الصور كاملًا)',
+        readLabel: meta?.lastError ? `تعذرت القراءة البصرية (${meta.lastError})` : 'لم يُقرأ محتوى PDF/الصور بعد — اضغط «🔬 تحليل بصري»',
         cls: 'bg-amber-50 text-amber-900 border-amber-300',
-        icon: '⚠️'
+        icon: '⚠️',
+        reason: meta?.lastError || ''
       };
+    }
+
+    async function callGeminiProxy(promptText, extraParts = []) {
+      const code = getProxySchoolCode();
+      const parts = [{ text: promptText }, ...extraParts];
+      const res = await fetch('/api/gemini', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(code ? { 'X-School-Code': code } : {}) },
+        body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { maxOutputTokens: 2048 } })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error?.message || `خطأ خادم الذكاء الاصطناعي (${res.status})`);
+      const text = (data?.candidates?.[0]?.content?.parts || []).map(p => p?.text || '').join('').trim();
+      if (!text) throw new Error('لم يُرجع الذكاء الاصطناعي نصًا.');
+      return text;
+    }
+
+    async function analyzeSingleCriterionWithAI(cid, silent = false) {
+      const c = TEACHER_CRITERIA.find(x => x.id === cid);
+      if (!c) return;
+      const r = state.currentTeacher;
+      const atts = r.attachments?.[cid] || [];
+      if (!silent) showToast(`🔬 جاري فحص شواهد «${c.title}» بصريًا...`, 'info');
+      try {
+        const media = await extractMultimodalPartsForCriterion(cid, atts, 3);
+        const filesSummary = atts.length
+          ? atts.map((a, i) => `${i + 1}. ${a.name}${a.extractedText ? ` — مقتطف: ${String(a.extractedText).slice(0, 180)}` : ''}`).join('\n')
+          : 'لا توجد ملفات شواهد مرفقة.';
+        const prompt = `أنت خبير قياس وتقويم تربوي تطبّق «الدليل الإرشادي لإدارة الأداء الوظيفي لشاغلي الوظائف التعليمية — الإصدار الثاني».
+العنصر: ${c.title} (الوزن: ${c.weight}%)
+الوصف: ${c.desc}
+الشواهد (${atts.length}) — تم إرفاق ${media.pagesRead} صفحة/صورة فعلية من ${media.filesRead} ملف للمعاينة البصرية:
+${filesSummary}
+
+أجب بصيغة JSON فقط:
+{"score": 3, "note": "تحليل بصري وعلمي مبني على الصفحات المفحوصة"}`;
+        const raw = await callGeminiProxy(prompt, media.parts);
+        const match = raw.match(/\{[\s\S]*\}/);
+        if (!match) throw new Error('تنسيق رد غير متوقع');
+        const parsed = JSON.parse(match[0]);
+
+        const evidenceCorpus = `${parsed.note || ''} ` + atts.map(a => `${a.name || ''} ${a.extractedText || ''}`).join(' ');
+        const hasDocumentedImpactSignal = /(مبادره|ابتكار|قياس.?اثر|اثر.?موثق|دراسه.?حاله|مقارنه.?قبليه|بحث.?اجرائي|نشر.?تجربه|تحسن.?نتائج|نسب.?تحصيل)/i.test(normalizeArabic(evidenceCorpus));
+        let sc = Math.max(1, Math.min(5, Number(parsed.score) || 3));
+        const rawScore = sc;
+        if (atts.length === 0 && sc > 2) sc = 2;
+        if (sc === 5 && (atts.length === 0 || !hasDocumentedImpactSignal)) sc = 4;
+
+        r.scores[cid] = sc;
+        const noteText = String(parsed.note || '').trim();
+        const guardrailNote = rawScore !== sc
+          ? ` (ضبط علمي وفق الدليل: تم إبقاء التقدير عند ${sc}/5 لعدم اكتمال مؤشر الأثر/المبادرة الموثّقة).`
+          : '';
+        const hasExtractedText = atts.some(a => String(a?.extractedText || '').trim().length > 0);
+        const readMode = media.pagesRead > 0
+          ? (media.filesRead >= Math.min(atts.length, 3) ? 'visual_full' : 'visual_partial')
+          : (hasExtractedText ? 'partial_text' : (atts.length ? 'filename_only' : 'no_evidence'));
+
+        r.aiMeta = r.aiMeta || {};
+        r.aiMeta[cid] = {
+          readMode,
+          filesRead: media.filesRead,
+          pagesRead: media.pagesRead,
+          totalFiles: media.totalFiles,
+          lastError: media.pagesRead === 0 ? media.lastError : '',
+          guardrailApplied: rawScore !== sc
+        };
+        r.notes[cid] = `${noteText}${guardrailNote}`.trim();
+        persistLocal();
+        syncTopSummary();
+        renderActiveTab();
+        if (!silent) {
+          showToast(
+            media.pagesRead > 0
+              ? `✅ تم التحليل البصري لـ «${c.title}» (${sc}/5) — قُرئت ${media.pagesRead} صفحة.`
+              : `⚠️ تم تحليل «${c.title}» (${sc}/5) بالاسم فقط${media.lastError ? ` (${media.lastError})` : ''}.`,
+            media.pagesRead > 0 ? 'success' : 'warn'
+          );
+        }
+      } catch (err) {
+        r.aiMeta = r.aiMeta || {};
+        r.aiMeta[cid] = { ...(r.aiMeta[cid] || {}), lastError: err.message };
+        persistLocal();
+        renderActiveTab();
+        if (!silent) showToast(`تعذر التحليل: ${err.message}`, 'error');
+      }
+    }
+
+    async function analyzeAllCriteriaVisual() {
+      const withEvidence = TEACHER_CRITERIA.filter(c => (state.currentTeacher.attachments?.[c.id] || []).length > 0);
+      if (!withEvidence.length) { showToast('لا توجد شواهد مرفقة لفحصها بصريًا.', 'warn'); return; }
+      showToast(`🔬 جاري الفحص البصري لـ ${withEvidence.length} عنصرًا...`, 'info');
+      for (const c of withEvidence) {
+        await analyzeSingleCriterionWithAI(c.id, true);
+      }
+      showToast('✅ اكتمل الفحص البصري لجميع العناصر المرفقة.', 'success');
+    }
+
+    async function analyzeAllCriteriaWithAI() {
+      const r = state.currentTeacher;
+      showToast('⏳ جاري تحليل جميع العناصر الـ 11 بالذكاء الاصطناعي...', 'info');
+      try {
+        const summary = TEACHER_CRITERIA.map((c, idx) => {
+          const atts = r.attachments?.[c.id] || [];
+          return `${idx + 1}. [${c.id}] ${c.title} (${atts.length} شاهد): ${atts.map(a => a.name).join('، ') || 'لا يوجد'}`;
+        }).join('\n');
+        const prompt = `أنت خبير قياس وتقويم تربوي تطبّق «الدليل الإرشادي لإدارة الأداء الوظيفي لشاغلي الوظائف التعليمية — الإصدار الثاني».\n${summary}\nأجب بمصفوفة JSON فقط: [{"id":"c_duties","score":3,"note":"..."}]`;
+        const raw = await callGeminiProxy(prompt);
+        const match = raw.match(/\[[\s\S]*\]/);
+        if (!match) throw new Error('تنسيق رد غير متوقع');
+        const arr = JSON.parse(match[0]);
+        for (const it of arr) {
+          if (!it?.id || !TEACHER_CRITERIA.some(c => c.id === it.id)) continue;
+          const atts = r.attachments?.[it.id] || [];
+          let sc = Math.max(1, Math.min(5, Number(it.score) || 3));
+          if (atts.length === 0 && sc > 2) sc = 2;
+          r.scores[it.id] = sc;
+          r.notes[it.id] = String(it.note || '').trim();
+        }
+        persistLocal();
+        syncTopSummary();
+        renderActiveTab();
+        showToast('✅ تم تحليل جميع العناصر.', 'success');
+      } catch (err) {
+        showToast(`تعذر التحليل الشامل: ${err.message}`, 'error');
+      }
+    }
+
+    function buildGuidelineExcellencePlan(rec = state.currentTeacher) {
+      return TEACHER_CRITERIA.map((c, idx) => {
+        const score = Number(rec?.scores?.[c.id] || 0);
+        const evCount = (rec?.attachments?.[c.id] || []).length;
+        return {
+          order: idx + 1, id: c.id, title: c.title, weight: c.weight, score, evCount,
+          targetLevel: score >= 4 ? 5 : 4,
+          priority: score > 0 && score <= 2 ? 'أولوية قصوى' : (evCount <= 1 ? 'متابعة للتثليث' : 'ارتقاء للتميز'),
+          requirement: score >= 4 ? 'مبادرة نوعية + قياس أثر موثّق لبلوغ (5).' : 'تعدد الشواهد واتساق التنفيذ لبلوغ (4).'
+        };
+      });
     }
 
     function renderActiveTab() {
@@ -1698,46 +848,29 @@ ${details}
       const res = computeWeightedScore(r);
 
       if (state.activeTab === 'eval') {
-        const aiTopBar = `
+        const visualHigh = TEACHER_CRITERIA.filter(c => r.aiMeta?.[c.id]?.readMode === 'visual_full').length;
+        const visualPartial = TEACHER_CRITERIA.filter(c => r.aiMeta?.[c.id]?.readMode === 'visual_partial').length;
+        const topBar = `
           <div class="card !py-3 !px-4 bg-gradient-to-l from-indigo-50 to-emerald-50 border-indigo-200 flex flex-wrap items-center justify-between gap-2">
             <div class="text-xs sm:text-sm font-extrabold text-indigo-950">
-              🤖 التحليل الذكي للشواهد (ميزان التقييم العادل — /api/gemini)
+              🤖 التحليل الذكي والبصري • ثقة مرتفعة: ${visualHigh}/11 • جزئية: ${visualPartial}/11
             </div>
-            <button type="button" onclick="analyzeAllCriteriaWithAI()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow">
-              🤖 تحليل جميع العناصر (11) بالذكاء الاصطناعي
-            </button>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" onclick="analyzeAllCriteriaVisual()" class="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow">
+                🔬 فحص بصري شامل (PDF/صور)
+              </button>
+              <button type="button" onclick="analyzeAllCriteriaWithAI()" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow">
+                🤖 تحليل سريع (11)
+              </button>
+            </div>
           </div>
         `;
-        const unmatchedHtml = (r.unmatchedEvidence && r.unmatchedEvidence.length) ? `
-          <div class="card bg-amber-50 border-amber-300">
-            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-              <h3 class="font-extrabold text-amber-900 text-sm">📎 شواهد من واعد بدون عنصر محدد (${r.unmatchedEvidence.length})</h3>
-              <div class="flex items-center gap-2">
-                <button onclick="state.currentTeacher.unmatchedEvidence=[]; persistLocal(); renderActiveTab();" class="text-xs font-bold px-2.5 py-1 bg-white border border-amber-300 rounded-lg text-amber-900">مسح القائمة</button>
-              </div>
-            </div>
-            <div class="space-y-2 max-h-72 overflow-y-auto">
-              ${r.unmatchedEvidence.map((item, idx) => `
-                <div class="flex flex-wrap items-center justify-between gap-2 bg-white border border-amber-200 rounded-xl px-3 py-2 text-xs">
-                  <div class="flex flex-wrap items-center gap-2 font-bold text-slate-800">
-                    <span>📎 ${escapeHtml(item.name || 'شاهد')}</span>
-                    ${item.waedCriterionTitle ? `<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[11px]">${escapeHtml(item.waedCriterionTitle)}</span>` : ''}
-                    ${item.sourceUrl ? `<button type="button" onclick="openUnmatchedEvidencePreview(${idx})" class="px-2.5 py-0.5 rounded bg-indigo-600 text-white hover:bg-indigo-700 font-bold">👁️ عرض الشاهد</button>` : ''}
-                  </div>
-                  <select onchange="assignUnmatchedEvidence(${idx}, this.value)" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold text-xs">
-                    <option value="">-- اختر العنصر لإلحاق الشاهد --</option>
-                    ${TEACHER_CRITERIA.map(c => `<option value="${c.id}">${escapeHtml(c.title)}</option>`).join('')}
-                  </select>
-                </div>
-              `).join('')}
-            </div>
-          </div>
-        ` : '';
 
         const criteriaHtml = TEACHER_CRITERIA.map((c, idx) => {
           const sc = Number(r.scores?.[c.id] || 0);
           const atts = r.attachments?.[c.id] || [];
           const conf = getCriterionConfidenceBadge(c.id, atts);
+          const pagesPref = Number(r.visualPagesPref?.[c.id] || 2);
           return `
             <div class="card">
               <div class="flex flex-wrap items-start justify-between gap-3">
@@ -1746,31 +879,34 @@ ${details}
                     <span class="px-2 py-0.5 rounded-md bg-emerald-900 text-white text-xs font-extrabold">#${idx + 1}</span>
                     <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-xs font-bold">الوزن: ${c.weight}%</span>
                     <span class="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-800 text-xs font-bold">${atts.length} شاهد</span>
-                    <span class="px-2 py-0.5 rounded-md border text-xs font-bold ${conf.cls}" title="تحقق من محتوى الشاهد يدويًا قبل الاعتماد">
+                    <span class="px-2 py-0.5 rounded-md border text-xs font-bold ${conf.cls}">
                       ${conf.icon} ${conf.level} • ${conf.readLabel}
                     </span>
                   </div>
                   <h3 class="text-base font-extrabold text-slate-900">${escapeHtml(c.title)}</h3>
                   <p class="text-xs text-slate-500 mt-0.5">${escapeHtml(c.desc)}</p>
                 </div>
-                <div class="flex items-center gap-1.5 shrink-0">
-                  <button type="button" onclick="analyzeSingleCriterionWithAI('${c.id}')" class="px-2.5 py-2 rounded-lg bg-indigo-50 text-indigo-800 border border-indigo-200 hover:bg-indigo-100 text-xs font-bold ml-1">
+                <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                  <select title="عدد صفحات PDF للفحص البصري" onchange="state.currentTeacher.visualPagesPref['${c.id}']=Number(this.value); persistLocal();"
+                    class="px-2 py-2 rounded-lg border border-slate-300 bg-white text-xs font-bold">
+                    ${[1,2,3,4,5].map(n => `<option value="${n}" ${pagesPref===n?'selected':''}>${n} ص</option>`).join('')}
+                  </select>
+                  <button type="button" onclick="analyzeSingleCriterionWithAI('${c.id}')" class="px-2.5 py-2 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 text-xs font-bold">
                     🔬 تحليل بصري
                   </button>
                   ${[1, 2, 3, 4, 5].map(v => `
-                    <button type="button" onclick="setCriterionScore('${c.id}', ${v})"
-                      class="score-pill ${sc === v ? 'active-' + v : ''}">${v}</button>
+                    <button type="button" onclick="setCriterionScore('${c.id}', ${v})" class="score-pill ${sc === v ? 'active-' + v : ''}">${v}</button>
                   `).join('')}
                 </div>
               </div>
               <textarea rows="2" placeholder="ملاحظات المقوّم والشواهد الميدانية..."
                 oninput="state.currentTeacher.notes['${c.id}'] = this.value; persistLocal();"
-                class="w-full mt-3 px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium focus:border-teal-600 focus:outline-none">${escapeHtml(r.notes?.[c.id] || '')}</textarea>
+                class="w-full mt-3 px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium">${escapeHtml(r.notes?.[c.id] || '')}</textarea>
               ${atts.length ? `
                 <div class="mt-2 flex flex-wrap gap-1.5">
                   ${atts.map((a, aIdx) => `
                     <button type="button" onclick="openEvidencePreview('${c.id}', ${aIdx})"
-                      class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-950 border border-emerald-300 hover:bg-emerald-100 text-xs font-bold transition cursor-pointer">
+                      class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-950 border border-emerald-300 hover:bg-emerald-100 text-xs font-bold">
                       <span>📎 ${escapeHtml(a.name || 'شاهد')}</span>
                       <span class="px-1.5 py-0.5 rounded bg-emerald-700 text-white text-[10px]">👁️ عرض</span>
                     </button>
@@ -1780,252 +916,129 @@ ${details}
             </div>
           `;
         }).join('');
-
-        root.innerHTML = aiTopBar + unmatchedHtml + criteriaHtml;
-        return;
-      }
-
-      if (state.activeTab === 'midyear') {
-        root.innerHTML = `
-          <div class="card space-y-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <h2 class="text-lg font-extrabold text-emerald-950">📋 خلاصة المراجعة نصف السنوية</h2>
-              <button type="button" onclick="draftMidyearWithAI()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow">
-                🤖 صياغة ذكية لخلاصة المراجعة
-              </button>
-            </div>
-            <div>
-              <label class="block text-xs font-bold text-slate-600 mb-1">فرص التحسين والتطوير</label>
-              <textarea rows="3" oninput="state.currentTeacher.midyear.improvements=this.value; persistLocal();"
-                class="w-full px-3 py-2 rounded-xl border text-sm">${escapeHtml(r.midyear?.improvements || '')}</textarea>
-            </div>
-            <div>
-              <label class="block text-xs font-bold text-slate-600 mb-1">توصيات المقوّم</label>
-              <textarea rows="3" oninput="state.currentTeacher.midyear.recommendations=this.value; persistLocal();"
-                class="w-full px-3 py-2 rounded-xl border text-sm">${escapeHtml(r.midyear?.recommendations || '')}</textarea>
-            </div>
-          </div>`;
+        root.innerHTML = topBar + criteriaHtml;
         return;
       }
 
       if (state.activeTab === 'gaps' || state.activeTab === 'idp') {
-        const isGaps = state.activeTab === 'gaps';
-        const planRows = buildGuidelineExcellencePlan(r);
-        const priorityRows = [...planRows].sort((a, b) => {
-          const rank = (row) => (row.score > 0 && row.score <= 2 ? 0 : row.evCount <= 1 ? 1 : row.score === 3 ? 2 : 3);
-          return rank(a) - rank(b) || a.order - b.order;
-        });
-
-        root.innerHTML = isGaps ? `
-          <div class="card space-y-4">
-            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-              <div>
-                <h2 class="text-lg font-extrabold text-emerald-950">🎯 خطة تحسين فجوة الأداء وشروط التميز والابتكار والأثر</h2>
-                <p class="text-xs text-slate-600 mt-0.5">مبنية على الدليل الإرشادي (ص 11، 19–25): المستوى (4) يتطلب اتساقًا وجودة، والمستوى (5) يشترط مبادرة/ابتكارًا وأثرًا موثّقًا.</p>
-              </div>
-              <span class="px-3 py-1 rounded-full bg-emerald-50 text-emerald-900 border border-emerald-200 text-xs font-extrabold">
-                شروط التميز: الابتكار • المبادرة • الأثر الموثق
-              </span>
-            </div>
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-              <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <div class="font-extrabold text-slate-900 mb-1">1. شرط التثليث (قبل الدرجة 4)</div>
-                <p class="text-slate-600">تعدد مصادر التحقق وتنوع الشواهد الميدانية بدل الاكتفاء بشاهد فردي واحد.</p>
-              </div>
-              <div class="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200">
-                <div class="font-extrabold text-emerald-950 mb-1">2. شرط الابتكار والمبادرة (للمستوى 5)</div>
-                <p class="text-emerald-900">ممارسة أو مبادرة نوعية تتجاوز الروتين اليومي وتُعتمد كنموذج مرجعي.</p>
-              </div>
-              <div class="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200">
-                <div class="font-extrabold text-indigo-950 mb-1">3. شرط قياس الأثر (للمستوى 5)</div>
-                <p class="text-indigo-900">دليل كمي أو نوعي موثّق يثبت تحسن نواتج التعلم أو استدامة الأداء.</p>
-              </div>
-            </div>
-            <div class="overflow-x-auto">
-              <table class="w-full text-xs border-collapse">
-                <thead>
-                  <tr class="bg-emerald-900 text-white">
-                    <th class="p-2.5 border text-right">العنصر</th>
-                    <th class="p-2.5 border text-center">الحالي</th>
-                    <th class="p-2.5 border text-center">الشواهد</th>
-                    <th class="p-2.5 border text-center">المستهدف</th>
-                    <th class="p-2.5 border text-right">الأولوية</th>
-                    <th class="p-2.5 border text-right">متطلب الارتقاء وشروط التميز والأثر</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${priorityRows.map(row => `
-                    <tr class="hover:bg-slate-50">
-                      <td class="p-2.5 border font-bold text-slate-900">#${row.order} ${escapeHtml(row.title)} <span class="text-slate-400">(${row.weight}%)</span></td>
-                      <td class="p-2.5 border text-center font-extrabold">${row.score || '—'}/5</td>
-                      <td class="p-2.5 border text-center font-bold">${row.evCount}</td>
-                      <td class="p-2.5 border text-center font-extrabold text-emerald-800">${row.targetLevel}/5</td>
-                      <td class="p-2.5 border font-bold text-amber-900">${escapeHtml(row.priority)}</td>
-                      <td class="p-2.5 border text-slate-700">${escapeHtml(row.requirement)}</td>
-                    </tr>
-                  `).join('')}
-                </tbody>
-              </table>
-            </div>
-          </div>` : `
-          <div class="card space-y-4">
-            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-              <div>
-                <h2 class="text-lg font-extrabold text-emerald-950">📚 خطة التطوير الفردية (IDP 70-20-10)</h2>
-                <p class="text-xs text-slate-600 mt-0.5">مواءمة مع الدليل الإرشادي (ص 67–68) عبر ربط التعلم التجريبي (70%) والاجتماعي (20%) والنظامي (10%) بشروط التميز والأثر.</p>
-              </div>
-              <span class="px-3 py-1 rounded-full bg-indigo-50 text-indigo-900 border border-indigo-200 text-xs font-extrabold">
-                11 عنصرًا • أثر موثّق
-              </span>
-            </div>
-            <div class="overflow-x-auto">
-              <table class="w-full text-xs border-collapse">
-                <thead>
-                  <tr class="bg-slate-900 text-white">
-                    <th class="p-2.5 border text-right">العنصر</th>
-                    <th class="p-2.5 border text-right">التعلم التجريبي (70%) — مبادرة وأثر</th>
-                    <th class="p-2.5 border text-right">التعلم الاجتماعي (20%)</th>
-                    <th class="p-2.5 border text-right">التعلم النظامي (10%)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${planRows.map(row => `
-                    <tr class="hover:bg-slate-50">
-                      <td class="p-2.5 border font-bold text-slate-900">#${row.order} ${escapeHtml(row.title)}</td>
-                      <td class="p-2.5 border text-emerald-950 font-medium">${escapeHtml(row.exp70)}</td>
-                      <td class="p-2.5 border text-slate-700">${escapeHtml(row.soc20)}</td>
-                      <td class="p-2.5 border text-slate-700">${escapeHtml(row.form10)}</td>
-                    </tr>
-                  `).join('')}
-                </tbody>
-              </table>
-            </div>
-          </div>`;
+        const rows = buildGuidelineExcellencePlan(r);
+        root.innerHTML = `<div class="card"><h2 class="text-lg font-extrabold text-emerald-950 mb-3">${state.activeTab === 'gaps' ? '🎯 خطة تحسين الفجوات وشروط التميز والأثر' : '📚 خطة التطوير الفردية (IDP)'}</h2>
+          <table class="w-full text-xs border-collapse"><thead><tr class="bg-emerald-900 text-white"><th class="p-2 border text-right">العنصر</th><th class="p-2 border">الحالي</th><th class="p-2 border">المستهدف</th><th class="p-2 border text-right">المتطلب</th></tr></thead><tbody>
+          ${rows.map(row => `<tr><td class="p-2 border font-bold">${escapeHtml(row.title)}</td><td class="p-2 border text-center">${row.score||'—'}/5</td><td class="p-2 border text-center">${row.targetLevel}/5</td><td class="p-2 border">${escapeHtml(row.requirement)}</td></tr>`).join('')}
+          </tbody></table></div>`;
         return;
       }
 
       if (state.activeTab === 'print') {
-        root.innerHTML = `
-          <div class="card print-sheet">
-            <div class="flex items-center justify-between border-b-2 border-emerald-900 pb-3 mb-4">
-              <div>
-                <div class="text-xs font-bold text-slate-600">المملكة العربية السعودية — وزارة التعليم</div>
-                <div class="text-sm font-extrabold text-emerald-950">${escapeHtml(state.schoolMeta.schoolName)}</div>
-              </div>
-              <div>${renderMoeLogo()}</div>
-            </div>
-            <div class="grid grid-cols-3 gap-3 mb-4 text-sm bg-slate-50 p-3 rounded-xl border">
-              <div>الاسم: <strong>${escapeHtml(r.name || '—')}</strong></div>
-              <div>التخصص: <strong>${escapeHtml(r.subject || '—')}</strong></div>
-              <div>الموزون: <strong>${res.score.toFixed(2)} / 5 (${res.band})</strong></div>
-            </div>
-            <table class="w-full text-xs border-collapse mb-4">
-              <thead>
-                <tr class="bg-emerald-900 text-white">
-                  <th class="p-2 border">#</th>
-                  <th class="p-2 border text-right">عنصر التقييم</th>
-                  <th class="p-2 border">الوزن</th>
-                  <th class="p-2 border">الدرجة</th>
-                  <th class="p-2 border text-right">الملاحظات</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${TEACHER_CRITERIA.map((c, idx) => `
-                  <tr>
-                    <td class="p-2 border text-center font-bold">${idx + 1}</td>
-                    <td class="p-2 border font-bold">${escapeHtml(c.title)}</td>
-                    <td class="p-2 border text-center">${c.weight}%</td>
-                    <td class="p-2 border text-center font-extrabold">${r.scores?.[c.id] || '—'}</td>
-                    <td class="p-2 border">${escapeHtml(r.notes?.[c.id] || '')}</td>
-                  </tr>
-                `).join('')}
-              </tbody>
-            </table>
-            <div class="flex justify-end no-print">
-              <button onclick="window.print()" class="px-5 py-2.5 rounded-xl bg-emerald-800 text-white font-bold text-sm hover:bg-emerald-900">🖨️ طباعة التقرير A4 / PDF</button>
-            </div>
-          </div>`;
+        root.innerHTML = `<div class="card print-sheet"><h2 class="text-lg font-extrabold mb-3">تقرير ${escapeHtml(r.name || 'المعلم')} — ${res.score.toFixed(2)}/5 (${res.band})</h2>
+          <table class="w-full text-xs border-collapse"><thead><tr class="bg-emerald-900 text-white"><th class="p-2 border text-right">العنصر</th><th class="p-2 border">الدرجة</th><th class="p-2 border text-right">الملاحظات</th></tr></thead><tbody>
+          ${TEACHER_CRITERIA.map(c => `<tr><td class="p-2 border font-bold">${escapeHtml(c.title)}</td><td class="p-2 border text-center">${r.scores?.[c.id]||'—'}</td><td class="p-2 border">${escapeHtml(r.notes?.[c.id]||'')}</td></tr>`).join('')}
+          </tbody></table></div>`;
         return;
       }
 
       if (state.activeTab === 'dashboard') {
-        const evalRecs = state.records.map(rec => ({ rec, res: computeWeightedScore(rec) })).filter(x => x.res.rated > 0);
-        const avg = evalRecs.length ? evalRecs.reduce((a, x) => a + x.res.score, 0) / evalRecs.length : 0;
-        root.innerHTML = `
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
-            <div class="card !mb-0 bg-emerald-900 text-white">
-              <div class="text-xs opacity-80 font-bold">المتوسط العام للمدرسة</div>
-              <div class="text-3xl font-black mt-1">${avg.toFixed(2)} / 5</div>
-            </div>
-            <div class="card !mb-0">
-              <div class="text-xs text-slate-500 font-bold">إجمالي السجلات المحفوظة</div>
-              <div class="text-3xl font-black text-slate-900 mt-1">${state.records.length}</div>
-            </div>
-            <div class="card !mb-0">
-              <div class="text-xs text-slate-500 font-bold">السجلات المقيّمة</div>
-              <div class="text-3xl font-black text-emerald-700 mt-1">${evalRecs.length}</div>
-            </div>
-          </div>
-          <div class="card">
-            <h3 class="font-extrabold text-slate-900 mb-3">👥 كشف المنسوبين</h3>
-            ${state.records.length ? state.records.map(rec => {
-              const s = computeWeightedScore(rec);
-              return `
-                <div class="flex flex-wrap items-center justify-between gap-2 p-2.5 border-b border-slate-100">
-                  <div>
-                    <span class="font-bold text-sm">${escapeHtml(rec.name || 'بدون اسم')}</span>
-                    <span class="text-xs text-slate-500 mr-2">${escapeHtml(rec.subject || '')}</span>
-                  </div>
-                  <div class="flex items-center gap-2">
-                    <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${s.bandCls}">${s.score.toFixed(2)} (${s.band})</span>
-                    <button onclick="state.currentTeacher = JSON.parse(JSON.stringify(state.records.find(x=>x.id==='${rec.id}'))); syncTopSummary(); switchTab('eval');" class="px-2.5 py-1 rounded-lg bg-slate-100 text-xs font-bold hover:bg-slate-200">فتح</button>
-                  </div>
-                </div>`;
-            }).join('') : '<div class="text-center py-6 text-slate-500 text-sm">لا توجد سجلات محفوظة بعد.</div>'}
-          </div>`;
+        root.innerHTML = `<div class="card"><h2 class="text-lg font-extrabold">📊 لوحة القيادة (${state.records.length} سجل)</h2></div>`;
         return;
       }
 
-      if (state.activeTab === 'settings') {
-        root.innerHTML = `
-          <div class="card space-y-4">
-            <h2 class="text-lg font-extrabold text-emerald-950">⚙️ بيانات المدرسة وشعار وزارة التعليم</h2>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label class="block text-xs font-bold text-slate-600 mb-1">اسم المدرسة</label>
-                <input value="${escapeHtml(state.schoolMeta.schoolName)}" oninput="state.schoolMeta.schoolName=this.value; persistLocal(); syncTopSummary();" class="w-full px-3 py-2 rounded-xl border text-sm font-bold" />
-              </div>
-              <div>
-                <label class="block text-xs font-bold text-slate-600 mb-1">إدارة التعليم</label>
-                <input value="${escapeHtml(state.schoolMeta.educationOffice)}" oninput="state.schoolMeta.educationOffice=this.value; persistLocal(); syncTopSummary();" class="w-full px-3 py-2 rounded-xl border text-sm font-bold" />
-              </div>
-              <div>
-                <label class="block text-xs font-bold text-slate-600 mb-1">العام الدراسي</label>
-                <input value="${escapeHtml(state.schoolMeta.academicYear)}" oninput="state.schoolMeta.academicYear=this.value; persistLocal(); syncTopSummary();" class="w-full px-3 py-2 rounded-xl border text-sm font-bold" />
-              </div>
-            </div>
-            <div>
-              <label class="block text-xs font-bold text-slate-600 mb-1">رفع شعار وزارة التعليم مخصص (PNG / SVG اختياري)</label>
-              <input type="file" accept="image/png,image/svg+xml,image/jpeg" onchange="handleMoeLogoUpload(event)" class="text-xs font-bold" />
-            </div>
-          </div>`;
+      root.innerHTML = `<div class="card"><h2 class="text-lg font-extrabold">⚙️ الإعدادات</h2>
+        <input value="${escapeHtml(state.schoolMeta.schoolName)}" oninput="state.schoolMeta.schoolName=this.value; persistLocal(); syncTopSummary();" class="mt-2 px-3 py-2 rounded-xl border text-sm font-bold w-full max-w-md" /></div>`;
+    }
+
+    async function showEvidenceItemPreview(item, label = '') {
+      const modal = document.getElementById('evidencePreviewModal');
+      const titleEl = document.getElementById('evPreviewTitle');
+      const subEl = document.getElementById('evPreviewSubtitle');
+      const body = document.getElementById('evPreviewBody');
+      if (titleEl) titleEl.textContent = `📎 ${item.name || 'شاهد'}`;
+      if (subEl) subEl.textContent = label;
+      if (body) body.innerHTML = '⏳ جاري التحميل...';
+      modal?.classList.remove('hidden');
+      try {
+        const fetched = await fetchEvidenceBytes(item);
+        const blob = new Blob([fetched.bytes], { type: fetched.mimeType || 'application/pdf' });
+        activePreviewBlobUrl = URL.createObjectURL(blob);
+        if (String(fetched.mimeType).startsWith('image/')) {
+          body.innerHTML = `<img src="${activePreviewBlobUrl}" class="max-w-full max-h-full object-contain rounded-xl" />`;
+        } else {
+          body.innerHTML = `<iframe src="${activePreviewBlobUrl}" class="w-full h-full rounded-xl bg-white"></iframe>`;
+        }
+      } catch (err) {
+        body.innerHTML = `<div class="text-rose-700 font-bold text-sm">تعذر المعاينة: ${escapeHtml(err.message)}</div>`;
       }
     }
 
-    function handleMoeLogoUpload(e) {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        state.customMoeLogoDataUrl = String(reader.result || '');
-        persistLocal();
-        renderMoeLogo();
-        showToast('تم تحديث شعار وزارة التعليم بنجاح!', 'success');
-      };
-      reader.readAsDataURL(file);
+    function openEvidencePreview(cid, idx) {
+      const c = TEACHER_CRITERIA.find(x => x.id === cid);
+      const item = state.currentTeacher.attachments?.[cid]?.[idx];
+      if (item) showEvidenceItemPreview(item, c?.title || '');
     }
 
-    // التشغيل الأولي
+    async function checkCloudHealth() {
+      try {
+        const res = await fetch('/api/cloud');
+        const data = await res.json().catch(() => ({}));
+        const dot = document.getElementById('cloudStatusDot');
+        if (dot) dot.innerHTML = data.configured ? '<span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> متصل بـ Supabase' : '<span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> وضع محلي';
+      } catch (_) {}
+    }
+
+    async function fetchWaedTeachersList() {
+      const box = document.getElementById('waedTeachersContainer');
+      const code = document.getElementById('waedSchoolCode')?.value?.trim() || '';
+      if (code) localStorage.setItem('school_eval_school_code', code);
+      if (box) box.textContent = '⏳ جاري الجلب...';
+      try {
+        const res = await fetch('/api/waed', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...(code ? { 'X-School-Code': code } : {}) },
+          body: JSON.stringify({ action: 'list_teachers' })
+        });
+        const data = await res.json().catch(() => ({}));
+        const list = data.data?.teachers || data.data || [];
+        box.innerHTML = list.map(t => `<div class="flex items-center justify-between bg-white p-2.5 rounded-xl border mb-2">
+          <span class="font-bold text-xs">${escapeHtml(t.name || 'معلم')}</span>
+          <button onclick="importWaedTeacher('${escapeHtml(t.id || '')}', '${escapeHtml(t.name || 'معلم')}')" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold">استيراد</button>
+        </div>`).join('');
+      } catch (err) {
+        if (box) box.textContent = err.message;
+      }
+    }
+
+    async function importWaedTeacher(teacherId, teacherName) {
+      const code = getProxySchoolCode();
+      try {
+        const res = await fetch('/api/waed', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...(code ? { 'X-School-Code': code } : {}) },
+          body: JSON.stringify({ action: 'get_teacher_evidence', teacherId })
+        });
+        const resp = await res.json().catch(() => ({}));
+        const payload = resp.data || {};
+        const list = Array.isArray(payload.evidence) ? payload.evidence : [];
+        const nextRec = newBlankTeacherRecord();
+        nextRec.name = payload.teacher?.name || teacherName;
+        for (const ev of list) {
+          const cid = TEACHER_CRITERIA.find(c => normalizeArabic(c.title) === normalizeArabic(ev.criterionTitle || ''))?.id || 'c_duties';
+          if (!nextRec.attachments[cid]) nextRec.attachments[cid] = [];
+          nextRec.attachments[cid].push({
+            name: ev.name || ev.fileName || 'شاهد',
+            sourceUrl: ev.signedUrl || ev.fileUrl || ev.url || '',
+            mimeType: ev.mimeType || ''
+          });
+        }
+        state.currentTeacher = nextRec;
+        persistLocal();
+        syncTopSummary();
+        closeModal('waedImportModal');
+        switchTab('eval');
+        showToast(`✅ تم استيراد ${list.length} شاهد لـ «${nextRec.name}».`, 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
     loadLocal();
     renderMoeLogo();
     syncTopSummary();
