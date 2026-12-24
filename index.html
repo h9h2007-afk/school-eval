@@ -689,34 +689,53 @@
     }
 
     async function fetchWaedTeachersList() {
-      const box = document.getElementById('waedTeachersContainer');
       const code = document.getElementById('waedSchoolCode').value.trim();
-      box.innerHTML = '<div class="text-center py-6 font-bold text-indigo-700">⏳ جاري جلب قائمة المعلمين من بوابة واعد...</div>';
+      const box = document.getElementById('waedTeachersContainer');
+      box.innerHTML = '<div class="text-center py-6 font-bold text-indigo-700">⏳ جاري جلب قائمة المعلمين من بوابة «واعد»...</div>';
       try {
         const res = await fetch('/api/waed', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', ...(code ? { 'X-School-Code': code } : {}) },
           body: JSON.stringify({ action: 'list_teachers' })
         });
-        const data = await res.json();
-        if (!res.ok || !data.ok) throw new Error(data.error || 'تعذر جلب المعلمين');
-        const list = data.data?.teachers || data.data?.items || data.data || [];
+        const resp = await res.json();
+        if (!res.ok || !resp.ok) throw new Error(resp.error || 'تعذر جلب المعلمين');
+        const list = resp.data?.teachers || resp.data?.items || resp.data || [];
         if (!Array.isArray(list) || !list.length) {
-          box.innerHTML = '<div class="text-center py-6 text-slate-500">لا توجد سجلات معلمين متاحة في بوابة واعد.</div>';
+          box.innerHTML = '<div class="text-center py-6 text-slate-500">لا يوجد معلمون متاحون حاليًا في بوابة «واعد».</div>';
           return;
         }
-        box.innerHTML = list.map(t => `
+        box.innerHTML = list.map(t => {
+          const evCount =
+            t.evidenceCount ?? t.evidence_count ??
+            t.evidencesCount ?? t.evidences_count ??
+            t.filesCount ?? t.files_count ??
+            t.attachmentsCount ?? t.attachments_count ??
+            t.totalEvidence ?? t.total_evidence ??
+            (Array.isArray(t.evidence) ? t.evidence.length : null) ??
+            (Array.isArray(t.evidences) ? t.evidences.length : null) ??
+            (Array.isArray(t.files) ? t.files.length : null) ??
+            null;
+          const evBadge = evCount !== null
+            ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold ${Number(evCount) > 0 ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-slate-100 text-slate-500 border border-slate-200'}">📎 ${Number(evCount)} شاهد</span>`
+            : '';
+          const subj = t.subject || t.specialty || '';
+          return `
           <div class="flex items-center justify-between bg-white p-2.5 rounded-xl border border-slate-200 mb-2">
             <div>
               <div class="font-bold text-slate-800 text-sm">${escapeHtml(t.name || t.full_name || 'معلم')}</div>
-              <div class="text-xs text-slate-500">${escapeHtml(t.subject || t.specialty || '')}</div>
+              <div class="flex flex-wrap items-center gap-2 mt-1">
+                ${subj ? `<span class="text-xs text-slate-500">${escapeHtml(subj)}</span>` : ''}
+                ${evBadge}
+              </div>
             </div>
-            <button onclick="importWaedTeacher('${escapeHtml(t.id || t.teacher_id)}', '${escapeHtml(t.name || '')}', '${escapeHtml(t.subject || '')}')"
-              class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-bold text-xs hover:bg-indigo-700">
+            <button onclick="importWaedTeacher('${escapeHtml(t.id || t.teacher_id)}', '${escapeHtml(t.name || '')}', '${escapeHtml(subj)}')"
+              class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-bold text-xs hover:bg-indigo-700 shrink-0">
               استيراد وتوزيع الشواهد
             </button>
           </div>
-        `).join('');
+        `;
+        }).join('');
       } catch (err) {
         box.innerHTML = `<div class="text-center py-4 text-rose-700 font-bold">❌ ${escapeHtml(err.message)}</div>`;
       }
