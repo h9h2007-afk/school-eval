@@ -1,0 +1,804 @@
+/**
+ * خادم المزامنة السحابية والصلاحيات والتحقق الرقمي على Vercel (Serverless Function)
+ * المرحلة الثانية — يعمل دون أي حزم npm خارجية (Native fetch + Node crypto)
+ *
+ * المتغيرات المطلوبة في Vercel (Environment Variables):
+ * - SUPABASE_URL               : رابط مشروع Supabase (مثال: https://xxxx.supabase.co)
+ * - SUPABASE_SERVICE_ROLE_KEY  : مفتاح service_role السري (يُحفظ في الخادم فقط!)
+ * - PRINCIPAL_CODE             : رمز دخول مدير المدرسة (صلاحية اعتماد نهائي + إعادة فتح + حذف)
+ * - VICE_PRINCIPAL_CODE        : رمز دخول وكيل الشؤون التعليمية (تقييم ومراجعة وإرسال للاعتماد)
+ * - STUDENT_VP_CODE            : (اختياري) رمز دخول وكيل شؤون الطلاب (تقييم ومراجعة وإرسال للاعتماد)
+ * - SCHOOL_CODE                : رمز المدرسة المشترك (احتياطي لدعم التوافق مع الإعدادات السابقة)
+ * - CLOUD_SESSION_SECRET       : (اختياري) سر توقيع جلسات الدخول؛ يُشتق تلقائيًا عند تركه فارغًا
+ */
+
+import crypto from 'node:crypto';
+
+const CLOUD_VERSION = 'phase2-v1';
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 ساعة عمل
+
+const ROLE_LABELS = {
+  principal: 'مدير المدرسة',
+  vice_principal: 'وكيل الشؤون التعليمية',
+  student_vp: 'وكيل شؤون الطلاب'
+};
+
+const VALID_WORKFLOW_STATUSES = ['draft', 'submitted', 'approved', 'returned'];
+
+function getEnvConfig() {
+  const supabaseUrl = (process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
+  const serviceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  const principalCode = (process.env.PRINCIPAL_CODE || '').trim();
+  const vicePrincipalCode = (process.env.VICE_PRINCIPAL_CODE || '').trim();
+  const studentVpCode = (process.env.STUDENT_VP_CODE || '').trim();
+  const schoolCode = (process.env.SCHOOL_CODE || '').trim();
+  const sessionSecret =
+    (process.env.CLOUD_SESSION_SECRET || '').trim() ||
+    (serviceKey ? crypto.createHash('sha256').update(`school-eval-session:${serviceKey}`).digest('hex') : '');
+
+  return {
+    supabaseUrl,
+    serviceKey,
+    principalCode,
+    vicePrincipalCode,
+    studentVpCode,
+    schoolCode,
+    sessionSecret
+  };
+}
+
+function safeEqual(a, b) {
+  const bufA = Buffer.from(String(a || ''), 'utf8');
+  const bufB = Buffer.from(String(b || ''), 'utf8');
+  if (bufA.length !== bufB.length || bufA.length === 0) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function getHijriDateString(dateObj = new Date()) {
+  try {
+    const fmt = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura-nu-latn', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    });
+    const parts = fmt.formatToParts(dateObj);
+    const y = parts.find(p => p.type === 'year')?.value || '1448';
+    const m = parts.find(p => p.type === 'month')?.value || '07';
+    const d = parts.find(p => p.type === 'day')?.value || '01';
+    return `${y}/${m}/${d} هـ`;
+  } catch (_) {
+    return '1448/07/01 هـ';
+  }
+}
+
+function getHijriDateTimeString(dateObj = new Date()) {
+  try {
+    const time = new Intl.DateTimeFormat('ar-SA-u-nu-latn', {
+      hour: '2-digit',
+      minute: '2-digit'
+    }).format(dateObj);
+    return `${getHijriDateString(dateObj)} • ${time}`;
+  } catch (_) {
+    return getHijriDateString(dateObj);
+  }
+}
+
+function getHijriYearNumeric(dateObj = new Date()) {
+  try {
+    const parts = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura-nu-latn', {
+      year: 'numeric'
+    }).formatToParts(dateObj);
+    return (parts.find(p => p.type === 'year')?.value || '').replace(/[^\d]/g, '') || '1448';
+  } catch (_) {
+    return '1448';
+  }
+}
+
+function generateVerifyCode() {
+  const rand = crypto.randomBytes(3).toString('hex').toUpperCase();
+  return `VRF-${getHijriYearNumeric()}-${rand}`;
+}
+
+function signSessionToken(payload, secret) {
+  const body = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const sig = crypto.createHmac('sha256', secret).update(body).digest('base64url');
+  return `${body}.${sig}`;
+}
+
+function verifySessionToken(token, secret) {
+  if (!token || !secret || !token.includes('.')) return null;
+  const [body, sig] = token.split('.');
+  const expectedSig = crypto.createHmac('sha256', secret).update(body).digest('base64url');
+  if (!safeEqual(sig, expectedSig)) return null;
+  try {
+    const data = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
+    if (!data || !data.role || !data.exp || Date.now() > Number(data.exp)) return null;
+    return data;
+  } catch (_) {
+    return null;
+  }
+}
+
+function stripHeavyBase64(recordObj) {
+  const cloned = JSON.parse(JSON.stringify(recordObj || {}));
+  if (cloned.attachments && typeof cloned.attachments === 'object') {
+    for (const cid of Object.keys(cloned.attachments)) {
+      if (Array.isArray(cloned.attachments[cid])) {
+        cloned.attachments[cid] = cloned.attachments[cid].map(a => ({
+          name: a.name || '',
+          groupId: a.groupId || a.name || '',
+          mimeType: a.mimeType || '',
+          sizeBytes: Number(a.sizeBytes || 0),
+          sourceUrl: a.sourceUrl || '',
+          extractedText: String(a.extractedText || '').slice(0, 1200),
+          base64: ''
+        }));
+      }
+    }
+  }
+  return cloned;
+}
+
+function computeServerWeightedScore(rec) {
+  const scores = rec?.scores || {};
+  const modelKey = rec?.modelKey || 'teacher';
+  const weightsByModel = {
+    teacher: {
+      c_duties: 10, c_plc: 10, c_parents: 10, c_strategies: 10,
+      c_improve_results: 10, c_lesson_plan: 10, c_tech: 10,
+      c_environment: 5, c_classroom_mgmt: 5, c_analysis: 10, c_assessment: 10
+    },
+    activity: {
+      c_duties: 10, c_plc: 10, c_parents: 10, c_strategies: 5, c_improve_results: 5,
+      c_lesson_plan: 5, c_tech: 5, c_environment: 5, c_classroom_mgmt: 5,
+      c_analysis: 5, c_assessment: 5, act_plan: 10, act_env: 5, act_support: 5, act_motivate: 10
+    },
+    health: {
+      c_duties: 10, c_plc: 10, c_parents: 10, c_strategies: 5, c_improve_results: 5,
+      c_lesson_plan: 5, c_tech: 5, c_environment: 5, c_classroom_mgmt: 5,
+      c_analysis: 5, c_assessment: 5, hlth_plan: 15, hlth_cases: 5, hlth_env: 10
+    },
+    kindergarten: {
+      c_duties: 10, c_plc: 5, c_parents: 5, kg_strat: 5, kg_improve: 5, kg_plan: 5,
+      kg_exp: 5, kg_tech: 5, kg_mastery: 5, kg_active: 5, kg_family_plan: 5,
+      kg_safe_env: 5, kg_interact: 5, kg_assess_prog: 5, kg_use_assess: 5,
+      kg_family_res: 5, kg_targets: 5, kg_future: 5, kg_values: 5
+    },
+    lab_tech: {
+      c_duties: 10, c_plc: 10, c_parents: 10, lab_strat: 10, lab_improve: 10,
+      lab_daily_plan: 5, lab_tech_know: 5, lab_supplies: 5, lab_safety: 5,
+      lab_prep: 5, lab_devices: 5, lab_weekly: 10, lab_periodic: 10
+    },
+    counselor: {
+      c_duties: 20, c_plc: 5, c_parents: 5, cns_disc: 5, cns_motiv: 5, cns_plan: 10,
+      cns_cases: 10, cns_values: 10, cns_psych: 10, cns_career: 5, cns_excel: 5,
+      cns_remedial: 5, cns_conduct: 5
+    },
+    vice_principal: {
+      c_duties: 5, c_plc: 5, c_parents: 5, vp_flex: 5, vp_init: 10, vp_disc: 5,
+      vp_res: 5, vp_pd_plan: 5, vp_fb: 5, vp_pd_exec: 5, vp_eval_staff: 5,
+      vp_learning: 5, vp_school_imp: 5, vp_plans_prep: 5, vp_plans_exec: 5,
+      vp_activities: 5, vp_platforms: 5, vp_pos_behav: 5, vp_school_env: 5
+    },
+    principal: {
+      c_duties: 5, c_plc: 5, c_parents: 5, pr_flex: 5, pr_init: 5, pr_disc: 5,
+      pr_res: 5, pr_pd_plan: 5, pr_fb: 5, pr_pd_exec: 5, pr_eval_staff: 5,
+      pr_learning: 5, pr_school_imp: 10, pr_plans_prep: 5, pr_plans_exec: 5,
+      pr_activities: 5, pr_platforms: 5, pr_pos_behav: 5, pr_school_env: 5
+    }
+  };
+  const wMap = weightsByModel[modelKey] || weightsByModel.teacher;
+  let total = 0;
+  let rated = 0;
+  for (const [cid, w] of Object.entries(wMap)) {
+    const sc = Number(scores[cid] || 0);
+    if (sc >= 1 && sc <= 5) {
+      total += (sc * w) / 100;
+      rated++;
+    }
+  }
+  let band = 'غير مقيم بعد';
+  if (rated > 0) {
+    if (total >= 4.5) band = 'مثالي';
+    else if (total >= 3.5) band = 'تخطى التوقعات';
+    else if (total >= 2.5) band = 'وافق التوقعات';
+    else if (total >= 1.5) band = 'بحاجة إلى تطوير';
+    else band = 'غير مرضٍ';
+  }
+  return { score: Number(total.toFixed(2)), band, rated };
+}
+
+function buildRecordDiffs(prevJson, nextJson) {
+  const changes = [];
+  const prevScores = prevJson?.scores || {};
+  const nextScores = nextJson?.scores || {};
+  const keys = new Set([...Object.keys(prevScores), ...Object.keys(nextScores)]);
+  for (const k of keys) {
+    const a = Number(prevScores[k] || 0);
+    const b = Number(nextScores[k] || 0);
+    if (a !== b) {
+      changes.push({ field: k, from: a || 'غير مقيم', to: b || 'غير مقيم', label: `الدرجة (${k}): ${a || '—'} ← ${b || '—'}` });
+    }
+  }
+  if ((prevJson?.stage || '') !== (nextJson?.stage || '')) {
+    changes.push({ field: 'stage', from: prevJson?.stage || '', to: nextJson?.stage || '', label: 'تغيير مرحلة دورة الأداء' });
+  }
+  if ((prevJson?.workflowStatus || 'draft') !== (nextJson?.workflowStatus || 'draft')) {
+    changes.push({
+      field: 'workflowStatus',
+      from: prevJson?.workflowStatus || 'draft',
+      to: nextJson?.workflowStatus || 'draft',
+      label: `حالة الاعتماد: ${prevJson?.workflowStatus || 'draft'} ← ${nextJson?.workflowStatus || 'draft'}`
+    });
+  }
+  return changes;
+}
+
+async function sbFetch(cfg, path, options = {}) {
+  const url = `${cfg.supabaseUrl}/rest/v1/${path}`;
+  const res = await fetch(url, {
+    ...options,
+    headers: {
+      apikey: cfg.serviceKey,
+      Authorization: `Bearer ${cfg.serviceKey}`,
+      'Content-Type': 'application/json',
+      Prefer: options.prefer || 'return=representation',
+      ...(options.headers || {})
+    }
+  });
+  const text = await res.text();
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch (_) {
+    data = text;
+  }
+  if (!res.ok) {
+    const msg =
+      (data && typeof data === 'object' && (data.message || data.error_description || data.hint)) ||
+      `خطأ قاعدة البيانات السحابية (${res.status})`;
+    const err = new Error(msg);
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
+async function writeAuditLog(cfg, entry) {
+  const id = `aud_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+  await sbFetch(cfg, 'eval_audit_logs', {
+    method: 'POST',
+    prefer: 'return=minimal',
+    body: JSON.stringify({
+      id,
+      record_id: String(entry.recordId || ''),
+      record_name: String(entry.recordName || ''),
+      action: String(entry.action || 'update'),
+      summary: String(entry.summary || ''),
+      changes_json: Array.isArray(entry.changes) ? entry.changes : [],
+      actor_name: String(entry.actorName || ''),
+      actor_role: String(entry.actorRole || ''),
+      hijri_datetime: getHijriDateTimeString()
+    })
+  }).catch(() => {});
+}
+
+export default async function handler(req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Cloud-Token, X-School-Code');
+  res.setHeader('X-Proxy-Source', 'school-eval-cloud-vercel');
+  res.setHeader('X-Cloud-Version', CLOUD_VERSION);
+
+  if (req.method === 'OPTIONS') {
+    return res.status(200).end();
+  }
+
+  const cfg = getEnvConfig();
+  const isConfigured = Boolean(cfg.supabaseUrl && cfg.serviceKey);
+
+  // 1. طلبات GET: فحص الجاهزية أو التحقق العام عبر رمز QR (قراءة فقط بلا بيانات سرية)
+  if (req.method === 'GET') {
+    const verifyCode = String(req.query?.verify || '').trim().toUpperCase();
+
+    if (verifyCode) {
+      if (!isConfigured) {
+        return res.status(503).json({
+          ok: false,
+          verified: false,
+          error: 'قاعدة البيانات السحابية غير مفعّلة بعد على الخادم.'
+        });
+      }
+      try {
+        const rows = await sbFetch(
+          cfg,
+          `eval_records?verify_code=eq.${encodeURIComponent(verifyCode)}&select=id,teacher_name,subject,model_key,stage,workflow_status,verify_code,weighted_score,rating_band,version,approved_by,approved_at_hijri,updated_at&limit=1`
+        );
+        const settingsRows = await sbFetch(
+          cfg,
+          'eval_school_settings?id=eq.main&select=school_meta&limit=1'
+        ).catch(() => []);
+        const rec = Array.isArray(rows) ? rows[0] : null;
+        if (!rec) {
+          return res.status(404).json({
+            ok: true,
+            verified: false,
+            error: 'لم يُعثر على وثيقة مسجلة بهذا الرمز الرقمي.'
+          });
+        }
+        const schoolMeta = settingsRows?.[0]?.school_meta || {};
+        return res.status(200).json({
+          ok: true,
+          verified: true,
+          data: {
+            verifyCode: rec.verify_code,
+            schoolName: schoolMeta.schoolName || '',
+            educationOffice: schoolMeta.educationOffice || '',
+            academicYear: schoolMeta.academicYear || '1448هـ',
+            teacherName: rec.teacher_name,
+            subject: rec.subject,
+            modelKey: rec.model_key,
+            stage: rec.stage,
+            weightedScore: Number(rec.weighted_score || 0),
+            ratingBand: rec.rating_band,
+            workflowStatus: rec.workflow_status,
+            version: rec.version,
+            approvedBy: rec.approved_by || '',
+            approvedAtHijri: rec.approved_at_hijri || '',
+            updatedAtHijri: getHijriDateString(new Date(rec.updated_at || Date.now()))
+          }
+        });
+      } catch (err) {
+        return res.status(502).json({ ok: false, verified: false, error: err.message });
+      }
+    }
+
+    return res.status(200).json({
+      ok: true,
+      proxyReached: true,
+      version: CLOUD_VERSION,
+      configured: isConfigured,
+      hasSupabaseUrl: Boolean(cfg.supabaseUrl),
+      hasServiceKey: Boolean(cfg.serviceKey),
+      hasRoleCodes: Boolean(cfg.principalCode || cfg.vicePrincipalCode || cfg.studentVpCode || cfg.schoolCode)
+    });
+  }
+
+  if (req.method !== 'POST') {
+    return res.status(405).json({ ok: false, error: 'Method Not Allowed' });
+  }
+
+  let body = req.body || {};
+  if (typeof body === 'string') {
+    try {
+      body = JSON.parse(body);
+    } catch (_) {
+      return res.status(400).json({ ok: false, error: 'صيغة الطلب غير صالحة (JSON).' });
+    }
+  }
+
+  if (!isConfigured) {
+    return res.status(503).json({
+      ok: false,
+      configured: false,
+      error: 'يرجى إضافة المتغيرين SUPABASE_URL و SUPABASE_SERVICE_ROLE_KEY في إعدادات Vercel ثم إعادة النشر.'
+    });
+  }
+
+  const action = String(body.action || '').trim();
+
+  // 2. تسجيل الدخول بحسب الدور (مدير المدرسة / وكيل الشؤون التعليمية / وكيل شؤون الطلاب)
+  if (action === 'login') {
+    const requestedRole = String(body.role || 'vice_principal').trim();
+    const displayName = String(body.displayName || '').trim() || ROLE_LABELS[requestedRole] || 'عضو القيادة';
+    const passcode = String(body.passcode || '').trim();
+
+    if (!ROLE_LABELS[requestedRole]) {
+      return res.status(400).json({ ok: false, error: 'الدور الوظيفي المحدد غير صالح.' });
+    }
+    if (!passcode) {
+      return res.status(400).json({ ok: false, error: 'يرجى إدخال رمز الدخول الخاص بالدور.' });
+    }
+
+    let valid = false;
+    if (requestedRole === 'principal') {
+      if (cfg.principalCode) valid = safeEqual(passcode, cfg.principalCode);
+      else if (cfg.schoolCode && !cfg.vicePrincipalCode) valid = safeEqual(passcode, cfg.schoolCode);
+    } else if (requestedRole === 'vice_principal') {
+      if (cfg.vicePrincipalCode) valid = safeEqual(passcode, cfg.vicePrincipalCode);
+      else if (cfg.schoolCode) valid = safeEqual(passcode, cfg.schoolCode);
+    } else if (requestedRole === 'student_vp') {
+      if (cfg.studentVpCode) valid = safeEqual(passcode, cfg.studentVpCode);
+      else if (cfg.vicePrincipalCode) valid = safeEqual(passcode, cfg.vicePrincipalCode);
+      else if (cfg.schoolCode) valid = safeEqual(passcode, cfg.schoolCode);
+    }
+
+    if (!valid) {
+      return res.status(401).json({
+        ok: false,
+        error: 'رمز الدخول غير صحيح لهذا الدور الوظيفي. راجع مدير النظام أو متغيرات Vercel.'
+      });
+    }
+
+    const sessionPayload = {
+      uid: `${requestedRole}_${crypto.createHash('sha256').update(displayName).digest('hex').slice(0, 8)}`,
+      role: requestedRole,
+      roleLabel: ROLE_LABELS[requestedRole],
+      name: displayName,
+      iat: Date.now(),
+      exp: Date.now() + SESSION_TTL_MS
+    };
+
+    const token = signSessionToken(sessionPayload, cfg.sessionSecret);
+    await writeAuditLog(cfg, {
+      recordId: '',
+      recordName: 'النظام السحابي',
+      action: 'login',
+      summary: `تسجيل دخول بصلاحية (${ROLE_LABELS[requestedRole]})`,
+      changes: [],
+      actorName: displayName,
+      actorRole: requestedRole
+    });
+
+    return res.status(200).json({
+      ok: true,
+      token,
+      user: sessionPayload
+    });
+  }
+
+  // 3. التحقق من صحة الجلسة لجميع العمليات المحمية
+  const authHeader = String(req.headers['authorization'] || '');
+  const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const token = bearerToken || String(req.headers['x-cloud-token'] || '').trim();
+  const session = verifySessionToken(token, cfg.sessionSecret);
+
+  if (!session) {
+    return res.status(401).json({
+      ok: false,
+      requiresAuth: true,
+      error: 'انتهت جلسة العمل السحابية أو لم يتم تسجيل الدخول بصلاحية (مدير / وكيل).'
+    });
+  }
+
+  const isPrincipal = session.role === 'principal';
+
+  try {
+    // 4. جلب جميع السجلات وإعدادات المدرسة
+    if (action === 'pull_all') {
+      const [recordsRows, settingsRows, auditRows] = await Promise.all([
+        sbFetch(cfg, 'eval_records?select=*&order=updated_at.desc&limit=500'),
+        sbFetch(cfg, 'eval_school_settings?id=eq.main&select=*&limit=1'),
+        sbFetch(cfg, 'eval_audit_logs?select=*&order=created_at.desc&limit=200')
+      ]);
+
+      const records = (Array.isArray(recordsRows) ? recordsRows : []).map(row => ({
+        ...(row.record_json || {}),
+        id: row.id,
+        name: row.teacher_name,
+        subject: row.subject,
+        modelKey: row.model_key,
+        stage: row.stage,
+        workflowStatus: row.workflow_status,
+        verifyCode: row.verify_code || row.record_json?.verifyCode || '',
+        version: row.version || 1,
+        submittedBy: row.submitted_by || '',
+        submittedAt: row.submitted_at || '',
+        approvedBy: row.approved_by || '',
+        approvedAt: row.approved_at || '',
+        approvedAtHijri: row.approved_at_hijri || '',
+        reviewNote: row.review_note || '',
+        lastModifiedBy: row.last_modified_by || '',
+        lastModifiedRole: row.last_modified_role || '',
+        updatedAt: row.updated_at || new Date().toISOString()
+      }));
+
+      const settings = Array.isArray(settingsRows) ? settingsRows[0] : null;
+      const auditLogs = (Array.isArray(auditRows) ? auditRows : []).map(a => ({
+        id: a.id,
+        recordId: a.record_id,
+        recordName: a.record_name,
+        action: a.action,
+        summary: a.summary,
+        changes: Array.isArray(a.changes_json) ? a.changes_json : [],
+        actorName: a.actor_name,
+        actorRole: a.actor_role,
+        hijriDateTime: a.hijri_datetime,
+        timestampIso: a.created_at
+      }));
+
+      return res.status(200).json({
+        ok: true,
+        user: session,
+        records,
+        schoolMeta: settings?.school_meta || null,
+        branding: settings?.branding || null,
+        auditLogs
+      });
+    }
+
+    // 5. حفظ أو تحديث سجل تقييم مع إنفاذ صلاحيات RBAC وسجل التدقيق
+    if (action === 'upsert_record') {
+      const incoming = body.record;
+      if (!incoming || !incoming.id || !(incoming.name || '').trim()) {
+        return res.status(400).json({ ok: false, error: 'بيانات السجل غير مكتملة (المعرّف والاسم مطلوبان).' });
+      }
+
+      const existingRows = await sbFetch(
+        cfg,
+        `eval_records?id=eq.${encodeURIComponent(incoming.id)}&select=*&limit=1`
+      );
+      const existing = Array.isArray(existingRows) ? existingRows[0] : null;
+
+      if (existing && existing.workflow_status === 'approved' && !isPrincipal) {
+        return res.status(403).json({
+          ok: false,
+          error: 'هذا السجل معتمد نهائيًا ومقفل ضد التعديل. فقط مدير المدرسة يمكنه إعادة فتحه.'
+        });
+      }
+
+      const cleanedJson = stripHeavyBase64(incoming);
+      const nextStatus = existing?.workflow_status || 'draft';
+      const safeStatus = VALID_WORKFLOW_STATUSES.includes(nextStatus) ? nextStatus : 'draft';
+      const verifyCode = existing?.verify_code || cleanedJson.verifyCode || generateVerifyCode();
+      const scoreInfo = computeServerWeightedScore(cleanedJson);
+      const nextVersion = existing ? Number(existing.version || 1) + 1 : 1;
+
+      cleanedJson.workflowStatus = safeStatus;
+      cleanedJson.verifyCode = verifyCode;
+      cleanedJson.version = nextVersion;
+      cleanedJson.lastModifiedBy = session.name;
+      cleanedJson.lastModifiedRole = session.role;
+
+      const rowPayload = {
+        id: String(incoming.id),
+        teacher_name: String(incoming.name).trim(),
+        subject: String(incoming.subject || '').trim(),
+        model_key: String(incoming.modelKey || 'teacher'),
+        stage: ['planning', 'midyear', 'final'].includes(incoming.stage) ? incoming.stage : 'midyear',
+        workflow_status: safeStatus,
+        verify_code: verifyCode,
+        weighted_score: scoreInfo.score,
+        rating_band: scoreInfo.band,
+        version: nextVersion,
+        record_json: cleanedJson,
+        submitted_by: existing?.submitted_by || cleanedJson.submittedBy || '',
+        submitted_at: existing?.submitted_at || null,
+        approved_by: existing?.approved_by || '',
+        approved_at: existing?.approved_at || null,
+        approved_at_hijri: existing?.approved_at_hijri || '',
+        review_note: existing?.review_note || cleanedJson.reviewNote || '',
+        last_modified_by: session.name,
+        last_modified_role: session.role
+      };
+
+      await sbFetch(cfg, 'eval_records?on_conflict=id', {
+        method: 'POST',
+        prefer: 'resolution=merge-duplicates,return=representation',
+        body: JSON.stringify(rowPayload)
+      });
+
+      const diffs = existing ? buildRecordDiffs(existing.record_json, cleanedJson) : [];
+      await writeAuditLog(cfg, {
+        recordId: rowPayload.id,
+        recordName: rowPayload.teacher_name,
+        action: existing ? 'update_record' : 'create_record',
+        summary: existing
+          ? `تحديث السجل (نسخة ${nextVersion}) — الموزون: ${scoreInfo.score.toFixed(2)}/5`
+          : `إنشاء وحفظ سجل جديد — الموزون: ${scoreInfo.score.toFixed(2)}/5`,
+        changes: diffs,
+        actorName: session.name,
+        actorRole: session.role
+      });
+
+      return res.status(200).json({
+        ok: true,
+        record: { ...cleanedJson, updatedAt: new Date().toISOString() },
+        verifyCode,
+        version: nextVersion,
+        weightedScore: scoreInfo.score,
+        ratingBand: scoreInfo.band
+      });
+    }
+
+    // 6. تغيير حالة سير عمل الاعتماد (إرسال للاعتماد / اعتماد نهائي / إعادة للمراجعة / إعادة فتح)
+    if (action === 'change_status') {
+      const recordId = String(body.recordId || '').trim();
+      const targetStatus = String(body.targetStatus || '').trim();
+      const reviewNote = String(body.reviewNote || '').trim();
+
+      if (!recordId || !VALID_WORKFLOW_STATUSES.includes(targetStatus)) {
+        return res.status(400).json({ ok: false, error: 'بيانات تغيير الحالة غير صالحة.' });
+      }
+
+      const existingRows = await sbFetch(
+        cfg,
+        `eval_records?id=eq.${encodeURIComponent(recordId)}&select=*&limit=1`
+      );
+      const existing = Array.isArray(existingRows) ? existingRows[0] : null;
+      if (!existing) {
+        return res.status(404).json({ ok: false, error: 'لم يُعثر على السجل في قاعدة البيانات السحابية. احفظه أولًا.' });
+      }
+
+      // إنفاذ صلاحيات الاعتماد وإعادة الفتح لمدير المدرسة فقط
+      if (['approved', 'returned'].includes(targetStatus) && !isPrincipal) {
+        return res.status(403).json({ ok: false, error: 'صلاحية الاعتماد النهائي أو إعادة السجل للمراجعة مقتصرة على مدير المدرسة فقط.' });
+      }
+      if (existing.workflow_status === 'approved' && !isPrincipal) {
+        return res.status(403).json({ ok: false, error: 'فقط مدير المدرسة يمكنه إعادة فتح سجل معتمد نهائيًا.' });
+      }
+
+      const nowIso = new Date().toISOString();
+      const hijriNow = getHijriDateString();
+      const verifyCode = existing.verify_code || generateVerifyCode();
+      const nextVersion = Number(existing.version || 1) + 1;
+      const updatedJson = {
+        ...(existing.record_json || {}),
+        workflowStatus: targetStatus,
+        verifyCode,
+        reviewNote,
+        version: nextVersion,
+        lastModifiedBy: session.name,
+        lastModifiedRole: session.role
+      };
+
+      const patch = {
+        workflow_status: targetStatus,
+        verify_code: verifyCode,
+        review_note: reviewNote,
+        version: nextVersion,
+        last_modified_by: session.name,
+        last_modified_role: session.role
+      };
+
+      if (targetStatus === 'submitted') {
+        patch.submitted_by = session.name;
+        patch.submitted_at = nowIso;
+        updatedJson.submittedBy = session.name;
+        updatedJson.submittedAt = nowIso;
+      } else if (targetStatus === 'approved') {
+        patch.approved_by = session.name;
+        patch.approved_at = nowIso;
+        patch.approved_at_hijri = hijriNow;
+        updatedJson.approvedBy = session.name;
+        updatedJson.approvedAt = nowIso;
+        updatedJson.approvedAtHijri = hijriNow;
+      } else if (targetStatus === 'draft' && existing.workflow_status === 'approved') {
+        patch.approved_by = '';
+        patch.approved_at = null;
+        patch.approved_at_hijri = '';
+        updatedJson.approvedBy = '';
+        updatedJson.approvedAt = '';
+        updatedJson.approvedAtHijri = '';
+      }
+
+      patch.record_json = updatedJson;
+
+      await sbFetch(cfg, `eval_records?id=eq.${encodeURIComponent(recordId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify(patch)
+      });
+
+      const statusLabels = {
+        submitted: 'إرسال السجل للاعتماد',
+        approved: 'اعتماد نهائي وإصدار رمز التحقق QR',
+        returned: 'إعادة السجل للمراجعة بملاحظة',
+        draft: existing.workflow_status === 'approved' ? 'إعادة فتح السجل المعتمد للتعديل' : 'إرجاع السجل إلى مسودة'
+      };
+
+      await writeAuditLog(cfg, {
+        recordId,
+        recordName: existing.teacher_name,
+        action: `status_${targetStatus}`,
+        summary: `${statusLabels[targetStatus] || targetStatus}${reviewNote ? ` — ملاحظة: ${reviewNote}` : ''}`,
+        changes: [{ field: 'workflowStatus', from: existing.workflow_status, to: targetStatus }],
+        actorName: session.name,
+        actorRole: session.role
+      });
+
+      return res.status(200).json({
+        ok: true,
+        record: { ...updatedJson, updatedAt: nowIso },
+        verifyCode,
+        workflowStatus: targetStatus,
+        approvedBy: patch.approved_by ?? existing.approved_by,
+        approvedAtHijri: patch.approved_at_hijri ?? existing.approved_at_hijri
+      });
+    }
+
+    // 7. حذف سجل (للمدير فقط — ويوثّق في سجل التدقيق)
+    if (action === 'delete_record') {
+      const recordId = String(body.recordId || '').trim();
+      if (!recordId) return res.status(400).json({ ok: false, error: 'معرّف السجل مطلوب.' });
+
+      const existingRows = await sbFetch(
+        cfg,
+        `eval_records?id=eq.${encodeURIComponent(recordId)}&select=id,teacher_name,workflow_status&limit=1`
+      );
+      const existing = Array.isArray(existingRows) ? existingRows[0] : null;
+      if (!existing) return res.status(200).json({ ok: true, deleted: true });
+
+      if (!isPrincipal && existing.workflow_status !== 'draft') {
+        return res.status(403).json({ ok: false, error: 'لا يُسمح للوكيل بحذف سجل مرسل أو معتمد؛ هذه الصلاحية لمدير المدرسة فقط.' });
+      }
+
+      await sbFetch(cfg, `eval_records?id=eq.${encodeURIComponent(recordId)}`, {
+        method: 'DELETE',
+        prefer: 'return=minimal'
+      });
+
+      await writeAuditLog(cfg, {
+        recordId,
+        recordName: existing.teacher_name,
+        action: 'delete_record',
+        summary: `حذف سجل «${existing.teacher_name}» (كان بحالة: ${existing.workflow_status})`,
+        changes: [],
+        actorName: session.name,
+        actorRole: session.role
+      });
+
+      return res.status(200).json({ ok: true, deleted: true });
+    }
+
+    // 8. حفظ إعدادات المدرسة والشعارات والتوقيعات الدائمة سحابيًا (للمدير فقط)
+    if (action === 'save_school_settings') {
+      if (!isPrincipal) {
+        return res.status(403).json({ ok: false, error: 'تعديل الإعدادات والهوية الرسمية للمدرسة متاح لمدير المدرسة فقط.' });
+      }
+      await sbFetch(cfg, 'eval_school_settings?on_conflict=id', {
+        method: 'POST',
+        prefer: 'resolution=merge-duplicates,return=minimal',
+        body: JSON.stringify({
+          id: 'main',
+          school_meta: body.schoolMeta || {},
+          branding: body.branding || {},
+          updated_by: session.name,
+          updated_role: session.role
+        })
+      });
+
+      await writeAuditLog(cfg, {
+        recordId: 'main',
+        recordName: body.schoolMeta?.schoolName || 'إعدادات المدرسة',
+        action: 'update_settings',
+        summary: 'تحديث بيانات المدرسة والشعارات أو التوقيعات الرسمية سحابيًا',
+        changes: [],
+        actorName: session.name,
+        actorRole: session.role
+      });
+
+      return res.status(200).json({ ok: true });
+    }
+
+    // 9. جلب سجل التدقيق (Audit Log)
+    if (action === 'list_audit_logs') {
+      const recordId = String(body.recordId || '').trim();
+      const query = recordId
+        ? `eval_audit_logs?record_id=eq.${encodeURIComponent(recordId)}&select=*&order=created_at.desc&limit=150`
+        : 'eval_audit_logs?select=*&order=created_at.desc&limit=200';
+      const rows = await sbFetch(cfg, query);
+      return res.status(200).json({
+        ok: true,
+        auditLogs: (Array.isArray(rows) ? rows : []).map(a => ({
+          id: a.id,
+          recordId: a.record_id,
+          recordName: a.record_name,
+          action: a.action,
+          summary: a.summary,
+          changes: Array.isArray(a.changes_json) ? a.changes_json : [],
+          actorName: a.actor_name,
+          actorRole: a.actor_role,
+          hijriDateTime: a.hijri_datetime,
+          timestampIso: a.created_at
+        }))
+      });
+    }
+
+    return res.status(400).json({ ok: false, error: `إجراء غير معروف: ${action}` });
+  } catch (err) {
+    return res.status(err.status && err.status >= 400 && err.status < 600 ? err.status : 502).json({
+      ok: false,
+      error: err.message || 'خطأ أثناء الاتصال بقاعدة البيانات السحابية.'
+    });
+  }
+}
