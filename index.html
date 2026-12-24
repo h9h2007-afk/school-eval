@@ -6,165 +6,224 @@
   <title>منصة تقييم الأداء الوظيفي — وزارة التعليم السعودية</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
-    body { font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif; }
-    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 1rem; padding: 1rem; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); }
- 
-    @media screen {
-      body { background: #f1f6f5 !important; color:#183a3a; }
-      header { background: linear-gradient(120deg,#073b3b,#075e54) !important; padding: 24px 16px !important; }
-      header h1 { font-size: clamp(20px,3vw,30px) !important; letter-spacing:-.4px; }
-      header button { background:#ffffff18 !important; border:1px solid #ffffff35; padding:10px 15px !important; }
-      header button:hover { background:#ffffff30 !important; }
-      main, header > div { max-width: 1440px !important; }
-      main { padding: clamp(12px,2.5vw,32px) !important; }
-      .card { border-radius:18px; padding:20px; border-color:#dce8e5; box-shadow:0 5px 20px #16483b09; }
-      button,input,select { min-height:38px; }
-      button { transition: background .15s, box-shadow .15s; }
-      button:focus-visible,input:focus-visible,select:focus-visible { outline:3px solid #0d9488; outline-offset:2px; }
-      .overview { display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:12px; }
-      .overview > div { background:white; border:1px solid #dce8e5; border-top:3px solid #0d9488; padding:16px; border-radius:14px; }
-      .overview strong { display:block; font-size:28px; color:#075e54; font-variant-numeric:tabular-nums; }
-      .overview span { font-size:13px; color:#526764; }
-    }
-    @media print {
-      .no-print { display: none !important; }
-      body { background: #fff !important; }
-      header { background: #fff !important; color: #0f172a !important; border-bottom: 2px solid #064e3b; box-shadow: none !important; }
+    :root{--navy:#1D2739;--blue:#4D7DB3;--green:#4BA46E;--teal:#3CB5B1;--ink:#27364a;--muted:#637287;--line:#dfe7ed;--paper:#fff;--canvas:#f4f7fa;--accent:#26745a;--radius:18px}
+    *{box-sizing:border-box}
+    .hidden{display:none!important}
+    html{scroll-behavior:smooth}
+    body{margin:0;font-family:"Helvetica Neue","Noto Sans Arabic","Segoe UI",Tahoma,Arial,sans-serif;background:var(--canvas);color:var(--ink);line-height:1.65}
+    button,input,select{font:inherit}
+    button{cursor:pointer;transition:background .16s,box-shadow .16s,transform .16s}
+    button:disabled{cursor:not-allowed;opacity:.55}
+    button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #4D7DB3;outline-offset:3px}
+    input,select{background:#fff;color:var(--navy);border:1px solid #dce4eb!important;min-height:42px}
+    input::placeholder{color:#718196}
+    .identity-strip{height:5px;background:linear-gradient(to right,var(--blue),var(--teal),var(--green))}
+    .site-header{background:white;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:30;box-shadow:0 3px 18px #1d273906}
+    .site-header-inner{max-width:1600px;margin:auto;padding:15px clamp(16px,3vw,40px);display:flex;align-items:center;justify-content:space-between;gap:20px}
+    .brand{display:flex;align-items:center;gap:16px;min-width:0}
+    .brand-logo{width:110px;min-width:96px;min-height:56px;display:grid;place-items:center;border-left:1px solid var(--line);padding-left:14px}
+    .brand-logo img{max-width:100%;max-height:67px;object-fit:contain}
+    .brand-fallback{font-size:12px;color:var(--accent);text-align:center;line-height:1.4;font-weight:800}
+    .brand-kicker{font-size:12px;color:var(--muted);font-weight:600}
+    .brand h1{font-size:clamp(18px,2vw,25px);font-weight:800;color:var(--navy);line-height:1.4;margin:3px 0}
+    .account-actions{display:flex;align-items:center;gap:10px;flex-shrink:0}
+    .account-button{display:flex;align-items:center;text-align:right;gap:10px;background:#f3f7fc;border:1px solid #e0e8f0;border-radius:12px;padding:8px 13px;min-height:44px;color:var(--navy)}
+    .account-dot{width:10px;height:10px;border-radius:50%;background:#8291a0;box-shadow:0 0 0 4px #e2e8f0}
+    .account-dot.is-connected{background:#218754;box-shadow:0 0 0 4px #e0f3e7}
+    .account-meta{display:grid;line-height:1.5}
+    .account-meta strong{font-size:13px;max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .account-meta small{font-size:11px;color:var(--muted)}
+    .app-shell{display:grid;grid-template-columns:248px minmax(0,1fr);max-width:1600px;margin:auto;min-height:calc(100vh - 100px)}
+    .sidebar{background:#fff;border-left:1px solid var(--line);padding:26px 15px;position:sticky;top:100px;height:calc(100vh - 100px);display:flex;flex-direction:column;gap:23px}
+    .nav-title{font-weight:800;font-size:12px;color:var(--muted);padding:0 12px;margin-bottom:8px}
+    .nav-group{display:grid;gap:6px}
+    .nav-item{width:100%;display:flex;align-items:center;gap:12px;min-height:46px;padding:10px 12px;border-radius:10px;color:var(--ink);background:transparent;border:1px solid transparent;text-align:right;font-size:14px;font-weight:700}
+    .nav-item:hover{background:#f4f7fa}
+    .nav-item[aria-current="page"]{background:#eaf4ed;color:#205b42;border-color:#d9eade;border-right:4px solid var(--green);padding-right:9px}
+    .nav-icon{display:grid;place-items:center;font-size:16px;min-width:25px;color:#4D7DB3;font-weight:800}
+    .side-foot{margin-top:auto;border-top:1px solid var(--line);padding:15px 10px 0;color:var(--muted);font-size:11px;line-height:1.7}
+    .side-foot a{text-decoration:underline;color:#315f96}
+    .workspace{min-width:0;padding:clamp(16px,2.6vw,36px);display:flex;flex-direction:column;gap:18px}
+    .card{background:white;border:1px solid var(--line);border-radius:var(--radius);padding:20px;box-shadow:0 4px 18px #1d273905}
+    .hero{background:var(--navy);color:white;border-radius:20px;padding:26px 28px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:24px;position:relative;overflow:hidden}
+    .hero:before{content:"";position:absolute;inset:0 0 auto;height:5px;background:linear-gradient(to right,var(--blue),var(--teal),var(--green))}
+    .hero h2{font-size:clamp(23px,3vw,35px);line-height:1.4;letter-spacing:-.35px;margin:5px 0 6px;font-weight:800}
+    .hero p{font-size:13px;color:#cdd9e8;margin:0}
+    .hero-kicker{font-size:12px;color:#a8dcb9;font-weight:700}
+    .hero-score{border-right:1px solid #ffffff30;padding:3px 22px 3px 0;min-width:200px;display:grid;gap:5px}
+    .hero-score small{font-size:12px;color:#cdd9e8}
+    .hero-score strong{font-size:24px;font-weight:800;line-height:1.25}
+    .hero-score span{font-size:13px;color:#c8e4d5}
+    .primary-button{background:#26745a;color:#fff;border:1px solid #26745a;border-radius:10px;padding:10px 17px;min-height:43px;font-size:13px;font-weight:800}
+    .primary-button:hover{background:#1e5e49}
+    .secondary-button{background:white;color:#2a4d72;border:1px solid #cddbe8;border-radius:10px;padding:10px 15px;min-height:43px;font-weight:750;font-size:13px}
+    .secondary-button:hover{background:#eef4f8}
+    .teacher-card h2,.section-title{font-size:17px;color:var(--navy);font-weight:800;margin:0 0 9px}
+    .teacher-card{display:grid;gap:16px}
+    .teacher-fields{display:grid;grid-template-columns:minmax(180px,1.8fr) minmax(120px,1fr) minmax(150px,1.2fr);gap:12px}
+    .teacher-fields label{font-size:12px;font-weight:700;color:var(--muted);display:grid;gap:4px}
+    .teacher-fields input,.teacher-fields select{width:100%;border-radius:10px;padding:9px 12px;font-size:14px}
+    .teacher-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+    .teacher-actions p{font-size:12px;color:var(--muted);margin:0}
+    .overview{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+    .overview>div{background:#fff;border:1px solid var(--line);padding:17px 18px;border-radius:16px;position:relative;min-height:112px;display:flex;flex-direction:column;gap:7px;border-top:3px solid var(--metric,var(--green))}
+    .overview strong{display:block;font-size:29px;line-height:1.2;color:var(--navy);font-variant-numeric:tabular-nums;font-weight:800}
+    .overview span{font-size:12px;color:var(--muted);font-weight:650}
+    .overview>div:nth-child(2){--metric:#4D7DB3}.overview>div:nth-child(3){--metric:#BEB39A}.overview>div:nth-child(4){--metric:#3CB5B1}
+    .section-head{display:flex;justify-content:space-between;gap:15px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+    .section-head h2{margin:0;color:var(--navy);font-size:17px;font-weight:800}
+    .section-head p{margin:0;color:var(--muted);font-size:12px}
+    .performance-panel{padding:0;overflow:hidden}
+    .performance-panel>summary{padding:17px 20px;cursor:pointer;color:var(--navy);font-weight:800;list-style:none;display:flex;justify-content:space-between;align-items:center}
+    .performance-panel>summary:after{content:"＋";color:#4D7DB3}
+    .performance-panel[open]>summary:after{content:"−"}
+    .performance-panel .performance-content{padding:0 20px 20px}
+    #performanceBars>div{background:#f8fafc;border-color:#e7edf2}
+    .guide-note{border-right:3px solid var(--teal);background:#eaf3f5;padding:12px 15px;border-radius:9px;font-size:12px;color:#3a5867}
+    #tabContent>.card.bg-slate-900{background:#eaf2f8!important;border-color:#d8e5ef;color:var(--navy)!important;box-shadow:none}
+    #tabContent>.card.bg-slate-900 .text-slate-200,#tabContent>.card.bg-slate-900 .text-emerald-300{color:#315775!important}
+    #tabContent .bg-indigo-700,#tabContent .bg-indigo-600{background:#365f91!important}
+    #tabContent .bg-indigo-50\/70{background:#f2f7fb!important;border-color:#d5e3f0!important}
+    #tabContent>.card .w-8.h-8{min-width:38px;min-height:38px;border-radius:9px!important;border:1px solid #dce4eb}
+    #tabContent>.card .bg-emerald-700{background:#26745a!important}
+    #tabContent .text-indigo-950{color:var(--navy)!important}
+    #tabContent .card{padding:18px 20px}
+    #tabContent details summary{cursor:pointer}
+    .modal-shell{background:#1d27398a!important;backdrop-filter:blur(3px)}
+    .modal-shell>div{max-height:94vh;overflow:auto;border-radius:20px!important;border:1px solid #e7edf2}
+    .modal-shell h3{color:var(--navy)!important;font-size:18px!important}
+    .modal-close{color:#40516a!important;background:#eff3f7!important;border:1px solid #e1e8ef!important;border-radius:9px!important;padding:8px 14px!important}
+    .cloud-form{display:grid;gap:13px}
+    .cloud-form label{display:grid;gap:5px;color:var(--muted);font-size:12px;font-weight:700}
+    .cloud-form input,.cloud-form select{border-radius:11px;padding:11px 12px;font-size:14px;width:100%}
+    .cloud-connected{padding:15px;border-radius:14px;background:#edf7f1;border:1px solid #d6eadb;color:#205c43;display:grid;gap:9px}
+    .cloud-connected strong{font-size:15px}
+    .report-overlay{position:fixed;inset:0;background:#1d2739b8;backdrop-filter:blur(3px);z-index:80;overflow:auto;padding:22px}
+    .report-overlay.hidden{display:none!important}
+    .report-controls{max-width:900px;margin:0 auto 16px;padding:14px 16px;border-radius:14px;background:#fff;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;position:sticky;top:0;z-index:1;box-shadow:0 6px 20px #0002}
+    .report-controls select{border-radius:8px;padding:6px 9px;font-size:13px}
+    .report-paper{width:min(100%,210mm);margin:0 auto 22px;background:#fff;color:var(--navy);font-size:11px;line-height:1.65;padding:12mm;box-shadow:0 8px 32px #0003;min-height:250mm;direction:rtl;text-align:right}
+    .report-topline{height:5px;background:linear-gradient(to right,var(--blue),var(--teal),var(--green));margin-bottom:14px}
+    .report-head{display:flex;align-items:center;justify-content:space-between;gap:18px;border-bottom:1px solid #dfe7ed;padding-bottom:12px;margin-bottom:15px}
+    .report-logo{max-width:100px;max-height:65px;object-fit:contain}
+    .report-school{font-size:11px;color:#52647b;font-weight:600;line-height:1.6}
+    .report-title{font-size:23px;font-weight:850;line-height:1.35;margin:0 0 5px}
+    .report-sub{color:#5c6e82;font-size:11px;margin:0 0 14px}
+    .report-meta{display:grid;grid-template-columns:2fr 1.2fr 1fr;gap:8px;padding:10px 12px;border:1px solid #dfe7ed;border-radius:10px;margin-bottom:14px;background:#f6f8fa}
+    .report-meta div{min-width:0;overflow-wrap:anywhere}
+    .report-meta span{display:block;color:#637287;font-size:10px}
+    .report-meta strong{font-size:12px}
+    .report-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 14px}
+    .report-kpi{padding:9px;border:1px solid #dfe7ed;border-top:3px solid var(--green);border-radius:8px;min-height:64px}
+    .report-kpi:nth-child(2){border-top-color:var(--blue)}.report-kpi:nth-child(3){border-top-color:var(--teal)}.report-kpi:nth-child(4){border-top-color:#BEB39A}
+    .report-kpi small{display:block;color:#637287;font-size:10px}
+    .report-kpi strong{font-size:17px;color:#1D2739;font-weight:800;line-height:1.3}
+    .report-heading{font-size:15px;font-weight:800;margin:17px 0 8px;padding-right:8px;border-right:3px solid var(--green);line-height:1.45}
+    .report-table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:10.5px;line-height:1.45}
+    .report-table th{background:#1D2739;color:#fff;text-align:right;padding:7px 6px;font-weight:700}
+    .report-table td{border-bottom:1px solid #dfe7ed;padding:7px 6px;vertical-align:middle;overflow-wrap:anywhere}
+    .report-table tbody tr:nth-child(even){background:#f5f8fb}
+    .report-table .num{text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}
+    .report-pill{display:inline-block;padding:2px 5px;border-radius:5px;background:#e7f3eb;color:#205b42;font-weight:800}
+    .report-pill.provisional{background:#fbf3df;color:#775817}
+    .report-confidence{height:4px;border-radius:5px;background:#e1e8ee;overflow:hidden;margin-top:4px}
+    .report-confidence i{display:block;height:4px;background:#4D7DB3}
+    .report-note{font-size:10px;color:#495c70;background:#edf3f7;border-right:3px solid #4D7DB3;margin:12px 0;padding:8px 10px;overflow-wrap:anywhere}
+    .report-detail{border:1px solid #dfe7ed;border-radius:9px;padding:10px 12px;margin:9px 0;overflow-wrap:anywhere}
+    .report-detail h3{font-size:13px;margin:0 0 7px;color:#1D2739;line-height:1.5}
+    .report-detail p{margin:4px 0}
+    .report-detail ul{padding-right:17px;margin:4px 0;list-style:disc}
+    .report-detail .evidence-list{font-size:10px;color:#4d6178}
+    .report-sign{display:grid;grid-template-columns:1fr 1fr;gap:32px;margin-top:19px;text-align:center}
+    .report-sign div{padding:8px 0 0;min-height:54px;border-top:1px solid #bfcbd5;font-size:11px}
+    .report-footer{text-align:center;color:#67768a;font-size:9px;margin-top:14px;border-top:1px solid #dfe7ed;padding-top:7px}
+    @media(max-width:1050px){.app-shell{grid-template-columns:195px minmax(0,1fr)}.sidebar{padding:20px 10px}.overview{grid-template-columns:repeat(2,minmax(0,1fr))}.teacher-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.teacher-fields label:last-child{grid-column:1/-1}}
+    @media(max-width:720px){.site-header{position:static}.site-header-inner{padding:13px 14px;align-items:flex-start;flex-wrap:wrap;gap:12px}.brand-logo{width:77px;min-width:68px;padding-left:8px}.brand-logo img{max-height:48px}.brand{gap:10px}.brand h1{font-size:18px}.brand-kicker{font-size:10px}.account-actions{width:100%;justify-content:space-between}.account-button{flex:1}.app-shell{display:flex;flex-direction:column}.sidebar{position:static;height:auto;border:0;border-bottom:1px solid var(--line);padding:10px 12px;display:grid;gap:7px}.nav-title,.side-foot{display:none}.nav-group{display:flex;gap:6px;overflow-x:auto;scrollbar-width:thin}.nav-item{width:auto;min-width:max-content;font-size:12px;min-height:38px;padding:7px 9px;gap:5px}.nav-icon{min-width:14px;font-size:14px}.workspace{padding:12px;gap:12px}.hero{padding:22px 16px;grid-template-columns:1fr;gap:10px}.hero-score{border:0;border-top:1px solid #ffffff35;padding:10px 0 0;min-width:0}.hero-score strong{font-size:20px}.teacher-fields{grid-template-columns:1fr}.overview>div{padding:13px;min-height:95px}.overview strong{font-size:24px}.card,#tabContent .card{padding:14px}.performance-panel{padding:0}.report-overlay{padding:8px}.report-controls{padding:9px}.report-paper{padding:6mm;min-height:0}.report-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.report-table{font-size:9px}.report-table th,.report-table td{padding:5px 3px}.report-meta{grid-template-columns:1fr 1fr}}
+    @page{size:A4 portrait;margin:12mm 12mm 13mm}
+    @media print{
+      html,body{margin:0!important;padding:0!important;background:white!important;color:#1D2739!important;font-size:11pt}
+      body>*:not(#reportModal){display:none!important}
+      #reportModal,#reportModal.hidden{display:block!important;position:static!important;background:white!important;overflow:visible!important;padding:0!important;backdrop-filter:none!important}
+      .report-controls{display:none!important}
+      .report-paper{box-shadow:none!important;width:100%!important;min-height:0!important;margin:0!important;padding:0!important;font-size:10pt!important}
+      .report-paper *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
+      .report-kpis{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+      .report-meta{grid-template-columns:2fr 1.2fr 1fr!important}
+      .report-head,.report-kpis,.report-meta,.report-sign,.report-note{break-inside:avoid}
+      .report-table{font-size:9pt!important}
+      .report-table thead{display:table-header-group}
+      .report-table tr{break-inside:avoid}
+      .report-heading{break-after:avoid}
+      .report-detail{break-inside:avoid;page-break-inside:avoid}
+      .report-detail.long{break-inside:auto}
+      .report-section-new{break-before:page}
+      .report-footer{break-inside:avoid}
     }
   </style>
 </head>
 <body class="bg-slate-50 text-slate-900 min-h-screen">
-  <header class="bg-emerald-950 text-white px-4 py-3 shadow">
-    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
-      <div class="flex items-center gap-3">
-        <div class="bg-white rounded-xl p-1.5 shadow-sm flex items-center justify-center shrink-0">
-          <!-- شعار وزارة التعليم SVG مدمج للظهور الفوري في المعاينة والطباعة -->
-          <div id="moeLogoDefault" class="h-11 sm:h-12 flex items-center gap-2 px-1" aria-label="شعار وزارة التعليم">
-            <svg viewBox="0 0 260 132" class="h-full w-auto" role="img" aria-label="شعار وزارة التعليم">
-              <defs>
-                <linearGradient id="moeTealGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stop-color="#2b9b7d" />
-                  <stop offset="100%" stop-color="#35a776" />
-                </linearGradient>
-                <linearGradient id="moeGreenGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stop-color="#36a775" />
-                  <stop offset="100%" stop-color="#45b35d" />
-                </linearGradient>
-              </defs>
-              <!-- القوس الأيسر (تدرج أخضر مائل للفيروزي) -->
-              <g fill="url(#moeTealGrad)">
-                <circle cx="34" cy="20" r="8.2" /><circle cx="55" cy="22" r="7.9" /><circle cx="75" cy="26" r="7.4" />
-                <circle cx="94" cy="33" r="6.7" /><circle cx="111" cy="43" r="5.7" /><circle cx="123" cy="56" r="4.5" />
-                <circle cx="34" cy="39" r="7.1" /><circle cx="55" cy="41" r="6.8" /><circle cx="75" cy="45" r="6.3" />
-                <circle cx="94" cy="52" r="5.6" /><circle cx="110" cy="62" r="4.6" /><circle cx="128" cy="70" r="3.8" />
-                <circle cx="34" cy="57" r="5.8" /><circle cx="55" cy="59" r="5.5" /><circle cx="75" cy="63" r="5.0" />
-                <circle cx="93" cy="71" r="4.2" /><circle cx="107" cy="80" r="3.3" />
-              </g>
-              <!-- القوس الأيمن (تدرج أخضر) -->
-              <g fill="url(#moeGreenGrad)">
-                <circle cx="226" cy="20" r="8.2" /><circle cx="205" cy="22" r="7.9" /><circle cx="185" cy="26" r="7.4" />
-                <circle cx="166" cy="33" r="6.7" /><circle cx="149" cy="43" r="5.7" /><circle cx="137" cy="56" r="4.5" />
-                <circle cx="226" cy="39" r="7.1" /><circle cx="205" cy="41" r="6.8" /><circle cx="185" cy="45" r="6.3" />
-                <circle cx="166" cy="52" r="5.6" /><circle cx="150" cy="62" r="4.6" /><circle cx="132" cy="70" r="3.8" />
-                <circle cx="226" cy="57" r="5.8" /><circle cx="205" cy="59" r="5.5" /><circle cx="185" cy="63" r="5.0" />
-                <circle cx="167" cy="71" r="4.2" /><circle cx="153" cy="80" r="3.3" />
-              </g>
-              <!-- النقطة المركزية السفلية -->
-              <circle cx="130" cy="83" r="4.3" fill="#32a376" />
-              <!-- النص العربي والإنجليزي -->
-              <text x="130" y="108" text-anchor="middle" font-size="22" font-weight="800" fill="#2d9e77">وزارة التعليم</text>
-              <text x="130" y="126" text-anchor="middle" font-size="13.5" font-weight="600" letter-spacing="1.4" fill="#329c82">Ministry of Education</text>
-            </svg>
-          </div>
-          <img
-            id="moeLogoImg"
-            src=""
-            alt="شعار وزارة التعليم"
-            class="hidden h-11 sm:h-12 w-auto object-contain"
-          />
+  <header class="site-header">
+    <div class="identity-strip"></div>
+    <div class="site-header-inner">
+      <div class="brand">
+        <div class="brand-logo">
+          <img id="moeLogoDefault" src="https://www.moe.gov.sa/assets/logos/moe-logo.png" alt="وزارة التعليم" onerror="this.style.display='none';document.getElementById('moeTextFallback').classList.remove('hidden')" />
+          <img id="moeLogoImg" src="" alt="شعار المدرسة المخصص" class="hidden" />
+          <div id="moeTextFallback" class="brand-fallback hidden">وزارة التعليم<br>Ministry of Education</div>
         </div>
-        <div>
-          <div class="flex flex-wrap items-center gap-2">
-            <h1 class="text-base sm:text-lg font-extrabold">منصة تقييم الأداء الوظيفي</h1>
-            <span class="px-2 py-0.5 rounded-full bg-emerald-900 text-emerald-100 border border-emerald-700 text-[11px] font-bold">
-              🇸🇦 هوية وزارة التعليم السعودية
-            </span>
-          </div>
-          <p class="text-xs text-emerald-200 print:text-slate-600">
-            <span id="hdrSchoolName">المدرسة</span> • <span id="hdrEduOffice">إدارة التعليم</span> • <span id="hdrYear">1448هـ</span>
-          </p>
-          <p class="text-[11px] text-emerald-300/90 print:text-slate-600">
-            مراجعة الشواهد حسب وصف كل مستوى في دليل الأداء الوظيفي
-          </p>
-        </div>
+        <div><div class="brand-kicker"><span id="hdrEduOffice">إدارة التعليم</span> · <span id="hdrYear">1448هـ</span></div><h1>منصة تقييم الأداء الوظيفي</h1><div class="brand-kicker" id="hdrSchoolName">مدرسة كعب بن عمرو الثانوية</div></div>
       </div>
-      <div class="flex flex-wrap items-center gap-2 text-xs no-print">
-        <label class="px-2.5 py-1.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-emerald-100 font-bold cursor-pointer border border-emerald-700">
-          🖼️ شعار مخصص
-          <input id="moeLogoUpload" type="file" accept="image/*" class="hidden" onchange="handleCustomLogoUpload(this)" />
-        </label>
-        <div class="bg-white/95 text-slate-900 px-3 py-1.5 rounded-xl flex flex-wrap items-center gap-3 shadow-sm">
-          <div>الدرجة الموزونة: <strong id="topScoreVal" class="text-emerald-800">0.00 / 5.00</strong></div>
-          <div>التصنيف: <span id="topBandVal" class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-bold">غير مقيم بعد</span></div>
-          <div id="topCountsVal" class="text-slate-600">قوة: 0 • فجوات: 0</div>
-        </div>
-      </div>
-      <div class="flex flex-wrap items-center gap-2 no-print">
-        <button type="button" onclick="switchTab('eval')" class="px-3 py-1.5 rounded-xl bg-emerald-700 text-white text-xs font-bold">التقييم والشواهد</button>
-        <button type="button" onclick="switchTab('gaps')" class="px-3 py-1.5 rounded-xl bg-slate-800 text-white text-xs font-bold">الفجوات والتميز</button>
-        <button type="button" onclick="switchTab('idp')" class="px-3 py-1.5 rounded-xl bg-indigo-700 text-white text-xs font-bold">خطة IDP</button>
-        <button type="button" onclick="openModal('waedImportModal')" class="px-3 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-bold">📥 استيراد واعد</button>
-        <button type="button" onclick="openModal('cloudModal')" class="px-3 py-1.5 rounded-xl bg-sky-700 text-white text-xs font-bold">☁️ السحابة</button>
-        <button type="button" onclick="window.print()" class="px-3 py-1.5 rounded-xl bg-slate-600 text-white text-xs font-bold">🖨️ طباعة</button>
+      <div class="account-actions">
+        <button type="button" onclick="openReport()" class="secondary-button">التقارير والطباعة</button>
+        <button type="button" onclick="openModal('cloudModal')" class="account-button" aria-label="السحابة والحساب">
+          <span class="account-dot" id="accountDot"></span><span class="account-meta"><strong id="accountName">تسجيل الدخول</strong><small id="accountStatus">وضع محلي</small></span><span aria-hidden="true">⌄</span>
+        </button>
       </div>
     </div>
   </header>
+  <div class="app-shell no-print">
+    <aside class="sidebar" aria-label="القائمة الرئيسية">
+      <div><div class="nav-title">إدارة التقييم</div><nav class="nav-group">
+        <button type="button" data-tab="eval" onclick="switchTab('eval')" class="nav-item" aria-current="page"><span class="nav-icon">▦</span>التقييم والشواهد</button>
+        <button type="button" data-tab="gaps" onclick="switchTab('gaps')" class="nav-item"><span class="nav-icon">◉</span>الفجوات والتميز</button>
+        <button type="button" data-tab="idp" onclick="switchTab('idp')" class="nav-item"><span class="nav-icon">↗</span>خطة التطوير الفردية</button>
+      </nav></div>
+      <div><div class="nav-title">السجلات والأدوات</div><nav class="nav-group">
+        <button type="button" onclick="openModal('waedImportModal')" class="nav-item"><span class="nav-icon">↓</span>استيراد واعد</button>
+        <button type="button" onclick="openModal('cloudModal')" class="nav-item"><span class="nav-icon">☁</span>المزامنة السحابية</button>
+        <button type="button" onclick="openReport()" class="nav-item"><span class="nav-icon">▤</span>مركز التقارير</button>
+        <label class="nav-item cursor-pointer"><span class="nav-icon">＋</span>شعار مخصص<input id="moeLogoUpload" type="file" accept="image/*" class="hidden" onchange="handleCustomLogoUpload(this)" /></label>
+      </nav></div>
+      <div class="side-foot"><div id="cloudStatusDot">وضع محلي</div><div id="cloudRoleBadge"></div><div id="buildVersionBadge">الإصدار الحالي</div><a href="https://www.moe.gov.sa/ar/reference-and-support/employee-portal/performance" target="_blank" rel="noopener noreferrer">مرجع إدارة الأداء الوظيفي</a></div>
+    </aside>
+    <main class="workspace">
+      <section class="hero"><div><div class="hero-kicker">الأداء الوظيفي · النمو المهني</div><h2>لوحة تقييم المعلم</h2><p>استيراد الشواهد من واعد، مراجعة عناصر الأداء، وإعداد خطة تطوير فردية.</p></div><div class="hero-score"><small>الدرجة الرسمية المدخلة</small><strong id="topScoreVal">غير مكتمل</strong><span id="topBandVal">غير مقيم بعد</span><small id="topCountsVal">قوة: 0 • فجوات: 0</small></div></section>
+      <section class="teacher-card card"><h2>بيانات المعلم</h2>
+        <div class="teacher-fields">
+          <label>اسم المعلم<input id="teacherNameInput" type="text" placeholder="اسم المعلم / شاغل الوظيفة..." /></label>
+          <label>التخصص / المادة<input id="teacherSubjectInput" type="text" placeholder="التخصص / المادة..." /></label>
+          <label>السجلات المحفوظة<select id="rosterSelect" onchange="loadTeacherFromRoster(this.value)"><option value="">اختر سجلًا محفوظًا...</option></select></label>
+        </div>
+        <div class="teacher-actions"><p>يمكن حفظ المسودة أو استيراد شواهد معلم من واعد.</p><div class="flex gap-2 flex-wrap"><button type="button" onclick="createNewTeacherRecord()" class="secondary-button">سجل جديد</button><button type="button" onclick="saveCurrentTeacherToRoster()" class="primary-button">حفظ بالسجل</button></div></div>
+      </section>
+      <section class="overview" aria-label="مؤشرات التقييم">
+        <div><span>المعايير المقيمة رسميًا</span><strong id="overviewRated">—</strong></div>
+        <div><span>الشواهد المصنفة</span><strong id="overviewEvidence">—</strong></div>
+        <div><span>شواهد بانتظار التصنيف</span><strong id="overviewUnmatched">—</strong></div>
+        <div><span>اكتمال التقييم الرسمي</span><strong id="overviewProgress">—</strong></div>
+      </section>
+      <details class="card performance-panel"><summary>خريطة الأداء الرسمي حسب المعيار</summary><div class="performance-content"><p class="text-sm text-slate-600 mb-3">الدرجات المدخلة بواسطة المقوّم فقط؛ المعايير غير المقيمة لا تُحسب صفراً.</p><div id="performanceBars" class="grid grid-cols-1 lg:grid-cols-2 gap-3"></div></div></details>
+      <div class="guide-note">المراجعة تستند إلى ملخصات الدليل الإرشادي. الدرجات الاسترشادية للنقاش مع المعلم؛ غياب الشواهد لا يثبت ضعف الأداء.</div>
+      <div class="section-head"><div><h2 id="activeSectionTitle">التقييم والشواهد</h2><p id="activeSectionSubtitle">مراجعة المعايير الوزارية الأحد عشر</p></div></div>
+      <div id="tabContent" class="space-y-3"></div>
+    </main>
+  </div>
 
-  <main class="max-w-6xl mx-auto p-4 space-y-4">
-    <section class="card border-r-4 border-emerald-700 bg-emerald-50/40 text-xs flex flex-wrap items-center justify-between gap-2">
-      <div class="font-bold text-emerald-950">
-        ملخصات الدليل الإرشادي لإدارة الأداء الوظيفي مساندة للمقوّم. يُراجع كل عنصر وفق وصفه، ولا يُستنتج ضعف الأداء من عدد الملفات أو تعذّر قراءتها.
-      </div>
-      <div class="flex items-center gap-2 text-[11px] font-bold text-emerald-900">
-        <span id="cloudStatusDot" class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-slate-400"></span> وضع محلي</span>
-        <span id="buildVersionBadge" class="px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-100">🏷️ v2.4-guideline</span>
-        <span id="cloudRoleBadge" class="px-2 py-0.5 rounded-full bg-white border text-slate-700">💻 المستخدم المحلي</span>
-      </div>
-    </section>
-
-    <section class="card flex flex-wrap items-center justify-between gap-3 no-print">
-      <div class="flex flex-wrap items-center gap-2 flex-1 min-w-[240px]">
-        <input id="teacherNameInput" type="text" placeholder="اسم المعلم / شاغل الوظيفة..." class="px-3 py-2 rounded-xl border text-xs sm:text-sm flex-1 min-w-[180px]" />
-        <input id="teacherSubjectInput" type="text" placeholder="التخصص / المادة..." class="px-3 py-2 rounded-xl border text-xs sm:text-sm w-44" />
-        <button type="button" onclick="saveCurrentTeacherToRoster()" class="px-3.5 py-2 rounded-xl bg-emerald-700 text-white text-xs font-bold">💾 حفظ بالسجل</button>
-        <button type="button" onclick="createNewTeacherRecord()" class="px-3 py-2 rounded-xl bg-slate-100 text-slate-800 text-xs font-bold border">➕ جديد</button>
-      </div>
-      <div class="flex items-center gap-2">
-        <select id="rosterSelect" onchange="loadTeacherFromRoster(this.value)" class="px-3 py-2 rounded-xl border text-xs font-bold bg-white">
-          <option value="">السجلات المحفوظة...</option>
-        </select>
-      </div>
-    </section>
-
-    <section class="overview no-print" aria-label="مؤشرات التقييم">
-      <div><span>المعايير المقيمة</span><strong id="overviewRated">—</strong></div>
-      <div><span>الشواهد المصنفة</span><strong id="overviewEvidence">—</strong></div>
-      <div><span>شواهد غير مصنفة</span><strong id="overviewUnmatched">—</strong></div>
-      <div><span>اكتمال التقييم</span><strong id="overviewProgress">—</strong></div>
-    </section>
-    <section class="card no-print" aria-label="توزيع مستويات الأداء">
-      <h2 class="font-extrabold text-lg mb-2">خريطة الأداء حسب المعيار</h2>
-      <p class="text-sm text-slate-600 mb-4">الدرجات المدخلة بواسطة المقوّم فقط؛ المعايير غير المقيمة لا تُحسب صفراً.</p>
-      <div id="performanceBars" class="grid grid-cols-1 lg:grid-cols-2 gap-4"></div>
-    </section>
-    <div id="tabContent" class="space-y-4"></div>
-  </main>
-
-  <div id="waedImportModal" class="hidden fixed inset-0 z-50 bg-slate-950/70 p-4 flex items-center justify-center">
+  <div id="waedImportModal" class="modal-shell hidden fixed inset-0 z-50 bg-slate-950/70 p-4 flex items-center justify-center">
     <div class="bg-white rounded-2xl w-full max-w-xl p-5 space-y-4 shadow-2xl">
       <div class="flex items-center justify-between border-b pb-2">
         <h3 class="text-base font-extrabold text-emerald-950">📥 استيراد شواهد المعلم من بوابة «واعد»</h3>
-        <button type="button" onclick="closeModal('waedImportModal')" class="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-xs font-bold">إغلاق</button>
+        <button type="button" onclick="closeModal('waedImportModal')" class="modal-close">إغلاق</button>
       </div>
       <div class="space-y-3 text-xs">
         <div>
@@ -187,33 +246,26 @@
     </div>
   </div>
 
-  <div id="cloudModal" class="hidden fixed inset-0 z-50 bg-slate-950/70 p-4 flex items-center justify-center">
-    <div class="bg-white rounded-2xl w-full max-w-lg p-5 space-y-4 shadow-2xl">
-      <div class="flex items-center justify-between border-b pb-2">
-        <h3 class="text-base font-extrabold text-sky-950">☁️ المزامنة السحابية والصلاحيات</h3>
-        <button type="button" onclick="closeModal('cloudModal')" class="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-xs font-bold">إغلاق</button>
+  <div id="cloudModal" class="modal-shell hidden fixed inset-0 z-50 p-4 flex items-center justify-center" role="dialog" aria-modal="true" aria-labelledby="cloudTitle">
+    <div class="bg-white w-full max-w-lg p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between border-b pb-3"><h3 id="cloudTitle" class="font-extrabold">الحساب والمزامنة السحابية</h3><button type="button" onclick="closeModal('cloudModal')" class="modal-close">إغلاق</button></div>
+      <div id="cloudLoginForm" class="cloud-form">
+        <p class="text-sm text-slate-600">سجّل دخولك إلى حساب المدرسة للوصول إلى السجلات السحابية.</p>
+        <label>الدور<select id="cloudRoleSelect"><option value="vice_principal">وكيل الشؤون التعليمية</option><option value="principal">مدير المدرسة</option><option value="student_vp">وكيل شؤون الطلاب</option></select></label>
+        <label>الاسم الظاهر<input id="cloudDisplayNameInput" type="text" placeholder="الاسم الظاهر" autocomplete="name" /></label>
+        <label>رمز الدخول الخاص بالدور<input id="cloudPasscodeInput" type="password" placeholder="رمز الدخول" autocomplete="current-password" onkeydown="if(event.key==='Enter')cloudLogin()" /></label>
+        <button id="cloudLoginButton" type="button" onclick="cloudLogin()" class="primary-button">تسجيل الدخول</button>
       </div>
-      <div class="space-y-3 text-xs">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <select id="cloudRoleSelect" class="px-3 py-2 rounded-xl border font-bold">
-            <option value="vice_principal">وكيل الشؤون التعليمية</option>
-            <option value="principal">مدير المدرسة</option>
-            <option value="student_vp">وكيل شؤون الطلاب</option>
-          </select>
-          <input id="cloudDisplayNameInput" type="text" placeholder="الاسم الظاهر" class="px-3 py-2 rounded-xl border" />
-        </div>
-        <input id="cloudPasscodeInput" type="password" placeholder="رمز الدخول الخاص بالدور" class="w-full px-3 py-2 rounded-xl border" />
-        <div class="flex flex-wrap gap-2">
-          <button type="button" onclick="cloudLogin()" class="px-3.5 py-2 rounded-xl bg-sky-700 text-white font-bold">🔐 تسجيل الدخول</button>
-          <button type="button" onclick="cloudPullAll()" class="px-3.5 py-2 rounded-xl bg-slate-800 text-white font-bold">🔄 سحب السجلات</button>
-          <button type="button" onclick="cloudSyncCurrentRecord()" class="px-3.5 py-2 rounded-xl bg-emerald-700 text-white font-bold">☁️ رفع السجل الحالي</button>
-        </div>
-        <div id="cloudStatusMsg" class="text-slate-600 bg-slate-50 p-2.5 rounded-xl border">غير متصل بالسحابة بعد.</div>
+      <div id="cloudConnectedPanel" class="cloud-connected hidden">
+        <strong id="cloudConnectedName">متصل بالسحابة</strong><p class="text-sm">اختر الإجراء المطلوب. لا يتم رفع أي سجل تلقائيًا.</p>
+        <div class="flex flex-wrap gap-2"><button type="button" onclick="cloudPullAll()" class="secondary-button">سحب السجلات</button><button type="button" onclick="cloudSyncCurrentRecord()" class="primary-button">رفع السجل الحالي</button></div>
+        <button type="button" onclick="cloudLogout()" class="secondary-button">تسجيل الخروج من هذا الجهاز</button>
       </div>
+      <div id="cloudStatusMsg" role="status" class="text-sm text-slate-600 bg-slate-50 p-3 rounded-xl border">غير متصل بالسحابة بعد.</div>
     </div>
   </div>
 
-  <div id="evidencePreviewModal" class="hidden fixed inset-0 z-50 bg-slate-950/70 p-4 flex items-center justify-center">
+  <div id="evidencePreviewModal" class="modal-shell hidden fixed inset-0 z-50 bg-slate-950/70 p-4 flex items-center justify-center">
     <div class="bg-white rounded-2xl w-full max-w-4xl h-[82vh] flex flex-col overflow-hidden shadow-2xl">
       <div class="px-4 py-3 border-b flex items-center justify-between gap-2">
         <div class="min-w-0">
@@ -230,11 +282,18 @@
     </div>
   </div>
 
+  <div id="reportModal" class="report-overlay hidden" role="dialog" aria-modal="true" aria-label="معاينة تقرير الأداء">
+    <div class="report-controls"><div><strong>معاينة التقرير</strong><div class="text-xs text-slate-600">A4 · طباعة أو حفظ PDF</div></div>
+      <select id="reportMode" aria-label="نوع التقرير" onchange="renderReport()"><option value="summary">ملخص تنفيذي</option><option value="detailed">تقرير تفصيلي للشواهد</option><option value="development">خطة التطوير الفردية</option></select>
+      <div class="flex flex-wrap gap-2"><button type="button" onclick="printPreparedReport()" class="primary-button">طباعة / حفظ PDF</button><button type="button" onclick="closeModal('reportModal')" class="secondary-button">إغلاق</button></div>
+    </div><article id="reportPaper" class="report-paper"></article>
+  </div>
+
   <div id="toastHost" class="fixed bottom-4 left-4 z-50 space-y-2 pointer-events-none"></div>
 
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.19-evidence-confidence';
+    const BUILD_VERSION = 'v2.20-moe-design';
     const BUILD_REF_COMMIT = '0c2ec64';
 
     const TEACHER_CRITERIA = [
@@ -706,6 +765,9 @@
         return '<div class="border rounded-xl p-3"><div class="flex justify-between gap-2 text-sm font-bold"><span>'+escapeHtml(c.title)+'</span><span>'+ (rated?n+'/5':'غير مقيم')+'</span></div><div class="h-2 mt-3 rounded-full bg-slate-100 overflow-hidden" role="img" aria-label="'+(rated?n+' من 5':'غير مقيم')+'"><div class="h-full rounded-full bg-teal-600" style="width:'+(rated?n*20:0)+'%"></div></div></div>';
       }).join('');
       const rec = state.currentTeacher;
+      for(const [id,key] of [['teacherNameInput','name'],['teacherSubjectInput','subject']]){
+        const field=document.getElementById(id);if(field&&document.activeElement!==field)field.value=rec?.[key]||'';
+      }
       setTxt('overviewRated', res.rated + ' / ' + TEACHER_CRITERIA.length);
       setTxt('overviewEvidence', Object.values(rec?.attachments || {}).reduce((n,a)=>n+(Array.isArray(a)?a.length:0),0));
       setTxt('overviewUnmatched', rec?.unmatchedEvidence?.length || 0);
@@ -727,7 +789,7 @@
       const fallback = document.getElementById('moeLogoDefault');
       const savedLogo = state.schoolMeta?.customLogoUrl || '';
       if (img && fallback) {
-        if (savedLogo) {
+        if (savedLogo && /^data:image\/(?:png|jpe?g|webp|gif);base64,/i.test(savedLogo)) {
           img.src = savedLogo;
           img.classList.remove('hidden');
           fallback.classList.add('hidden');
@@ -744,7 +806,7 @@
       const reader = new FileReader();
       reader.onload = () => {
         const result = String(reader.result || '');
-        if (!result.startsWith('data:image/')) return;
+        if (!/^data:image\/(?:png|jpe?g|webp|gif);base64,/i.test(result)) return showToast('استخدم شعار PNG أو JPG أو WebP أو GIF','warn');
         state.schoolMeta.customLogoUrl = result;
         persistLocal();
         applySavedLogoState();
@@ -760,9 +822,17 @@
     }
 
     function syncCloudBadges() {
+      const connected=!!(state.cloud?.token&&state.cloud?.user?.name);
+      document.getElementById('accountDot')?.classList.toggle('is-connected',connected);
+      setTxt('accountName',connected?state.cloud.user.name:'تسجيل الدخول');
+      setTxt('accountStatus',connected?(state.cloud.user.roleLabel||'متصل بالسحابة'):'وضع محلي');
+      document.getElementById('cloudLoginForm')?.classList.toggle('hidden',connected);
+      document.getElementById('cloudConnectedPanel')?.classList.toggle('hidden',!connected);
+      if(connected)setTxt('cloudConnectedName',state.cloud.user.name+' — '+(state.cloud.user.roleLabel||state.cloud.user.role||'متصل'));
+
       const dot = document.getElementById('cloudStatusDot');
       const role = document.getElementById('cloudRoleBadge');
-      if (state.cloud?.user?.name) {
+      if (connected) {
         if (dot) dot.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400"></span> متصل سحابيًا';
         if (role) role.textContent = `☁️ ${state.cloud.user.name} (${state.cloud.user.roleLabel || state.cloud.user.role})`;
       } else {
@@ -952,11 +1022,17 @@
       importWaedTeacher(id, name);
     }
 
+    let cloudLoginPending=false;
     async function cloudLogin() {
+      if(cloudLoginPending)return;
       const role = document.getElementById('cloudRoleSelect')?.value || 'vice_principal';
       const displayName = document.getElementById('cloudDisplayNameInput')?.value?.trim() || '';
       const passcode = document.getElementById('cloudPasscodeInput')?.value?.trim() || '';
       const statusEl = document.getElementById('cloudStatusMsg');
+      const loginBtn=document.getElementById('cloudLoginButton');
+      if(!displayName||!passcode){setTxt('cloudStatusMsg','أدخل الاسم ورمز الدخول.');return;}
+      cloudLoginPending=true;if(loginBtn){loginBtn.disabled=true;loginBtn.textContent='جاري التحقق…';}
+      setTxt('cloudStatusMsg','جاري التحقق من بيانات الدخول.');
       try {
         const res = await fetch('/api/cloud', {
           method: 'POST',
@@ -964,17 +1040,25 @@
           body: JSON.stringify({ action: 'login', role, displayName, passcode })
         });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data?.ok) throw new Error(data?.error || 'فشل تسجيل الدخول السحابي');
+        if (!res.ok || !data?.ok || !data?.token || !data?.user?.name) throw new Error(data?.error || 'فشل تسجيل الدخول السحابي');
         state.cloud.token = data.token;
         state.cloud.user = data.user;
         persistLocal();
         syncCloudBadges();
         if (statusEl) statusEl.textContent = `تم الدخول: ${data.user.name} (${data.user.roleLabel})`;
+        const input=document.getElementById('cloudPasscodeInput');if(input)input.value='';
+        closeModal('cloudModal');
         showToast('تم تسجيل الدخول السحابي بنجاح.', 'success');
       } catch (e) {
         if (statusEl) statusEl.textContent = e.message;
         showToast(e.message, 'error');
+      }finally{
+        cloudLoginPending=false;if(loginBtn){loginBtn.disabled=false;loginBtn.textContent='تسجيل الدخول';}
       }
+    }
+    function cloudLogout(){
+      state.cloud.token='';state.cloud.user=null;persistLocal();syncCloudBadges();setTxt('cloudStatusMsg','تم تسجيل الخروج من هذا الجهاز. بقيت السجلات المحلية محفوظة.');
+      showToast('تم تسجيل الخروج','info');
     }
 
     async function cloudPullAll() {
@@ -1023,6 +1107,7 @@
     function openModal(id) {
       const m = document.getElementById(id);
       if (m) m.classList.remove('hidden');
+      if(id==='cloudModal'){syncCloudBadges();setTxt('cloudStatusMsg',state.cloud.token&&state.cloud.user?'متصل بالسحابة؛ اختر الإجراء المطلوب.':'غير متصل بالسحابة بعد.');}
     }
 
     function decodeBase64ToBytes(rawBase64) {
@@ -1205,6 +1290,10 @@
       const root = document.getElementById('tabContent');
       const r = state.currentTeacher;
       if (!root || !r) return;
+      const labels={eval:['التقييم والشواهد','مراجعة المعايير الوزارية الأحد عشر'],gaps:['الفجوات والتميز','مراجعة نقاط القوة وفرص التطوير'],idp:['خطة التطوير الفردية','أهداف تطويرية مرتبطة بالمعايير']};
+      const view=labels[state.activeTab]||labels.eval;
+      setTxt('activeSectionTitle',view[0]);setTxt('activeSectionSubtitle',view[1]);
+      document.querySelectorAll('[data-tab]').forEach(btn=>{if(btn.dataset.tab===state.activeTab)btn.setAttribute('aria-current','page');else btn.removeAttribute('aria-current');});
 
       if (state.activeTab === 'gaps' || state.activeTab === 'idp') {
         const planRows = buildGuidelineExcellencePlan(r);
@@ -1330,6 +1419,61 @@
       `;
 
       root.innerHTML = visualAuditSummary + unmatchedHtml + criteriaHtml;
+    }
+
+    const formatArabic = value=>String(value??'').replace(/[0-9]/g,d=>'٠١٢٣٤٥٦٧٨٩'[Number(d)]);
+    function reportNumber(n){return formatArabic(n);}
+    function reportRows(rec){
+      return TEACHER_CRITERIA.map(c=>{
+        const files=Array.isArray(rec?.attachments?.[c.id])?rec.attachments[c.id]:[];
+        const a=rec?.aiAnalyses?.[c.id],adv=a?.totalEvidence===files.length?advisory(a,c):null;
+        const sc=validSuggestion(Number(rec?.scores?.[c.id]));
+        const visual=Math.min(files.length,Math.max(0,Number(a?.visualCount||0)));
+        return {c,files,adv,sc,visual,a};
+      });
+    }
+    function reportLogo(){
+      const custom=state.schoolMeta?.customLogoUrl;
+      const logo=custom&&/^data:image\/(?:png|jpe?g|webp|gif);base64,/i.test(custom)?custom:'https://www.moe.gov.sa/assets/logos/moe-logo.png';
+      return '<img class="report-logo" src="'+escapeHtml(logo)+'" alt="وزارة التعليم" onerror="this.style.display=\'none\'" />';
+    }
+    function buildReportMarkup(rec,mode='summary',meta=state.schoolMeta,identity={}){
+      const rows=reportRows(rec),official=computeSummary(rec);
+      const totalFiles=rows.reduce((n,r)=>n+r.files.length,0),unmatched=(rec.unmatchedEvidence||[]).length,totalVisual=rows.reduce((n,r)=>n+r.visual,0);
+      const all=rows.every(r=>r.adv?.score!=null);
+      const weighted=all?rows.reduce((n,r)=>n+r.adv.score*r.c.weight/100,0):null;
+      const confidence=all?Math.round(rows.reduce((n,r)=>n+r.adv.confidence*r.c.weight/100,0)):null;
+      const title=mode==='development'?'خطة التطوير الفردية للأداء الوظيفي':mode==='detailed'?'تقرير الأداء الوظيفي والشواهد التفصيلي':'تقرير الأداء الوظيفي | ملخص تنفيذي';
+      const date=new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura',{day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Riyadh'}).format(new Date());
+      const officialScore=official.rated===11?reportNumber(official.score.toFixed(2))+' / ٥':'غير مكتمل';
+      const num=n=>reportNumber(n),h=escapeHtml;
+      const metaHtml='<div class="report-meta"><div><span>اسم المعلم</span><strong>'+h(identity.name||rec.name||'غير محدد')+'</strong></div><div><span>التخصص</span><strong>'+h(identity.subject||rec.subject||'غير محدد')+'</strong></div><div><span>تاريخ التقرير</span><strong>'+h(date)+'</strong></div></div>';
+      const table='<table class="report-table"><colgroup><col style="width:40%"><col style="width:10%"><col style="width:13%"><col style="width:12%"><col style="width:13%"><col style="width:12%"></colgroup><thead><tr><th>المعيار الوزاري</th><th class="num">الوزن</th><th class="num">الشواهد</th><th class="num">رسمي</th><th class="num">استرشادي</th><th class="num">الثقة</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+h(r.c.title)+'</td><td class="num">'+num(r.c.weight)+'٪</td><td class="num">'+num(r.files.length)+'</td><td class="num">'+(r.sc?num(r.sc)+'/٥':'—')+'</td><td class="num">'+(r.adv?.score?'<span class="report-pill '+(r.adv.kind==='supported'?'':'provisional')+'">'+num(r.adv.score)+'/٥</span>':'—')+'</td><td class="num">'+(r.adv?.score?num(r.adv.confidence)+'٪<div class="report-confidence"><i style="width:'+Math.max(0,Math.min(100,r.adv.confidence))+'%"></i></div>':'—')+'</td></tr>').join('')+'</tbody></table>';
+      const details=rows.map((r,i)=>'<article class="report-detail '+((r.adv?.reason||'').length>500||r.files.length>8?'long':'')+'"><h3>'+num(i+1)+'. '+h(r.c.title)+'</h3><p><strong>الدرجة الرسمية:</strong> '+(r.sc?num(r.sc)+'/٥':'غير مقيم')+' · <strong>الاسترشادية:</strong> '+(r.adv?.score?num(r.adv.score)+'/٥ ('+num(r.adv.confidence)+'٪؛ '+(r.adv.kind==='supported'?'مدعومة':'أولية')+')':'تحتاج تحققًا')+'</p><p>'+h(r.adv?.reason||'تحتاج الشواهد مراجعة المقوّم قبل تحديد المستوى.')+'</p>'+(r.adv?.checks?.length?'<ul>'+r.adv.checks.map(k=>'<li>'+h(k.requirement||'')+' — '+h(r.a?.results?.[k.file-1]?.name||'شاهد')+'؛ «'+h(k.quote||'')+'»</li>').join('')+'</ul>':'')+'<div class="evidence-list"><strong>الشواهد ('+num(r.files.length)+'):</strong> '+(r.files.length?r.files.map(f=>h(f.name||'شاهد')).join(' · '):'لا توجد شواهد')+'</div></article>').join('');
+      const plan=buildGuidelineExcellencePlan(rec);
+      const development='<h2 class="report-heading '+(mode==='detailed'?'report-section-new':'')+'">خطة التطوير والمتابعة المقترحة</h2><table class="report-table"><colgroup><col style="width:32%"><col style="width:14%"><col style="width:14%"><col style="width:40%"></colgroup><thead><tr><th>المعيار</th><th class="num">الحالي</th><th class="num">المستهدف</th><th>الإجراء التطويري</th></tr></thead><tbody>'+plan.map(p=>'<tr><td>'+h(p.title)+'</td><td class="num">'+(p.score?num(p.score)+'/٥':'—')+'</td><td class="num">'+(p.targetLevel?num(p.targetLevel)+'/٥':'—')+'</td><td>'+h(p.requirement)+'</td></tr>').join('')+'</tbody></table><div class="report-note">تُحدّد أهداف التطوير مع المعلم بعد اعتماد الدرجة الرسمية وتحديد الاحتياج. لا تُبنى خطة إلزامية على تقدير الذكاء الاصطناعي وحده.</div>';
+      return '<div class="report-topline"></div><div class="report-head"><div class="report-school">المملكة العربية السعودية<br>وزارة التعليم<br>'+h(meta.educationOffice||'')+'<br>'+h(meta.schoolName||'')+'<br>العام الدراسي '+h(formatArabic(meta.academicYear||''))+'</div>'+reportLogo()+'</div><h1 class="report-title">'+h(title)+'</h1><p class="report-sub">إدارة الأداء الوظيفي لشاغلي الوظائف التعليمية · نموذج متابعة مدرسي</p>'+metaHtml+
+      '<div class="report-kpis"><div class="report-kpi"><small>الدرجة الرسمية</small><strong>'+officialScore+'</strong></div><div class="report-kpi"><small>المعايير المقيمة</small><strong>'+num(official.rated)+' / ١١</strong></div><div class="report-kpi"><small>الشواهد المقروءة بصريًا</small><strong>'+num(totalVisual)+' / '+num(totalFiles)+'</strong></div><div class="report-kpi"><small>الدرجة الاسترشادية الموزونة</small><strong>'+(weighted===null?'غير مكتملة':num(weighted.toFixed(2))+' / ٥')+'</strong>'+(confidence===null?'':'<small>مؤشر الثقة '+num(confidence)+'٪</small>')+'</div></div>'+
+      '<h2 class="report-heading">نتائج المعايير الوزارية</h2>'+table+'<div class="report-note">الدرجة الاسترشادية ومؤشر الثقة يعكسان سند الملاحظات المستخرجة من الشواهد، ولا يُعدان تقييمًا معتمدًا أو احتمالًا لصحة الدرجة. المعايير غير المقيمة لا تُحسب صفرًا. الشواهد غير المصنفة: '+num(unmatched)+'.</div>'+
+      (mode==='detailed'?'<h2 class="report-heading report-section-new">مبررات الدرجات والشواهد الداعمة</h2>'+details+development:mode==='development'?development:'')+
+      '<div class="report-sign"><div>المقوّم<br><br>الاسم والتوقيع</div><div>مدير المدرسة<br><br>الاسم والتوقيع</div></div><div class="report-footer">تقرير مدرسي للمراجعة · '+h(meta.schoolName||'')+' · '+h(formatArabic(meta.academicYear||''))+'</div>';
+    }
+    function renderReport(){
+      const paper=document.getElementById('reportPaper');if(!paper)return;
+      const mode=document.getElementById('reportMode')?.value||'summary';
+      const identity={name:document.getElementById('teacherNameInput')?.value?.trim(),subject:document.getElementById('teacherSubjectInput')?.value?.trim()};
+      paper.innerHTML=buildReportMarkup(state.currentTeacher,mode,state.schoolMeta,identity);
+    }
+    function openReport(){
+      const mode=document.getElementById('reportMode');if(mode)mode.value=state.activeTab==='idp'||state.activeTab==='gaps'?'development':'summary';
+      renderReport();openModal('reportModal');
+    }
+    function printPreparedReport(){renderReport();requestAnimationFrame(()=>window.print());}
+    window.addEventListener('beforeprint',renderReport);
+    document.addEventListener('keydown',event=>{if(event.key==='Escape')for(const id of ['reportModal','cloudModal','waedImportModal','evidencePreviewModal'])if(!document.getElementById(id)?.classList.contains('hidden'))closeModal(id);});
+    for(const [id,key] of [['teacherNameInput','name'],['teacherSubjectInput','subject']]){
+      document.getElementById(id)?.addEventListener('input',e=>{state.currentTeacher[key]=e.target.value;});
+      document.getElementById(id)?.addEventListener('change',persistLocal);
     }
 
     loadLocal();
