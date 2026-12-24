@@ -375,8 +375,8 @@
         try {
           const fetched = await fetchEvidenceBytes(ev);
           const mime = String(fetched.mimeType || '').toLowerCase();
-          if (mime.startsWith('image/')) {
-            const b64 = btoa(Array.from(fetched.bytes.slice(0, 1800000), b => String.fromCharCode(b)).join(''));
+          if (mime.startsWith('image/') && fetched.bytes.length <= 1800000) {
+            const b64 = btoa(Array.from(fetched.bytes, b => String.fromCharCode(b)).join(''));
             inlineParts.push({ inlineData: { mimeType: mime, data: b64 } });
             visionCount++;
           }
@@ -384,7 +384,7 @@
       }
 
       const prompt = [
-        `أنت مقوّم تربوي معتمد من وزارة التعليم السعودية وفق الدليل الإرشادي لتقويم الأداء الوظيفي لشاغلي الوظائف التعليمية.`,
+        `أنت مساعد للمقوّم البشري، ولا تعتمد درجات نهائية. نقص الشواهد أو تعذر قراءتها لا يثبت ضعف الأداء. لا تستنتج مستوى من عنوان الملف أو عدده.`,
         `العنصر: ${c.title} (الوزن ${c.weight}%). المعلم: ${r.name || 'غير محدد'} (${r.subject || 'غير محدد'}).`,
         `عدد الشواهد المرفقة: ${evs.length}. عدد الملفات المقروءة بصريًا: ${visionCount} (حد الصفحات المطلوب: ${pagesLimit}).`,
         textNotes.length ? `مقتطفات نصية:\n${textNotes.join('\n')}` : 'لا توجد نصوص مستخرجة مسبقًا؛ اعتمد على المرفقات البصرية أو اسم الشاهد بحذر.',
@@ -401,7 +401,7 @@
         if (!res.ok || data?.ok === false) throw new Error(data?.error || `فشل التحليل (${res.status})`);
         const analysisText = String(data?.text || data?.analysis || data?.result || 'تم التحليل بنجاح.').trim();
         const scoreMatch = analysisText.match(/(?:الدرجة|درجة)[^\d]*([1-5])/);
-        const suggestedScore = scoreMatch ? Number(scoreMatch[1]) : 0;
+        const suggestedScore = 0; // AI feedback only.
         const payload = {
           mode: visionCount ? 'vision' : 'text_or_meta',
           pagesRead: visionCount ? Math.min(pagesLimit, visionCount) : 0,
@@ -409,10 +409,7 @@
           summary: analysisText,
           at: new Date().toISOString()
         };
-        evs.forEach(ev => {
-          ev.analysis = payload;
-          multimodalReadCache.set(`${cid}:${ev.name || ''}`, payload);
-        });
+        // Criterion-level analysis must not be attributed to unread individual files.
         r.aiAnalyses = { ...(r.aiAnalyses || {}), [cid]: payload };
         persistLocal();
         renderActiveTab();
@@ -460,7 +457,8 @@
       }
       const attainmentPct = rated > 0 ? (total / 5) * 100 : 0;
       let band = 'غير مقيم بعد', bandCls = 'bg-slate-100 text-slate-700';
-      if (rated > 0) {
+      if (rated > 0 && rated < TEACHER_CRITERIA.length) { band = 'تقييم غير مكتمل'; }
+      if (rated === TEACHER_CRITERIA.length) {
         if (attainmentPct >= 90) { band = 'مثالي'; bandCls = 'bg-indigo-100 text-indigo-800'; }
         else if (attainmentPct >= 80) { band = 'تخطى التوقعات'; bandCls = 'bg-emerald-100 text-emerald-800'; }
         else if (attainmentPct >= 70) { band = 'وافق التوقعات'; bandCls = 'bg-sky-100 text-sky-800'; }
@@ -475,7 +473,7 @@
       setTxt('hdrSchoolName', state.schoolMeta.schoolName || '');
       setTxt('hdrEduOffice', state.schoolMeta.educationOffice || '');
       setTxt('hdrYear', state.schoolMeta.academicYear || '1448هـ');
-      setTxt('topScoreVal', `${res.score.toFixed(2)} / 5.00`);
+      setTxt('topScoreVal', res.rated === TEACHER_CRITERIA.length ? `${res.score.toFixed(2)} / 5.00` : `غير مكتمل (${res.rated}/${TEACHER_CRITERIA.length})`);
       setTxt('topBandVal', res.band);
       setTxt('topCountsVal', `قوة: ${res.strengths} • فجوات: ${res.gaps}`);
       applySavedLogoState();
