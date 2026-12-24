@@ -314,78 +314,32 @@
 
   <script>
     // =========================================================================
-    // 1. شعار وزارة التعليم الجديد (Vector SVG عالي الدقة)
-    // =========================================================================
-    const DEFAULT_MOE_SVG = `
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 180" class="h-12 w-auto" shape-rendering="geometricPrecision" aria-label="شعار وزارة التعليم">
-        <defs>
-          <linearGradient id="moeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stop-color="#1E8A8A" />
-            <stop offset="50%" stop-color="#279B84" />
-            <stop offset="100%" stop-color="#3BB26B" />
-          </linearGradient>
-        </defs>
-        <g fill="url(#moeGrad)">
-          <!-- صف النقاط الأيمن والأيسر (شكل الكتاب المفتوح) -->
-          <circle cx="80" cy="28" r="10"/><circle cx="110" cy="32" r="9.5"/><circle cx="138" cy="38" r="9"/>
-          <circle cx="164" cy="48" r="8"/><circle cx="188" cy="60" r="6.8"/><circle cx="210" cy="74" r="5.5"/>
-          <circle cx="232" cy="60" r="6.8"/><circle cx="256" cy="48" r="8"/><circle cx="282" cy="38" r="9"/>
-          <circle cx="310" cy="32" r="9.5"/><circle cx="340" cy="28" r="10"/>
-
-          <circle cx="80" cy="54" r="9.5"/><circle cx="110" cy="56" r="8.8"/><circle cx="138" cy="62" r="8"/>
-          <circle cx="164" cy="72" r="6.8"/><circle cx="188" cy="84" r="5.5"/><circle cx="210" cy="94" r="4.8"/>
-          <circle cx="232" cy="84" r="5.5"/><circle cx="256" cy="72" r="6.8"/><circle cx="282" cy="62" r="8"/>
-          <circle cx="310" cy="56" r="8.8"/><circle cx="340" cy="54" r="9.5"/>
-
-          <circle cx="80" cy="78" r="8.5"/><circle cx="110" cy="80" r="7.5"/><circle cx="138" cy="85" r="6.2"/>
-          <circle cx="164" cy="94" r="4.8"/><circle cx="210" cy="112" r="4.2"/>
-          <circle cx="256" cy="94" r="4.8"/><circle cx="282" cy="85" r="6.2"/><circle cx="310" cy="80" r="7.5"/><circle cx="340" cy="78" r="8.5"/>
-        </g>
-        <text x="210" y="148" text-anchor="middle" font-family="Tajawal, Arial, sans-serif" font-size="38" font-weight="800" fill="url(#moeGrad)">وزارة التعليم</text>
-        <text x="210" y="172" text-anchor="middle" font-family="Arial, sans-serif" font-size="16" font-weight="600" letter-spacing="1.5" fill="url(#moeGrad)">Ministry of Education</text>
-      </svg>
-    `;
-
-    // =========================================================================
-    // 2. نموذج عناصر الأداء الوظيفي الـ 11 (الدليل الإرشادي - الإصدار الثاني)
+    // 1. البيانات الأساسية: معايير المعلم (11 عنصرًا) وحالة التطبيق (state)
     // =========================================================================
     const TEACHER_CRITERIA = [
       { id: 'c_duties', title: 'أداء الواجبات الوظيفية', weight: 10, desc: 'الالتزام بالأنظمة وأخلاقيات المهنة والانضباط بالدوام والحصص.' },
       { id: 'c_plc', title: 'التفاعل مع المجتمع المهني', weight: 10, desc: 'المشاركة في مجتمعات التعلم المهنية والزيارات التبادلية وورش العمل.' },
       { id: 'c_parents', title: 'التفاعل مع أولياء الأمور', weight: 10, desc: 'التواصل المستمر والفعال مع أولياء الأمور لمتابعة مستوى الطلاب.' },
-      { id: 'c_strategies', title: 'التنويع في استراتيجيات التدريس', weight: 10, desc: 'تطبيق استراتيجيات تدريس متنوعة وتعلم نشط يراعي الفروق الفردية.' },
-      { id: 'c_improve_results', title: 'تحسين نتائج المتعلمين', weight: 10, desc: 'تنفيذ الخطط العلاجية والإثرائية وبرامج دعم الفاقد التعليمي.' },
-      { id: 'c_lesson_plan', title: 'إعداد وتنفيذ خطة التعلم', weight: 10, desc: 'التخطيط اليومي والمرحلي للدروس وتحقيق الأهداف التعليمية.' },
-      { id: 'c_tech', title: 'توظيف تقنيات ووسائل التعلم المناسبة', weight: 10, desc: 'استثمار التقنية والمنصات الرقمية والوسائل التعليمية الحديثة.' },
-      { id: 'c_environment', title: 'تهيئة بيئة تعليمية', weight: 5, desc: 'توفير بيئة صفية جاذبة وآمنة نفسيًا ومحفّزة للتعلم.' },
-      { id: 'c_classroom_mgmt', title: 'الإدارة الصفية', weight: 5, desc: 'تطبيق القوانين الصفية وإدارة الوقت والسلوك الطلابي بفاعلية.' },
-      { id: 'c_analysis', title: 'تحليل نتائج المتعلمين وتشخيص مستوياتهم', weight: 10, desc: 'رصد وتحليل نتائج الاختبارات وتشخيص نقاط القوة والضعف.' },
-      { id: 'c_assessment', title: 'تنوع أساليب التقويم', weight: 10, desc: 'استخدام أدوات تقويم متنوعة (تشخيصي، تكويني، ختامي، مهام أدائية).' }
+      { id: 'c_strategies', title: 'التنويع في استراتيجيات التدريس', weight: 10, desc: 'توظيف استراتيجيات تدريس متنوعة وتعلم نشط يراعي الفروق الفردية.' },
+      { id: 'c_improve_results', title: 'تحسين نتائج المتعلمين', weight: 10, desc: 'تنفيذ الخطط العلاجية والإثرائية ومتابعة تقدم الطلاب وقياس الأثر.' },
+      { id: 'c_lesson_plan', title: 'إعداد وتنفيذ خطة التعلم', weight: 10, desc: 'توزيع المنهج وإعداد خطط الدروس والخطط الأسبوعية وتنفيذها.' },
+      { id: 'c_tech', title: 'توظيف تقنيات ووسائل التعلم المناسبة', weight: 10, desc: 'تفعيل الوسائل التعليمية والتقنيات الرقمية والمنصات التعليمية.' },
+      { id: 'c_environment', title: 'تهيئة بيئة تعليمية', weight: 5, desc: 'تهيئة بيئة صفية جاذبة وآمنة نفسيًا ومحفزة على التعلم.' },
+      { id: 'c_classroom_mgmt', title: 'الإدارة الصفية', weight: 5, desc: 'ضبط الصف وإدارة وقت الحصة وتحفيز السلوك الإيجابي للطلاب.' },
+      { id: 'c_analysis', title: 'تحليل نتائج المتعلمين وتشخيص مستوياتهم', weight: 10, desc: 'تحليل بيانات الاختبارات ورصد الدرجات وتحديد نقاط القوة والضعف.' },
+      { id: 'c_assessment', title: 'تنوع أساليب التقويم', weight: 10, desc: 'تطبيق التقويم التكويني والختامي والمهمات الأدائية وتقديم التغذية الراجعة.' }
     ];
 
-    const BAND_META = [
-      { min: 4.5, label: 'مثالي', cls: 'bg-indigo-100 text-indigo-800' },
-      { min: 3.5, label: 'تخطى التوقعات', cls: 'bg-emerald-100 text-emerald-800' },
-      { min: 2.5, label: 'وافق التوقعات', cls: 'bg-sky-100 text-sky-800' },
-      { min: 1.5, label: 'بحاجة إلى تطوير', cls: 'bg-amber-100 text-amber-800' },
-      { min: 0.01, label: 'غير مرضٍ', cls: 'bg-rose-100 text-rose-800' }
-    ];
+    const STORAGE_KEY = 'school_eval_state_v2';
 
-    // =========================================================================
-    // 3. حالة التطبيق الرئيسية
-    // =========================================================================
-    const STORAGE_KEY = 'school_eval_v2_state';
-    const CLOUD_TOKEN_KEY = 'school_eval_cloud_token';
-
-    function newBlankRecord() {
+    function newBlankTeacherRecord() {
       return {
-        id: 'rec_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        id: 'rec_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
         name: '',
         subject: '',
-        modelKey: 'teacher',
         stage: 'midyear',
+        modelKey: 'teacher',
         workflowStatus: 'draft',
-        verifyCode: '',
         scores: {},
         notes: {},
         attachments: {},
@@ -397,28 +351,18 @@
 
     const state = {
       activeTab: 'eval',
-      cloud: {
-        configured: false,
-        connected: false,
-        token: localStorage.getItem(CLOUD_TOKEN_KEY) || '',
-        user: null
-      },
       schoolMeta: {
         schoolName: 'مدرسة كعب بن عمرو الثانوية',
         educationOffice: 'الإدارة العامة للتعليم بالمنطقة الشرقية',
-        academicYear: '1448هـ',
-        evaluatorName: '',
-        principalName: ''
+        academicYear: '1448هـ'
       },
       customMoeLogoDataUrl: '',
+      cloudToken: localStorage.getItem('school_eval_cloud_token') || '',
+      cloudUser: null,
       records: [],
-      auditLogs: [],
-      currentTeacher: newBlankRecord()
+      currentTeacher: newBlankTeacherRecord()
     };
 
-    // =========================================================================
-    // 4. أدوات مساعدة وتوحيد النصوص العربية
-    // =========================================================================
     function escapeHtml(str) {
       return String(str ?? '')
         .replace(/&/g, '&amp;')
@@ -428,95 +372,18 @@
         .replace(/'/g, '&#39;');
     }
 
-    function normalizeArabic(text) {
-      return String(text || '')
-        .toLowerCase()
-        .replace(/[\u064B-\u065F\u0670]/g, '')
-        .replace(/[أإآ]/g, 'ا')
-        .replace(/ة/g, 'ه')
-        .replace(/ى/g, 'ي')
-        .replace(/[_\-\/\\]+/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-    }
-
     function showToast(msg, type = 'info') {
       const box = document.getElementById('toastContainer');
       if (!box) return;
       const el = document.createElement('div');
-      const colors = { success: '#065f46', error: '#991b1b', warn: '#92400e', info: '#0f172a' };
       el.className = 'toast';
-      el.style.background = colors[type] || colors.info;
+      el.style.background =
+        type === 'success' ? '#065f46' :
+        type === 'error' ? '#b91c1c' :
+        type === 'warn' ? '#b45309' : '#0f766e';
       el.textContent = msg;
       box.appendChild(el);
-      setTimeout(() => el.remove(), 4200);
-    }
-
-    function closeModal(id) {
-      document.getElementById(id)?.classList.add('hidden');
-    }
-
-    function renderMoeLogo() {
-      const html = state.customMoeLogoDataUrl
-        ? `<img src="${state.customMoeLogoDataUrl}" alt="شعار وزارة التعليم" class="h-12 w-auto object-contain" />`
-        : DEFAULT_MOE_SVG;
-      const hdr = document.getElementById('headerMoeLogo');
-      if (hdr) hdr.innerHTML = html;
-      return html;
-    }
-
-    function computeWeightedScore(rec = state.currentTeacher) {
-      let total = 0;
-      let rated = 0;
-      let strengths = 0;
-      let gaps = 0;
-      for (const c of TEACHER_CRITERIA) {
-        const sc = Number(rec.scores?.[c.id] || 0);
-        if (sc >= 1 && sc <= 5) {
-          total += (sc * c.weight) / 100;
-          rated++;
-          if (sc >= 4) strengths++;
-          if (sc <= 2) gaps++;
-        }
-      }
-      const bandObj = rated > 0
-        ? (BAND_META.find(b => total >= b.min) || BAND_META[BAND_META.length - 1])
-        : { label: 'غير مقيم بعد', cls: 'bg-slate-100 text-slate-600' };
-      return { score: total, rated, strengths, gaps, band: bandObj.label, bandCls: bandObj.cls };
-    }
-
-    function syncTopSummary() {
-      const r = state.currentTeacher;
-      const res = computeWeightedScore(r);
-      const inpN = document.getElementById('inpTeacherName');
-      const inpS = document.getElementById('inpTeacherSubject');
-      const selSt = document.getElementById('selStage');
-      if (inpN && inpN.value !== r.name) inpN.value = r.name || '';
-      if (inpS && inpS.value !== r.subject) inpS.value = r.subject || '';
-      if (selSt) selSt.value = r.stage || 'midyear';
-
-      document.getElementById('topScoreVal').textContent = `${res.score.toFixed(2)} / 5.00`;
-      document.getElementById('topBandVal').textContent = res.band;
-      document.getElementById('topCountsVal').textContent = `قوة: ${res.strengths} • فجوات: ${res.gaps}`;
-
-      const wfBadge = document.getElementById('workflowBadge');
-      const wfHint = document.getElementById('workflowHintText');
-      const wfMap = {
-        draft: ['📝 مسودة قيد الإعداد', 'bg-amber-50 text-amber-800 border-amber-200', 'السجل في وضع المسودة: يمكنك تعديل الدرجات والشواهد ثم إرساله للاعتماد أو اعتماده نهائيًا.'],
-        submitted: ['📤 مُرسل للاعتماد', 'bg-sky-50 text-sky-800 border-sky-200', 'السجل بانتظار المراجعة والاعتماد النهائي من مدير المدرسة.'],
-        approved: ['✅ معتمد نهائيًا ومقفل', 'bg-emerald-100 text-emerald-900 border-emerald-300', `معتمد رسميًا — رمز التحقق: ${r.verifyCode || '—'}`],
-        returned: ['↩️ مُعاد للمراجعة', 'bg-rose-50 text-rose-800 border-rose-200', 'تمت إعادة السجل للمراجعة واستكمال الشواهد.']
-      };
-      const [lbl, cls, hint] = wfMap[r.workflowStatus || 'draft'] || wfMap.draft;
-      if (wfBadge) {
-        wfBadge.className = `px-2.5 py-1 rounded-full border font-bold text-xs ${cls}`;
-        wfBadge.textContent = lbl;
-      }
-      if (wfHint) wfHint.textContent = hint;
-
-      document.getElementById('hdrSchoolName').textContent = state.schoolMeta.schoolName;
-      document.getElementById('hdrEduOffice').textContent = state.schoolMeta.educationOffice;
-      document.getElementById('hdrYear').textContent = state.schoolMeta.academicYear;
+      setTimeout(() => { el.remove(); }, 3800);
     }
 
     function persistLocal() {
@@ -538,576 +405,119 @@
         if (parsed.schoolMeta) state.schoolMeta = { ...state.schoolMeta, ...parsed.schoolMeta };
         if (parsed.customMoeLogoDataUrl) state.customMoeLogoDataUrl = parsed.customMoeLogoDataUrl;
         if (Array.isArray(parsed.records)) state.records = parsed.records;
-        if (parsed.currentTeacher && parsed.currentTeacher.id) state.currentTeacher = parsed.currentTeacher;
+        if (parsed.currentTeacher && typeof parsed.currentTeacher === 'object') {
+          state.currentTeacher = { ...newBlankTeacherRecord(), ...parsed.currentTeacher };
+        }
       } catch (_) {}
     }
 
-    // =========================================================================
-    // 5. الإصلاح الجذري لاستيراد وتوزيع شواهد بوابة «واعد»
-    // =========================================================================
-    function extractWaedCriterionFields(ev) {
-      const pickStr = (v) => {
-        if (!v) return '';
-        if (typeof v === 'string') return v.trim();
-        if (typeof v === 'object') {
-          return String(v.title || v.name || v.label || v.text || v.ar || v.value || '').trim();
-        }
-        return '';
-      };
-      const nested = ev.criterion || ev.element || ev.standard || ev.axis || ev.category || ev.section || ev.domain || null;
-      const title = String(
-        ev.criterionTitle || ev.criterion_title ||
-        ev.criterionName || ev.criterion_name ||
-        ev.element_title || ev.elementTitle ||
-        ev.element_name || ev.elementName ||
-        ev.standardTitle || ev.standard_title ||
-        ev.categoryTitle || ev.category_title ||
-        ev.category_name || ev.categoryName ||
-        ev.section_title || ev.sectionTitle ||
-        ev.axis_title || ev.axisTitle ||
-        pickStr(nested) || ''
-      ).trim();
-
-      const key = String(
-        ev.criterionKey || ev.criterion_key ||
-        ev.criterionId || ev.criterion_id ||
-        ev.elementKey || ev.element_key ||
-        ev.elementId || ev.element_id ||
-        (nested && typeof nested === 'object' ? (nested.key || nested.code || nested.slug || nested.id || '') : '') ||
-        ''
-      ).trim();
-
-      const indexRaw = ev.criterionIndex ?? ev.criterion_index ?? ev.elementIndex ?? ev.element_index ?? ev.order ?? ev.sort_order ?? ev.number ?? null;
-      const folderPath = String(ev.folderPath || ev.folder_path || ev.storagePath || ev.storage_path || ev.path || ev.file_path || ev.filePath || '').trim();
-      const rawName = String(
-        ev.title || ev.name || ev.fileName || ev.file_name ||
-        ev.originalName || ev.original_name ||
-        ev.evidence_title || ev.evidenceTitle ||
-        ev.label || ev.caption || ev.description || ''
-      ).trim();
-
-      return { title, key, indexRaw, folderPath, rawName };
+    function renderMoeLogo() {
+      const svg = state.customMoeLogoDataUrl
+        ? `<img src="${state.customMoeLogoDataUrl}" alt="شعار وزارة التعليم" class="h-10 w-auto object-contain" />`
+        : `<svg width="108" height="44" viewBox="0 0 260 112" xmlns="http://www.w3.org/2000/svg" aria-label="وزارة التعليم">
+            <defs>
+              <linearGradient id="moeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#1b8a85" />
+                <stop offset="50%" stop-color="#269b75" />
+                <stop offset="100%" stop-color="#35ad5e" />
+              </linearGradient>
+            </defs>
+            <!-- شبكة نقاط الكتاب المفتوح (مطابقة لشعار وزارة التعليم الرسمي) -->
+            <g fill="url(#moeGrad)">
+              <!-- الصف العلوي -->
+              <circle cx="42" cy="14" r="6.2" />
+              <circle cx="60" cy="16" r="5.6" />
+              <circle cx="77" cy="20" r="5.1" />
+              <circle cx="94" cy="26" r="4.6" />
+              <circle cx="110" cy="34" r="4.1" />
+              <circle cx="130" cy="44" r="3.4" />
+              <circle cx="150" cy="34" r="4.1" />
+              <circle cx="166" cy="26" r="4.6" />
+              <circle cx="183" cy="20" r="5.1" />
+              <circle cx="200" cy="16" r="5.6" />
+              <circle cx="218" cy="14" r="6.2" />
+              <!-- الصف الأوسط -->
+              <circle cx="42" cy="30" r="5.8" />
+              <circle cx="60" cy="32" r="5.2" />
+              <circle cx="77" cy="36" r="4.6" />
+              <circle cx="94" cy="42" r="4.1" />
+              <circle cx="110" cy="49" r="3.6" />
+              <circle cx="130" cy="56" r="3.0" />
+              <circle cx="150" cy="49" r="3.6" />
+              <circle cx="166" cy="42" r="4.1" />
+              <circle cx="183" cy="36" r="4.6" />
+              <circle cx="200" cy="32" r="5.2" />
+              <circle cx="218" cy="30" r="5.8" />
+              <!-- الصف السفلي -->
+              <circle cx="42" cy="45" r="5.2" />
+              <circle cx="60" cy="47" r="4.7" />
+              <circle cx="77" cy="50" r="4.1" />
+              <circle cx="94" cy="55" r="3.5" />
+              <circle cx="110" cy="60" r="2.9" />
+              <circle cx="130" cy="66" r="2.5" />
+              <circle cx="150" cy="60" r="2.9" />
+              <circle cx="166" cy="55" r="3.5" />
+              <circle cx="183" cy="50" r="4.1" />
+              <circle cx="200" cy="47" r="4.7" />
+              <circle cx="218" cy="45" r="5.2" />
+            </g>
+            <!-- النص العربي والإنجليزي -->
+            <text x="130" y="90" text-anchor="middle" font-family="Tajawal, sans-serif" font-size="23" font-weight="900" fill="url(#moeGrad)">وزارة التعليم</text>
+            <text x="130" y="106" text-anchor="middle" font-family="Tajawal, Arial, sans-serif" font-size="13.5" font-weight="700" fill="url(#moeGrad)" letter-spacing="0.4">Ministry of Education</text>
+          </svg>`;
+      const hdr = document.getElementById('headerMoeLogo');
+      if (hdr) hdr.innerHTML = svg;
+      return svg;
     }
 
-    function matchWaedCriterionId(ev) {
-      const f = extractWaedCriterionFields(ev);
-      const normTitle = normalizeArabic(f.title);
-      const normFolder = normalizeArabic(f.folderPath);
-      const normName = normalizeArabic(f.rawName);
-
-      // 1. مطابقة العنوان المباشر
-      if (normTitle) {
-        for (const c of TEACHER_CRITERIA) {
-          if (normalizeArabic(c.title) === normTitle) return c.id;
-        }
-        if (normTitle.includes('تحليل') && normTitle.includes('نتائج')) return 'c_analysis';
-        if (normTitle.includes('تحسين') && normTitle.includes('نتائج')) return 'c_improve_results';
-        for (const c of TEACHER_CRITERIA) {
-          const nc = normalizeArabic(c.title);
-          if (nc && (normTitle.includes(nc) || nc.includes(normTitle))) return c.id;
-        }
-      }
-
-      // 2. مطابقة المفتاح أو الرقم
-      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(f.key);
-      if (f.key && !isUuid) {
-        const exact = TEACHER_CRITERIA.find(c => c.id === f.key);
-        if (exact) return exact.id;
-        const numMatch = f.key.match(/^(?:t|c|cr|crit|criterion|element|el|item|std|cat)[_\-]?(\d{1,2})$/i);
-        if (numMatch) {
-          const n = Number(numMatch[1]);
-          if (n >= 1 && n <= TEACHER_CRITERIA.length) return TEACHER_CRITERIA[n - 1].id;
+    function computeWeightedScore(rec = state.currentTeacher) {
+      let total = 0;
+      let rated = 0;
+      let strengths = 0;
+      let gaps = 0;
+      for (const c of TEACHER_CRITERIA) {
+        const sc = Number(rec?.scores?.[c.id] || 0);
+        if (sc >= 1 && sc <= 5) {
+          total += (sc * c.weight) / 100;
+          rated++;
+          if (sc >= 4) strengths++;
+          if (sc <= 2) gaps++;
         }
       }
-
-      if (f.indexRaw !== null && f.indexRaw !== undefined && f.indexRaw !== '') {
-        const n = Number(f.indexRaw);
-        if (Number.isInteger(n)) {
-          if (n >= 1 && n <= TEACHER_CRITERIA.length) return TEACHER_CRITERIA[n - 1].id;
-          if (n === 0 && TEACHER_CRITERIA[0]) return TEACHER_CRITERIA[0].id;
-        }
+      let band = 'غير مقيم بعد';
+      let bandCls = 'bg-slate-100 text-slate-700';
+      if (rated > 0) {
+        if (total >= 4.5) { band = 'مثالي'; bandCls = 'bg-indigo-100 text-indigo-800'; }
+        else if (total >= 3.5) { band = 'تخطى التوقعات'; bandCls = 'bg-emerald-100 text-emerald-800'; }
+        else if (total >= 2.5) { band = 'وافق التوقعات'; bandCls = 'bg-sky-100 text-sky-800'; }
+        else if (total >= 1.5) { band = 'بحاجة إلى تطوير'; bandCls = 'bg-amber-100 text-amber-800'; }
+        else { band = 'غير مرضٍ'; bandCls = 'bg-rose-100 text-rose-800'; }
       }
-
-      // 3. مطابقة المسار واسم الملف بالكلمات المفتاحية الذكية
-      const haystack = `${normTitle} ${normFolder} ${normName}`.trim();
-      if (haystack) {
-        for (const c of TEACHER_CRITERIA) {
-          const nc = normalizeArabic(c.title);
-          if (nc && haystack.includes(nc)) return c.id;
-        }
-        const keywordMap = [
-          ['c_duties', [
-            'واجبات', 'انضباط', 'دوام', 'حضور', 'انتماء', 'سلوك وظيفي', 'السلوك المهني', 'سلوك مهني',
-            'تعميم', 'توقيع', 'اجازات', 'اجازه', 'رفع الاجازات', 'استئذان', 'تصحيح الكتب', 'تصحيح الدفاتر',
-            'مناوبه', 'اشراف', 'انتظار', 'حصص الانتظار', 'جدول الحصص', 'لائحه', 'انظمه', 'تعاميم',
-            'الاذاعه الصباحيه', 'اذاعه صباحيه', 'اذاعه', 'زمن الحصه', 'الالتزام بزمن الحصه', 'الالتزام بالوقت',
-            'الالتزام بالسلوك', 'التقيد بالانظمه', 'مشاركه مدرسيه', 'انشطه مدرسيه', 'احتفاء', 'يوم وطني', 'يوم التاسيس'
-          ]],
-          ['c_plc', [
-            'مجتمع مهني', 'مجتمعات تعلم', 'ورشه', 'ورش', 'زياره تبادليه', 'زيارات تبادليه',
-            'تطوير مهني', 'دوره', 'تدريب', 'plc', 'درس تطبيقي', 'دروس تطبيقيه', 'مبادره',
-            'شراكه مهنيه', 'تعاون', 'تبادل خبرات', 'مراعاه المرحله العمريه للمنسوبين', 'المرحله العمريه للمنسوبين',
-            'منسوبين', 'الزملاء', 'ملتقي', 'لقاء تربوي', 'بحث درس'
-          ]],
-          ['c_parents', [
-            'اولياء', 'ولي امر', 'اسره', 'شراكه اسريه', 'تواصل مع اولياء', 'تقارير مستويات',
-            'تقرير مستوي', 'تواصل', 'رسائل', 'مجلس الاباء', 'متابعه الطلاب مع الاسره', 'اجتماع اولياء'
-          ]],
-          ['c_strategies', [
-            'استراتيجيات', 'اساليب تدريس', 'تعلم نشط', 'تعلم تعاوني', 'تفكير', 'طرائق',
-            'فروق فرديه', 'صف مقلوب', 'عصف ذهني', 'خرائط ذهنيه', 'تعلم باللعب', 'محاكاه',
-            'الاساليب التربويه', 'اساليب تربويه', 'اسلوب تربوي', 'مراعاه الفروق', 'المرحله العمريه'
-          ]],
-          ['c_improve_results', [
-            'تحسين نتائج', 'خطه علاجيه', 'خطط علاجيه', 'علاجي', 'اثرائي', 'دعم الطلاب',
-            'فاقد تعليمي', 'رفع التحصيل', 'تحصيل دراسي', 'متابعه الضعاف', 'موهوبين', 'تفوق', 'تحسين نواتج'
-          ]],
-          ['c_lesson_plan', [
-            'خطه تعلم', 'خطة التعلم', 'الخطه الاسبوعيه', 'خطه اسبوعيه', 'تحضير', 'تخطيط درس',
-            'اهداف تعليميه', 'مدرستي', 'دروس', 'توزيع المنهج', 'خطه فصليه', 'الاسبوعيه', 'اعداد الدرس'
-          ]],
-          ['c_tech', [
-            'تقنيات', 'وسائل تعلم', 'وسائل تعليميه', 'رقمي', 'منصه', 'بوربوينت', 'تقنيه',
-            'تطبيق', 'تيمز', 'teams', 'تفاعلي', 'باركود', 'عروض', 'فيديو تعليمي', 'ذكاء اصطناعي'
-          ]],
-          ['c_environment', [
-            'بيئه تعليميه', 'بيئه صفيه', 'امن نفسي', 'تحفيز', 'صف جاذب', 'تهيئه بيئه',
-            'تهيئة', 'لوحات', 'تعزيز', 'ترتيب الفصل', 'دافعيه', 'بيئه محفزه', 'التعامل التربوي'
-          ]],
-          ['c_classroom_mgmt', [
-            'اداره صفيه', 'قوانين صفيه', 'ضبط الصف', 'اداره الصف', 'سلوك الطلاب', 'اداره الوقت',
-            'نظام الفصل', 'ميثاق الصف', 'روتين صفي', 'الانضباط الصفي', 'ضبط السلوك', 'تنظيم الصف'
-          ]],
-          ['c_analysis', [
-            'تحليل نتائج', 'تشخيص', 'احصائيات', 'بيانات اختبار', 'رصد درجات', 'مقارنه قبلي',
-            'نقاط القوه والضعف', 'قوه وضعف', 'القوه والضعف', 'تحليل اختبار', 'اختبار تشخيصي', 'نسب النجاح'
-          ]],
-          ['c_assessment', [
-            'تقويم', 'اختبار', 'مهمات ادائيه', 'ملف انجاز', 'تكويني', 'ختامي', 'ورقه عمل',
-            'اوراق عمل', 'سلم تقدير', 'بطاقه ملاحظه', 'اسئله', 'مشاركه صفيه', 'واجبات منزليه'
-          ]]
-        ];
-        for (const [cid, words] of keywordMap) {
-          if (words.some(w => haystack.includes(normalizeArabic(w)))) return cid;
-        }
-      }
-      return '';
+      return { score: total, rated, strengths, gaps, band, bandCls };
     }
 
-    function extractEvidenceArrayFromWaedPayload(payload) {
-      if (!payload || typeof payload !== 'object') return [];
-
-      const hasRealFileUrl = (obj) => {
-        if (!obj || typeof obj !== 'object') return false;
-        const u = obj.signedUrl || obj.signed_url || obj.fileUrl || obj.file_url || obj.url || obj.downloadUrl || obj.download_url || obj.storageUrl || '';
-        return typeof u === 'string' && u.trim().length > 5;
-      };
-
-      const collectFilesRecursively = (arr, parentMeta = {}) => {
-        const out = [];
-        if (!Array.isArray(arr)) return out;
-        arr.forEach((item, idx) => {
-          if (!item || typeof item !== 'object') return;
-          const meta = {
-            criterionTitle: item.criterionTitle || item.criterion_title || item.elementTitle || item.element_title || (typeof item.criterion === 'string' ? item.criterion : item.criterion?.title) || item.title || item.name || parentMeta.criterionTitle || '',
-            criterionKey: item.criterionKey || item.criterion_key || item.elementKey || item.element_key || item.criterion?.key || item.key || item.code || parentMeta.criterionKey || '',
-            criterionIndex: item.criterionIndex ?? item.criterion_index ?? item.order ?? item.index ?? parentMeta.criterionIndex ?? (idx + 1)
-          };
-
-          // إذا كان العنصر نفسه يحتوي على رابط ملف شاهد حقيقي نضيفه فورًا
-          if (hasRealFileUrl(item)) {
-            out.push({
-              ...item,
-              criterionTitle: parentMeta.criterionTitle || item.criterionTitle || item.criterion_title || '',
-              criterionKey: parentMeta.criterionKey || item.criterionKey || item.criterion_key || '',
-              criterionIndex: parentMeta.criterionIndex ?? item.criterionIndex ?? item.criterion_index ?? null
-            });
-            return;
-          }
-
-          // وإلا نفحص إن كان يحتوي بداخله على قائمة ملفات شواهد فرعية
-          const nested = item.files || item.evidences || item.evidence || item.attachments || item.uploads || item.documents || null;
-          if (Array.isArray(nested) && nested.length) {
-            out.push(...collectFilesRecursively(nested, meta));
-          }
-        });
-        return out;
-      };
-
-      // 1. الأولوية القصوى للمصفوفات التي تحتوي ملفات شواهد فعلية (signedUrl / fileUrl / url)
-      const candidates = [
-        payload.files,
-        payload.evidence,
-        payload.evidences,
-        payload.attachments,
-        payload.criteria,
-        payload.elements,
-        payload.standards,
-        payload.categories,
-        payload.items,
-        payload.records
-      ];
-
-      for (const c of candidates) {
-        if (Array.isArray(c) && c.length) {
-          const found = collectFilesRecursively(c);
-          if (found.length) return found;
-        }
-      }
-
-      // 2. حل احتياطي أخير إذا لم يوجد أي عنصر برابط ملف
-      const fallback = payload.evidence || payload.evidences || payload.files || [];
-      return Array.isArray(fallback) ? fallback : [];
-    }
-
-    function openWaedImportModal() {
-      document.getElementById('waedImportModal').classList.remove('hidden');
-    }
-
-    async function fetchWaedTeachersList() {
-      const code = document.getElementById('waedSchoolCode').value.trim();
-      const box = document.getElementById('waedTeachersContainer');
-      box.innerHTML = '<div class="text-center py-6 font-bold text-indigo-700">⏳ جاري جلب قائمة المعلمين من بوابة «واعد»...</div>';
-      try {
-        const res = await fetch('/api/waed', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...(code ? { 'X-School-Code': code } : {}) },
-          body: JSON.stringify({ action: 'list_teachers' })
-        });
-        const resp = await res.json();
-        if (!res.ok || !resp.ok) throw new Error(resp.error || 'تعذر جلب المعلمين');
-        const list = resp.data?.teachers || resp.data?.items || resp.data || [];
-        if (!Array.isArray(list) || !list.length) {
-          box.innerHTML = '<div class="text-center py-6 text-slate-500">لا يوجد معلمون متاحون حاليًا في بوابة «واعد».</div>';
-          return;
-        }
-        box.innerHTML = list.map(t => {
-          const evCount =
-            t.evidenceCount ?? t.evidence_count ??
-            t.evidencesCount ?? t.evidences_count ??
-            t.filesCount ?? t.files_count ??
-            t.attachmentsCount ?? t.attachments_count ??
-            t.totalEvidence ?? t.total_evidence ??
-            (Array.isArray(t.evidence) ? t.evidence.length : null) ??
-            (Array.isArray(t.evidences) ? t.evidences.length : null) ??
-            (Array.isArray(t.files) ? t.files.length : null) ??
-            null;
-          const evBadge = evCount !== null
-            ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold ${Number(evCount) > 0 ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-slate-100 text-slate-500 border border-slate-200'}">📎 ${Number(evCount)} شاهد</span>`
-            : '';
-          const subj = t.subject || t.specialty || '';
-          return `
-          <div class="flex items-center justify-between bg-white p-2.5 rounded-xl border border-slate-200 mb-2">
-            <div>
-              <div class="font-bold text-slate-800 text-sm">${escapeHtml(t.name || t.full_name || 'معلم')}</div>
-              <div class="flex flex-wrap items-center gap-2 mt-1">
-                ${subj ? `<span class="text-xs text-slate-500">${escapeHtml(subj)}</span>` : ''}
-                ${evBadge}
-              </div>
-            </div>
-            <button onclick="importWaedTeacher('${escapeHtml(t.id || t.teacher_id)}', '${escapeHtml(t.name || '')}', '${escapeHtml(subj)}')"
-              class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-bold text-xs hover:bg-indigo-700 shrink-0">
-              استيراد وتوزيع الشواهد
-            </button>
-          </div>
-        `;
-        }).join('');
-      } catch (err) {
-        box.innerHTML = `<div class="text-center py-4 text-rose-700 font-bold">❌ ${escapeHtml(err.message)}</div>`;
-      }
-    }
-
-    async function importWaedTeacher(teacherId, teacherName, teacherSubject) {
-      const code = document.getElementById('waedSchoolCode').value.trim();
-      showToast(`جاري سحب وتوزيع شواهد «${teacherName}» من واعد...`, 'info');
-      try {
-        const res = await fetch('/api/waed', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...(code ? { 'X-School-Code': code } : {}) },
-          body: JSON.stringify({ action: 'get_teacher_evidence', teacherId })
-        });
-        const resp = await res.json();
-        if (!res.ok || !resp.ok) throw new Error(resp.error || 'تعذر جلب شواهد المعلم');
-
-        const payload = resp.data || {};
-        const evidenceList = extractEvidenceArrayFromWaedPayload(payload);
-        const nextRec = newBlankRecord();
-        nextRec.name = payload.teacher?.name || teacherName || '';
-        nextRec.subject = payload.teacher?.subject || payload.teacher?.specialty || teacherSubject || '';
-
-        let matched = 0;
-        let unmatched = 0;
-        for (const ev of evidenceList) {
-          const fileUrl = ev.signedUrl || ev.signed_url || ev.fileUrl || ev.file_url || ev.url || ev.downloadUrl || ev.download_url || '';
-          const urlName = (() => {
-            try { return decodeURIComponent(new URL(fileUrl).pathname.split('/').pop() || ''); } catch (_) { return ''; }
-          })();
-          const fMeta = extractWaedCriterionFields(ev);
-          // إعطاء الأولوية لاسم الملف الفعلي (fileName / original_name / urlName) بدل عنوان المؤشر
-          const fileLabel = String(
-            ev.fileName || ev.file_name ||
-            ev.originalName || ev.original_name ||
-            ev.documentName || ev.document_name ||
-            urlName || fMeta.rawName || fMeta.title || 'شاهد'
-          ).trim();
-          const item = { name: fileLabel, sourceUrl: fileUrl, mimeType: ev.mimeType || ev.mime_type || '' };
-          const cid = matchWaedCriterionId(ev);
-          if (cid) {
-            if (!nextRec.attachments[cid]) nextRec.attachments[cid] = [];
-            nextRec.attachments[cid].push(item);
-            matched++;
-          } else {
-            nextRec.unmatchedEvidence.push(item);
-            unmatched++;
-          }
-        }
-        state.currentTeacher = nextRec;
-        persistLocal();
-        closeModal('waedImportModal');
-        syncTopSummary();
-        switchTab('eval');
-        showToast(`تم الاستيراد بنجاح: ${matched} شاهد موزّع تلقائيًا، و${unmatched} يحتاج تحديد يدوي.`, 'success');
-      } catch (err) {
-        showToast(`خطأ الاستيراد: ${err.message}`, 'error');
-      }
-    }
-
-    // =========================================================================
-    // 6. الاتصال السحابي (Supabase عبر /api/cloud)
-    // =========================================================================
-    async function checkCloudHealth() {
-      try {
-        const res = await fetch('/api/cloud', { method: 'GET', cache: 'no-store' });
-        if (res.ok) {
-          const data = await res.json();
-          state.cloud.configured = Boolean(data.configured);
-          // استعادة الجلسة السحابية تلقائيًا عند فتح الصفحة إذا كان هناك رمز دخول محفوظ
-          if (state.cloud.configured && state.cloud.token) {
-            await syncPullFromCloud(false);
-          }
-        }
-      } catch (_) {
-        state.cloud.configured = false;
-      }
-      updateCloudBarUI();
-    }
-
-    function updateCloudBarUI() {
-      const dot = document.getElementById('cloudStatusDot');
-      const roleB = document.getElementById('cloudRoleBadge');
-      const btn = document.getElementById('btnCloudLogin');
-      if (state.cloud.connected && state.cloud.user) {
-        dot.innerHTML = '<span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> متصل بـ Supabase';
-        dot.className = 'inline-flex items-center gap-1.5 font-extrabold text-emerald-800';
-        roleB.textContent = `${state.cloud.user.role === 'principal' ? '👑' : '👤'} ${state.cloud.user.name} (${state.cloud.user.roleLabel})`;
-        if (btn) btn.textContent = `🟢 ${state.cloud.user.roleLabel}`;
-      } else if (state.cloud.configured) {
-        dot.innerHTML = '<span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> السحابة جاهزة (سجّل الدخول)';
-        roleB.textContent = '🔒 غير مسجّل دخول';
-      } else {
-        dot.innerHTML = '<span class="w-2.5 h-2.5 rounded-full bg-slate-400"></span> وضع محلي';
-        roleB.textContent = '💻 المستخدم المحلي';
-      }
-    }
-
-    async function openCloudAuthModal() {
-      const notice = document.getElementById('cloudAuthNotice');
-      const passWrap = document.getElementById('authPasscodeWrap');
-      // إظهار خانة الرقم السري دائمًا حتى لا تختفي بسبب تأخر رد الخادم
-      if (passWrap) passWrap.classList.remove('hidden');
-      document.getElementById('cloudAuthModal').classList.remove('hidden');
-
-      if (!state.cloud.configured) {
-        notice.textContent = '⏳ جاري التحقق من الاتصال بخادم السحابة (/api/cloud)...';
-        notice.className = 'text-xs font-bold rounded-xl p-3 mb-3 bg-blue-50 text-blue-800 border border-blue-200';
-        await checkCloudHealth();
-      }
-
-      if (state.cloud.configured) {
-        notice.textContent = '✅ خادم Supabase متصل. اختر دورك وأدخل الرمز السري المحدد في Vercel.';
-        notice.className = 'text-xs font-bold rounded-xl p-3 mb-3 bg-emerald-50 text-emerald-800 border border-emerald-200';
-      } else {
-        notice.textContent = '⚠️ لم يتأكد الاتصال التلقائي بـ Supabase بعد. يمكنك إدخال الرمز السري والمحاولة مباشرةً، أو التأكد من متغيرات البيئة في Vercel.';
-        notice.className = 'text-xs font-bold rounded-xl p-3 mb-3 bg-amber-50 text-amber-800 border border-amber-200';
-      }
-    }
-
-    async function submitCloudLogin() {
-      const role = document.getElementById('authRoleSel').value;
-      const displayName = document.getElementById('authDisplayName').value.trim() || (role === 'principal' ? 'مدير المدرسة' : 'وكيل الشؤون التعليمية');
-      const passcode = document.getElementById('authPasscode').value.trim();
-
-      if (!passcode) {
-        showToast('يرجى إدخال رمز الدخول السري للدور أولًا.', 'warn');
-        return;
-      }
-
-      try {
-        const res = await fetch('/api/cloud', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'login', role, displayName, passcode })
-        });
-        const data = await res.json();
-        if (!res.ok || !data.ok) throw new Error(data.error || 'فشل تسجيل الدخول');
-        state.cloud.configured = true;
-        state.cloud.token = data.token;
-        state.cloud.user = data.user;
-        state.cloud.connected = true;
-        localStorage.setItem(CLOUD_TOKEN_KEY, data.token);
-        closeModal('cloudAuthModal');
-        updateCloudBarUI();
-        showToast(`مرحبًا ${data.user.name} — تم الاتصال بـ Supabase!`, 'success');
-        syncPullFromCloud(false);
-      } catch (err) {
-        showToast(err.message, 'error');
-      }
-    }
-
-    function logoutCloudSession() {
-      state.cloud.token = '';
-      state.cloud.user = null;
-      state.cloud.connected = false;
-      localStorage.removeItem(CLOUD_TOKEN_KEY);
-      updateCloudBarUI();
-      closeModal('cloudAuthModal');
-      showToast('تم تسجيل الخروج من الجلسة السحابية.', 'info');
-    }
-
-    async function syncPullFromCloud(notify = true) {
-      if (!state.cloud.token) {
-        if (notify) openCloudAuthModal();
-        return;
-      }
-      try {
-        const res = await fetch('/api/cloud', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${state.cloud.token}` },
-          body: JSON.stringify({ action: 'pull_all' })
-        });
-        const data = await res.json();
-        if (!res.ok || !data.ok) throw new Error(data.error || 'تعذر المزامنة');
-        state.cloud.connected = true;
-        state.cloud.user = data.user;
-        if (Array.isArray(data.records)) state.records = data.records;
-        if (data.schoolMeta) state.schoolMeta = { ...state.schoolMeta, ...data.schoolMeta };
-        if (Array.isArray(data.auditLogs)) state.auditLogs = data.auditLogs;
-        updateCloudBarUI();
-        syncTopSummary();
-        renderActiveTab();
-        if (notify) showToast(`تم تحديث البيانات من Supabase (${state.records.length} سجل).`, 'success');
-      } catch (err) {
-        if (notify) showToast(err.message, 'error');
-      }
-    }
-
-    async function saveCurrentRecord(notify = false) {
+    function syncTopSummary() {
       const r = state.currentTeacher;
-      if (!(r.name || '').trim()) {
-        if (notify) showToast('يرجى إدخال اسم شاغل الوظيفة أولًا.', 'warn');
-        return;
-      }
-      r.updatedAt = new Date().toISOString();
-      const idx = state.records.findIndex(x => x.id === r.id);
-      if (idx >= 0) state.records[idx] = JSON.parse(JSON.stringify(r));
-      else state.records.unshift(JSON.parse(JSON.stringify(r)));
-      persistLocal();
-
-      if (state.cloud.token) {
-        try {
-          const res = await fetch('/api/cloud', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${state.cloud.token}` },
-            body: JSON.stringify({ action: 'upsert_record', record: r })
-          });
-          const data = await res.json();
-          if (res.ok && data.ok) {
-            state.currentTeacher.verifyCode = data.verifyCode || r.verifyCode;
-            state.currentTeacher.version = data.version || r.version;
-            syncTopSummary();
-            if (notify) showToast('تم الحفظ محليًا وسحابيًا في Supabase بنجاح!', 'success');
-            return;
-          }
-        } catch (_) {}
-      }
-      if (notify) showToast('تم حفظ السجل محليًا بنجاح.', 'success');
+      const res = computeWeightedScore(r);
+      const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+      setTxt('hdrSchoolName', state.schoolMeta.schoolName || '');
+      setTxt('hdrEduOffice', state.schoolMeta.educationOffice || '');
+      setTxt('hdrYear', state.schoolMeta.academicYear || '1448هـ');
+      setTxt('topScoreVal', `${res.score.toFixed(2)} / 5.00`);
+      setTxt('topBandVal', res.band);
+      setTxt('topCountsVal', `قوة: ${res.strengths} • فجوات: ${res.gaps}`);
+      const nEl = document.getElementById('inpTeacherName');
+      if (nEl && nEl.value !== (r.name || '')) nEl.value = r.name || '';
+      const sEl = document.getElementById('inpTeacherSubject');
+      if (sEl && sEl.value !== (r.subject || '')) sEl.value = r.subject || '';
+      const stEl = document.getElementById('selStage');
+      if (stEl) stEl.value = r.stage || 'midyear';
     }
 
-    async function changeWorkflowStatus(targetStatus) {
-      await saveCurrentRecord(false);
-      if (!state.cloud.token) {
-        state.currentTeacher.workflowStatus = targetStatus;
-        if (targetStatus === 'approved' && !state.currentTeacher.verifyCode) {
-          state.currentTeacher.verifyCode = `VRF-1448-${Math.random().toString(16).slice(2, 8).toUpperCase()}`;
-        }
-        persistLocal();
-        syncTopSummary();
-        showToast('تم تحديث الحالة محليًا.', 'info');
-        return;
-      }
-      try {
-        const res = await fetch('/api/cloud', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${state.cloud.token}` },
-          body: JSON.stringify({ action: 'change_status', recordId: state.currentTeacher.id, targetStatus })
-        });
-        const data = await res.json();
-        if (!res.ok || !data.ok) throw new Error(data.error || 'تعذر تغيير الحالة');
-        state.currentTeacher.workflowStatus = data.workflowStatus;
-        state.currentTeacher.verifyCode = data.verifyCode;
-        syncTopSummary();
-        showToast('تم تحديث حالة الاعتماد في Supabase بنجاح!', 'success');
-      } catch (err) {
-        showToast(err.message, 'error');
-      }
-    }
-
-    function openQrVerifyModal() {
-      document.getElementById('qrVerifyModal').classList.remove('hidden');
-      const codeInp = document.getElementById('qrCodeInput');
-      if (codeInp && state.currentTeacher.verifyCode) codeInp.value = state.currentTeacher.verifyCode;
-    }
-
-    async function verifyQrCodeNow() {
-      const code = document.getElementById('qrCodeInput').value.trim().toUpperCase();
-      const box = document.getElementById('qrVerifyResult');
-      if (!code) { box.textContent = 'أدخل رمز التحقق أولًا.'; return; }
-      box.textContent = '⏳ جاري التحقق من قاعدة البيانات...';
-      try {
-        const res = await fetch(`/api/cloud?verify=${encodeURIComponent(code)}`);
-        const data = await res.json();
-        if (!data.verified) {
-          box.innerHTML = `<span class="text-rose-700 font-bold">❌ ${escapeHtml(data.error || 'لم يُعثر على الوثيقة')}</span>`;
-          return;
-        }
-        const d = data.data;
-        box.innerHTML = `
-          <div class="text-emerald-800 font-extrabold mb-1">✅ وثيقة رسمية معتمدة</div>
-          <div>المعلم: <strong>${escapeHtml(d.teacherName)}</strong></div>
-          <div>التقدير الموزون: <strong>${d.weightedScore} / 5.00 (${escapeHtml(d.ratingBand)})</strong></div>
-          <div>الحالة: <strong>${escapeHtml(d.workflowStatus)}</strong></div>
-          <div>الاعتماد: <strong>${escapeHtml(d.approvedBy || '—')}</strong> • ${escapeHtml(d.approvedAtHijri || '')}</div>
-        `;
-      } catch (err) {
-        box.innerHTML = `<span class="text-rose-700 font-bold">❌ ${escapeHtml(err.message)}</span>`;
-      }
-    }
-
-    function createNewRecord() {
-      state.currentTeacher = newBlankRecord();
-      persistLocal();
-      syncTopSummary();
-      switchTab('eval');
-      showToast('تم فتح سجل تقييم جديد.', 'info');
-    }
-
-    // =========================================================================
-    // 7. رسم التبويبات السبعة
-    // =========================================================================
-    function switchTab(tabKey) {
-      state.activeTab = tabKey;
-      document.querySelectorAll('.tab-btn').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.tab === tabKey);
+    function switchTab(tab) {
+      state.activeTab = tab;
+      document.querySelectorAll('#tabsNav .tab-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tab === tab);
       });
       renderActiveTab();
     }
@@ -1117,6 +527,398 @@
       persistLocal();
       syncTopSummary();
       renderActiveTab();
+    }
+
+    function saveCurrentRecord(showMsg = true) {
+      const r = state.currentTeacher;
+      if (!(r.name || '').trim()) {
+        showToast('يرجى إدخال اسم شاغل الوظيفة أولًا قبل الحفظ.', 'warn');
+        return;
+      }
+      r.updatedAt = new Date().toISOString();
+      const idx = state.records.findIndex(x => x.id === r.id);
+      if (idx >= 0) state.records[idx] = JSON.parse(JSON.stringify(r));
+      else state.records.unshift(JSON.parse(JSON.stringify(r)));
+      persistLocal();
+      syncTopSummary();
+      if (showMsg) showToast(`تم حفظ سجل «${r.name}» بنجاح.`, 'success');
+    }
+
+    function createNewRecord() {
+      state.currentTeacher = newBlankTeacherRecord();
+      persistLocal();
+      syncTopSummary();
+      switchTab('eval');
+      showToast('تم فتح سجل جديد.', 'info');
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.add('hidden');
+    }
+
+    function openCloudAuthModal() {
+      document.getElementById('cloudAuthModal')?.classList.remove('hidden');
+    }
+
+    function openWaedImportModal() {
+      document.getElementById('waedImportModal')?.classList.remove('hidden');
+    }
+
+    function openQrVerifyModal() {
+      document.getElementById('qrVerifyModal')?.classList.remove('hidden');
+    }
+
+    function normalizeArabic(s) {
+      return String(s || '')
+        .replace(/[إأآا]/g, 'ا')
+        .replace(/ى/g, 'ي')
+        .replace(/ة/g, 'ه')
+        .replace(/[\u064B-\u0652]/g, '')
+        .toLowerCase()
+        .trim();
+    }
+
+    function matchWaedCriterionId(ev) {
+      const text = normalizeArabic(`${ev?.criterionTitle || ''} ${ev?.title || ''} ${ev?.rawName || ''} ${ev?.name || ''}`);
+      if (!text) return '';
+      for (const c of TEACHER_CRITERIA) {
+        if (text.includes(normalizeArabic(c.title))) return c.id;
+      }
+      const keywordMap = [
+        ['c_duties', ['واجبات', 'انضباط', 'دوام', 'حضور', 'انتماء', 'سلوك وظيفي', 'مناوبه', 'انتظار', 'تعميم', 'اجازات', 'تصحيح الكتب', 'اذاعه', 'زمن الحصه']],
+        ['c_plc', ['مجتمع مهني', 'مجتمعات تعلم', 'ورشه', 'ورش', 'زياره تبادليه', 'زيارات تبادليه', 'تطوير مهني', 'تدريب', 'plc', 'مبادره']],
+        ['c_parents', ['اولياء', 'ولي امر', 'اسره', 'شراكه اسريه', 'تقارير مستويات']],
+        ['c_strategies', ['استراتيجيات', 'اساليب تدريس', 'تعلم نشط', 'تعلم تعاوني', 'تفكير', 'طرائق', 'تجارب معملية']],
+        ['c_improve_results', ['تحسين نتائج', 'خطه علاجيه', 'علاجي', 'اثرائي', 'دعم الطلاب', 'فاقد تعليمي']],
+        ['c_lesson_plan', ['خطه تعلم', 'تحضير', 'تخطيط درس', 'اهداف تعليميه', 'مدرستي', 'توزيع المنهج', 'خطه اسبوعيه']],
+        ['c_tech', ['تقنيات', 'وسائل تعلم', 'وسيله تعليميه', 'رقمي', 'منصه', 'بوربوينت', 'تقنيه']],
+        ['c_environment', ['بيئه تعليميه', 'بيئه صفيه', 'امن نفسي', 'صف جاذب', 'تهيئه بيئه']],
+        ['c_classroom_mgmt', ['اداره صفيه', 'قوانين صفيه', 'ضبط الصف', 'سلوك الطلاب', 'تحفيز', 'تعزيز', 'كشف متابعه', 'اداره الوقت']],
+        ['c_analysis', ['تحليل نتائج', 'تشخيص', 'احصائيات', 'بيانات اختبار', 'رصد درجات', 'نقاط القوه والضعف']],
+        ['c_assessment', ['تقويم', 'اختبار', 'مهمات ادائيه', 'ملف انجاز', 'تكويني', 'ختامي', 'تغذيه راجعه']]
+      ];
+      for (const [cid, words] of keywordMap) {
+        if (words.some(w => text.includes(normalizeArabic(w)))) return cid;
+      }
+      return '';
+    }
+
+    async function checkCloudHealth() {
+      const dot = document.getElementById('cloudStatusDot');
+      const notice = document.getElementById('cloudAuthNotice');
+      try {
+        const res = await fetch('/api/cloud', { method: 'GET' });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.configured) {
+          if (dot) dot.innerHTML = '<span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> متصل بـ Supabase';
+          if (notice) notice.textContent = '✅ خادم السحابة جاهز ومتصل بـ Supabase. اختر الدور وأدخل الرمز السري.';
+        } else {
+          if (dot) dot.innerHTML = '<span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> وضع محلي (السحابة غير مفعّلة)';
+          if (notice) notice.textContent = 'السحابة غير مهيّأة بعد على الخادم — يعمل التطبيق في الوضع المحلي.';
+        }
+      } catch (_) {
+        if (dot) dot.innerHTML = '<span class="w-2.5 h-2.5 rounded-full bg-slate-400"></span> وضع محلي';
+        if (notice) notice.textContent = 'لا يوجد اتصال بخادم السحابة (/api/cloud) حاليًا — يعمل الوضع المحلي.';
+      }
+    }
+
+    async function submitCloudLogin() {
+      const role = document.getElementById('authRoleSel')?.value || 'vice_principal';
+      const displayName = document.getElementById('authDisplayName')?.value?.trim() || '';
+      const passcode = document.getElementById('authPasscode')?.value?.trim() || '';
+      if (!passcode) { showToast('أدخل الرمز السري أولًا.', 'warn'); return; }
+      try {
+        const res = await fetch('/api/cloud', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'login', role, displayName, passcode })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) throw new Error(data.error || 'فشل تسجيل الدخول');
+        state.cloudToken = data.token;
+        state.cloudUser = data.user;
+        localStorage.setItem('school_eval_cloud_token', data.token);
+        const badge = document.getElementById('cloudRoleBadge');
+        if (badge) badge.textContent = `👤 ${data.user.name} (${data.user.roleLabel})`;
+        closeModal('cloudAuthModal');
+        showToast('تم تفعيل الجلسة السحابية بنجاح.', 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    function logoutCloudSession() {
+      state.cloudToken = '';
+      state.cloudUser = null;
+      localStorage.removeItem('school_eval_cloud_token');
+      const badge = document.getElementById('cloudRoleBadge');
+      if (badge) badge.textContent = '💻 المستخدم المحلي';
+      showToast('تم تسجيل الخروج من السحابة.', 'info');
+    }
+
+    async function syncPullFromCloud(showMsg = true) {
+      if (!state.cloudToken) {
+        if (showMsg) openCloudAuthModal();
+        return;
+      }
+      try {
+        const res = await fetch('/api/cloud', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${state.cloudToken}` },
+          body: JSON.stringify({ action: 'pull_all' })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) throw new Error(data.error || 'تعذر المزامنة');
+        if (Array.isArray(data.records)) state.records = data.records;
+        if (data.schoolMeta) state.schoolMeta = { ...state.schoolMeta, ...data.schoolMeta };
+        persistLocal();
+        syncTopSummary();
+        renderActiveTab();
+        if (showMsg) showToast(`تمت المزامنة وجلب ${state.records.length} سجل من Supabase.`, 'success');
+      } catch (err) {
+        if (showMsg) showToast(err.message, 'error');
+      }
+    }
+
+    function changeWorkflowStatus(nextStatus) {
+      state.currentTeacher.workflowStatus = nextStatus;
+      const badge = document.getElementById('workflowBadge');
+      if (badge) {
+        badge.textContent =
+          nextStatus === 'approved' ? '✅ معتمد نهائيًا' :
+          nextStatus === 'submitted' ? '📤 مُرسل للاعتماد' : '📝 مسودة قيد الإعداد';
+      }
+      persistLocal();
+      showToast('تم تحديث حالة السجل محليًا.', 'success');
+    }
+
+    async function verifyQrCodeNow() {
+      const code = document.getElementById('qrCodeInput')?.value?.trim().toUpperCase() || '';
+      const out = document.getElementById('qrVerifyResult');
+      if (!code) return;
+      try {
+        const res = await fetch(`/api/cloud?verify=${encodeURIComponent(code)}`);
+        const data = await res.json().catch(() => ({}));
+        if (out) {
+          out.innerHTML = data.verified
+            ? `✅ وثيقة معتمدة: <strong>${escapeHtml(data.data.teacherName)}</strong> (${data.data.weightedScore}/5 — ${escapeHtml(data.data.ratingBand)})`
+            : `❌ ${escapeHtml(data.error || 'لم يُعثر على الوثيقة.')}`;
+        }
+      } catch (err) {
+        if (out) out.textContent = err.message;
+      }
+    }
+
+    async function fetchWaedTeachersList() {
+      const box = document.getElementById('waedTeachersContainer');
+      const code = document.getElementById('waedSchoolCode')?.value?.trim() || '';
+      if (code) localStorage.setItem('school_eval_school_code', code);
+      if (box) box.textContent = '⏳ جاري جلب قائمة المعلمين من بوابة واعد...';
+      try {
+        const res = await fetch('/api/waed', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...(code ? { 'X-School-Code': code } : {}) },
+          body: JSON.stringify({ action: 'list_teachers' })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) throw new Error(data.error || 'تعذر جلب المعلمين');
+        const list = data.data?.teachers || data.data?.items || data.data || [];
+        if (!Array.isArray(list) || !list.length) {
+          if (box) box.textContent = 'لا توجد أسماء معلمين متاحة.';
+          return;
+        }
+        box.innerHTML = list.map(t => {
+          const tid = escapeHtml(t.id || t.teacherId || '');
+          const tname = escapeHtml(t.name || t.teacherName || 'معلم');
+          const cnt = t.evidenceCount ?? t.evidence_count ?? t.filesCount ?? (Array.isArray(t.evidence) ? t.evidence.length : 0);
+          return `<div class="flex items-center justify-between gap-2 bg-white p-2.5 rounded-xl border border-slate-200 mb-2">
+            <div><div class="font-bold text-slate-900 text-xs sm:text-sm">${tname}</div>
+            <div class="text-[11px] font-bold ${cnt > 0 ? 'text-emerald-700' : 'text-slate-400'}">📎 ${cnt} شاهد</div></div>
+            <button onclick="importWaedTeacher('${tid}', '${tname}')" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700">استيراد وتوزيع الشواهد</button>
+          </div>`;
+        }).join('');
+      } catch (err) {
+        if (box) box.textContent = `❌ ${err.message}`;
+      }
+    }
+
+    async function importWaedTeacher(teacherId, teacherName) {
+      const code = document.getElementById('waedSchoolCode')?.value?.trim() || localStorage.getItem('school_eval_school_code') || '';
+      showToast(`⏳ جاري استيراد شواهد «${teacherName}»...`, 'info');
+      try {
+        const res = await fetch('/api/waed', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...(code ? { 'X-School-Code': code } : {}) },
+          body: JSON.stringify({ action: 'get_teacher_evidence', teacherId })
+        });
+        const resp = await res.json().catch(() => ({}));
+        if (!res.ok || !resp.ok) throw new Error(resp.error || 'تعذر جلب الشواهد');
+        const payload = resp.data || {};
+        const rawList = payload.evidence || payload.evidences || payload.files || [];
+        const nextRec = newBlankTeacherRecord();
+        nextRec.name = payload.teacher?.name || teacherName || '';
+        nextRec.subject = payload.teacher?.subject || payload.teacher?.specialty || '';
+        for (const ev of rawList) {
+          const name = String(ev.fileName || ev.file_name || ev.originalName || ev.title || ev.name || 'شاهد').trim();
+          const url = ev.signedUrl || ev.signed_url || ev.fileUrl || ev.file_url || ev.url || '';
+          const item = { name, sourceUrl: url, mimeType: ev.mimeType || '' };
+          const cid = matchWaedCriterionId({ ...ev, title: ev.criterionTitle || ev.title, rawName: name });
+          if (cid) {
+            if (!nextRec.attachments[cid]) nextRec.attachments[cid] = [];
+            nextRec.attachments[cid].push(item);
+          } else {
+            nextRec.unmatchedEvidence.push(item);
+          }
+        }
+        state.currentTeacher = nextRec;
+        persistLocal();
+        syncTopSummary();
+        closeModal('waedImportModal');
+        switchTab('eval');
+        showToast(`✅ تم استيراد وتوزيع شواهد «${nextRec.name}» بنجاح.`, 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    // =========================================================================
+    // 6-ب. محرك الذكاء الاصطناعي (/api/gemini) لتحليل الشواهد وصياغة الخطط
+    // =========================================================================
+    async function callGeminiProxy(promptText) {
+      const code = document.getElementById('waedSchoolCode')?.value?.trim() || localStorage.getItem('school_eval_school_code') || '';
+      const res = await fetch('/api/gemini', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(code ? { 'X-School-Code': code } : {})
+        },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: promptText }] }],
+          generationConfig: { maxOutputTokens: 2048 }
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error?.message || `خطأ خادم الذكاء الاصطناعي (${res.status})`);
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const text = parts.map(p => p?.text || '').join('').trim();
+      if (!text) throw new Error('لم يُرجع الذكاء الاصطناعي نصًا.');
+      return text;
+    }
+
+    async function analyzeSingleCriterionWithAI(cid) {
+      const c = TEACHER_CRITERIA.find(x => x.id === cid);
+      if (!c) return;
+      const r = state.currentTeacher;
+      const atts = r.attachments?.[cid] || [];
+      showToast(`جاري تحليل شواهد «${c.title}» بالذكاء الاصطناعي...`, 'info');
+      try {
+        const filesSummary = atts.length
+          ? atts.map((a, i) => `${i + 1}. ${a.name}`).join('\n')
+          : 'لا توجد ملفات شواهد مرفقة.';
+        const prompt = `أنت خبير تقييم أداء وظيفي وفق الدليل الإرشادي لشاغلي الوظائف التعليمية (الإصدار الثاني) — وزارة التعليم.
+العنصر: ${c.title} (الوزن: ${c.weight}%)
+الوصف: ${c.desc}
+اسم المعلم: ${r.name || 'غير محدد'}
+الشواهد المرفقة (${atts.length}):
+${filesSummary}
+
+طبّق ميزان التقييم العادل بصرامة:
+- إذا لم توجد شواهد: الدرجة 1 أو 2.
+- إذا وُجد شاهد فردي واحد أو ممارسة روتينية: سقف الدرجة هو 3 (وافق التوقعات).
+- لا تُمنح الدرجة 4 أو 5 إلا عند تعدد الشواهد ووجود أثر موثق ومبادرة نوعية.
+
+أجب بصيغة JSON فقط بدون أي نص إضافي:
+{"score": 3, "note": "ملاحظة مهنية موجزة وموضوعية مبنية على الشواهد"}`;
+        const raw = await callGeminiProxy(prompt);
+        const match = raw.match(/\{[\s\S]*\}/);
+        if (!match) throw new Error('تنسيق رد غير متوقع');
+        const parsed = JSON.parse(match[0]);
+        const sc = Math.max(1, Math.min(5, Number(parsed.score) || 3));
+        r.scores[cid] = atts.length === 1 && sc > 3 ? 3 : sc;
+        r.notes[cid] = String(parsed.note || '').trim();
+        persistLocal();
+        syncTopSummary();
+        renderActiveTab();
+        showToast(`تم تحليل «${c.title}» ومنح (${r.scores[cid]}/5).`, 'success');
+      } catch (err) {
+        showToast(`تعذر التحليل: ${err.message}`, 'error');
+      }
+    }
+
+    async function analyzeAllCriteriaWithAI() {
+      const r = state.currentTeacher;
+      showToast('⏳ جاري تحليل جميع العناصر الـ 11 بالذكاء الاصطناعي...', 'info');
+      try {
+        const summary = TEACHER_CRITERIA.map((c, idx) => {
+          const atts = r.attachments?.[c.id] || [];
+          const names = atts.map(a => a.name).join('، ') || 'لا يوجد';
+          return `${idx + 1}. [${c.id}] ${c.title} (${atts.length} شاهد): ${names}`;
+        }).join('\n');
+
+        const prompt = `أنت خبير تقييم أداء وظيفي وفق الدليل الإرشادي لشاغلي الوظائف التعليمية (الإصدار الثاني).
+قم بتقييم المعلم: ${r.name || 'شاغل الوظيفة'} (${r.subject || 'معلم'}) عبر العناصر الـ 11 التالية:
+${summary}
+
+قاعدة ميزان التقييم العادل:
+- بدون شواهد: 1 أو 2.
+- شاهد فردي واحد: السقف الأعلى 3 (وافق التوقعات).
+- 2+ شواهد متنوعة بأثر: 3 أو 4 (أو 5 للتميز الموثق).
+
+أجب بمصفوفة JSON فقط:
+[{"id":"c_duties","score":3,"note":"ملاحظة موجزة"}]`;
+
+        const raw = await callGeminiProxy(prompt);
+        const match = raw.match(/\[[\s\S]*\]/);
+        if (!match) throw new Error('تنسيق رد غير متوقع من الذكاء الاصطناعي');
+        const arr = JSON.parse(match[0]);
+        let count = 0;
+        for (const it of arr) {
+          if (!it?.id || !TEACHER_CRITERIA.some(c => c.id === it.id)) continue;
+          const attsCount = (r.attachments?.[it.id] || []).length;
+          let sc = Math.max(1, Math.min(5, Number(it.score) || 3));
+          if (attsCount === 1 && sc > 3) sc = 3;
+          r.scores[it.id] = sc;
+          r.notes[it.id] = String(it.note || '').trim();
+          count++;
+        }
+        persistLocal();
+        syncTopSummary();
+        renderActiveTab();
+        showToast(`✅ تم تحليل وتقييم ${count} عنصرًا بالذكاء الاصطناعي بنجاح!`, 'success');
+      } catch (err) {
+        showToast(`تعذر التحليل الشامل: ${err.message}`, 'error');
+      }
+    }
+
+    async function draftMidyearWithAI() {
+      const r = state.currentTeacher;
+      const res = computeWeightedScore(r);
+      showToast('⏳ جاري صياغة خلاصة المراجعة نصف السنوية بالذكاء الاصطناعي...', 'info');
+      try {
+        const details = TEACHER_CRITERIA.map((c, idx) =>
+          `${idx + 1}. ${c.title}: ${r.scores?.[c.id] || 'غير مقيم'}/5 | ${r.notes?.[c.id] || ''}`
+        ).join('\n');
+        const prompt = `بصفتك خبير إشراف وتقويم أداء وظيفي، صغ خلاصة المراجعة نصف السنوية للمعلم (${r.name || 'شاغل الوظيفة'}) — التقدير الموزون: ${res.score.toFixed(2)}/5 (${res.band}):
+${details}
+
+أجب بصيغة JSON فقط:
+{"strengths":"...","improvements":"...","recommendations":"..."}`;
+        const raw = await callGeminiProxy(prompt);
+        const match = raw.match(/\{[\s\S]*\}/);
+        if (!match) throw new Error('تنسيق رد غير متوقع');
+        const parsed = JSON.parse(match[0]);
+        r.midyear = {
+          strengths: String(parsed.strengths || '').trim(),
+          improvements: String(parsed.improvements || '').trim(),
+          recommendations: String(parsed.recommendations || '').trim()
+        };
+        persistLocal();
+        renderActiveTab();
+        showToast('✅ تمت صياغة خلاصة المراجعة نصف السنوية بالذكاء الاصطناعي.', 'success');
+      } catch (err) {
+        showToast(`تعذر الصياغة: ${err.message}`, 'error');
+      }
     }
 
     function assignUnmatchedEvidence(idx, cid) {
@@ -1158,6 +960,16 @@
       const res = computeWeightedScore(r);
 
       if (state.activeTab === 'eval') {
+        const aiTopBar = `
+          <div class="card !py-3 !px-4 bg-gradient-to-l from-indigo-50 to-emerald-50 border-indigo-200 flex flex-wrap items-center justify-between gap-2">
+            <div class="text-xs sm:text-sm font-extrabold text-indigo-950">
+              🤖 التحليل الذكي للشواهد (ميزان التقييم العادل — /api/gemini)
+            </div>
+            <button type="button" onclick="analyzeAllCriteriaWithAI()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow">
+              🤖 تحليل جميع العناصر (11) بالذكاء الاصطناعي
+            </button>
+          </div>
+        `;
         const unmatchedHtml = (r.unmatchedEvidence && r.unmatchedEvidence.length) ? `
           <div class="card bg-amber-50 border-amber-300">
             <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
@@ -1197,6 +1009,9 @@
                   <p class="text-xs text-slate-500 mt-0.5">${escapeHtml(c.desc)}</p>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
+                  <button type="button" onclick="analyzeSingleCriterionWithAI('${c.id}')" class="px-2.5 py-2 rounded-lg bg-indigo-50 text-indigo-800 border border-indigo-200 hover:bg-indigo-100 text-xs font-bold ml-1">
+                    🤖 تحليل
+                  </button>
                   ${[1, 2, 3, 4, 5].map(v => `
                     <button type="button" onclick="setCriterionScore('${c.id}', ${v})"
                       class="score-pill ${sc === v ? 'active-' + v : ''}">${v}</button>
@@ -1219,18 +1034,18 @@
           `;
         }).join('');
 
-        root.innerHTML = unmatchedHtml + criteriaHtml;
+        root.innerHTML = aiTopBar + unmatchedHtml + criteriaHtml;
         return;
       }
 
       if (state.activeTab === 'midyear') {
         root.innerHTML = `
           <div class="card space-y-3">
-            <h2 class="text-lg font-extrabold text-emerald-950">📋 خلاصة المراجعة نصف السنوية</h2>
-            <div>
-              <label class="block text-xs font-bold text-slate-600 mb-1">أبرز نقاط القوة</label>
-              <textarea rows="3" oninput="state.currentTeacher.midyear.strengths=this.value; persistLocal();"
-                class="w-full px-3 py-2 rounded-xl border text-sm">${escapeHtml(r.midyear?.strengths || '')}</textarea>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 class="text-lg font-extrabold text-emerald-950">📋 خلاصة المراجعة نصف السنوية</h2>
+              <button type="button" onclick="draftMidyearWithAI()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow">
+                🤖 صياغة ذكية لخلاصة المراجعة
+              </button>
             </div>
             <div>
               <label class="block text-xs font-bold text-slate-600 mb-1">فرص التحسين والتطوير</label>
