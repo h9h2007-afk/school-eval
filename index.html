@@ -142,6 +142,9 @@
         <span id="cloudStatusDot" class="inline-flex items-center gap-1.5 font-extrabold text-slate-700">
           <span class="w-2.5 h-2.5 rounded-full bg-slate-400"></span> وضع محلي
         </span>
+        <span id="buildVersionBadge" class="px-2.5 py-1 rounded-full bg-emerald-950 text-emerald-100 font-bold text-xs">
+          🏷️ إصدار: v2.4-guideline
+        </span>
         <span id="cloudRoleBadge" class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-bold text-xs">
           💻 المستخدم المحلي
         </span>
@@ -357,6 +360,8 @@
     ];
 
     const STORAGE_KEY = 'school_eval_state_v2';
+    const BUILD_VERSION = 'v2.4-guideline';
+    const BUILD_REF_COMMIT = '0c2ec64';
 
     function newBlankTeacherRecord() {
       return {
@@ -529,6 +534,7 @@
       setTxt('hdrSchoolName', state.schoolMeta.schoolName || '');
       setTxt('hdrEduOffice', state.schoolMeta.educationOffice || '');
       setTxt('hdrYear', state.schoolMeta.academicYear || '1448هـ');
+      setTxt('buildVersionBadge', `🏷️ ${BUILD_VERSION} (${BUILD_REF_COMMIT})`);
       setTxt('topScoreVal', `${res.score.toFixed(2)} / 5.00`);
       setTxt('topBandVal', res.band);
       setTxt('topCountsVal', `قوة: ${res.strengths} • فجوات: ${res.gaps}`);
