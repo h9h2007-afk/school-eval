@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>منصة تقييم الأداء الوظيفي — النسخة المستقرة</title>
+  <title>منصة تقييم الأداء الوظيفي — وزارة التعليم السعودية</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     body { font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif; }
@@ -66,9 +66,17 @@
           />
         </div>
         <div>
-          <h1 class="text-base sm:text-lg font-extrabold">منصة تقييم الأداء الوظيفي</h1>
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-base sm:text-lg font-extrabold">منصة تقييم الأداء الوظيفي</h1>
+            <span class="px-2 py-0.5 rounded-full bg-emerald-900 text-emerald-100 border border-emerald-700 text-[11px] font-bold">
+              🇸🇦 هوية وزارة التعليم السعودية
+            </span>
+          </div>
           <p class="text-xs text-emerald-200 print:text-slate-600">
             <span id="hdrSchoolName">المدرسة</span> • <span id="hdrEduOffice">إدارة التعليم</span> • <span id="hdrYear">1448هـ</span>
+          </p>
+          <p class="text-[11px] text-emerald-300/90 print:text-slate-600">
+            ملتزمة بالتحليل وفق الدليل الإرشادي لتقويم الأداء الوظيفي لشاغلي الوظائف التعليمية (تثليث الشواهد • الابتكار • الأثر الموثق)
           </p>
         </div>
       </div>
@@ -77,11 +85,13 @@
           🖼️ شعار مخصص
           <input id="moeLogoUpload" type="file" accept="image/*" class="hidden" onchange="handleCustomLogoUpload(this)" />
         </label>
-        <div>الدرجة الموزونة: <strong id="topScoreVal" class="text-emerald-800">0.00 / 5.00</strong></div>
-        <div>التصنيف: <span id="topBandVal" class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-bold">غير مقيم بعد</span></div>
-        <div id="topCountsVal" class="text-slate-600">قوة: 0 • فجوات: 0</div>
+        <div class="bg-white/95 text-slate-900 px-3 py-1.5 rounded-xl flex flex-wrap items-center gap-3 shadow-sm">
+          <div>الدرجة الموزونة: <strong id="topScoreVal" class="text-emerald-800">0.00 / 5.00</strong></div>
+          <div>التصنيف: <span id="topBandVal" class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-bold">غير مقيم بعد</span></div>
+          <div id="topCountsVal" class="text-slate-600">قوة: 0 • فجوات: 0</div>
+        </div>
       </div>
-      <div class="flex items-center gap-2 no-print">
+      <div class="flex flex-wrap items-center gap-2 no-print">
         <button type="button" onclick="switchTab('eval')" class="px-3 py-1.5 rounded-xl bg-emerald-700 text-white text-xs font-bold">التقييم والشواهد</button>
         <button type="button" onclick="switchTab('gaps')" class="px-3 py-1.5 rounded-xl bg-slate-800 text-white text-xs font-bold">الفجوات والتميز</button>
         <button type="button" onclick="switchTab('idp')" class="px-3 py-1.5 rounded-xl bg-indigo-700 text-white text-xs font-bold">خطة IDP</button>
@@ -93,6 +103,17 @@
   </header>
 
   <main class="max-w-6xl mx-auto p-4 space-y-4">
+    <section class="card border-r-4 border-emerald-700 bg-emerald-50/40 text-xs flex flex-wrap items-center justify-between gap-2">
+      <div class="font-bold text-emerald-950">
+        📌 إقرار المرجعية المهنية: تعتمد جميع مؤشرات التحليل والتصنيف وخطط التحسين في هذه المنصة على <strong>الدليل الإرشادي لتقويم الأداء الوظيفي لشاغلي الوظائف التعليمية (وزارة التعليم - المملكة العربية السعودية)</strong>، مع اشتراط تعدد مصادر التحقق للمستوى (4) والمبادرة/الابتكار وقياس الأثر الموثق للمستوى (5).
+      </div>
+      <div class="flex items-center gap-2 text-[11px] font-bold text-emerald-900">
+        <span id="cloudStatusDot" class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-slate-400"></span> وضع محلي</span>
+        <span id="buildVersionBadge" class="px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-100">🏷️ v2.4-guideline</span>
+        <span id="cloudRoleBadge" class="px-2 py-0.5 rounded-full bg-white border text-slate-700">💻 المستخدم المحلي</span>
+      </div>
+    </section>
+
     <section class="card flex flex-wrap items-center justify-between gap-3 no-print">
       <div class="flex flex-wrap items-center gap-2 flex-1 min-w-[240px]">
         <input id="teacherNameInput" type="text" placeholder="اسم المعلم / شاغل الوظيفة..." class="px-3 py-2 rounded-xl border text-xs sm:text-sm flex-1 min-w-[180px]" />
@@ -208,7 +229,8 @@
         subject: '',
         scores: {},
         attachments: {},
-        unmatchedEvidence: []
+        unmatchedEvidence: [],
+        aiAnalyses: {}
       };
     }
 
@@ -267,9 +289,7 @@
       el.className = `px-4 py-2.5 rounded-xl border text-xs font-bold shadow-lg ${palette[type] || palette.info}`;
       el.textContent = String(message ?? '');
       host.appendChild(el);
-      setTimeout(() => {
-        el.remove();
-      }, 4000);
+      setTimeout(() => el.remove(), 4000);
     }
 
     function closeModal(id) {
@@ -345,7 +365,7 @@
       const c = TEACHER_CRITERIA.find(x => x.id === cid);
       if (!r || !c) return;
       const evs = Array.isArray(r.attachments?.[cid]) ? r.attachments[cid] : [];
-      showToast(`🔬 جاري تحليل «${c.title}» (حد الصفحات: ${pagesLimit})...`, 'info');
+      showToast(`🔬 جاري تحليل «${c.title}» وفق الدليل الإرشادي (حد الصفحات: ${pagesLimit})...`, 'info');
       const inlineParts = [];
       let visionCount = 0;
       const textNotes = [];
@@ -364,23 +384,18 @@
       }
 
       const prompt = [
-        `أنت مقوّم تربوي معتمد وفق الدليل الإرشادي لتقييم الأداء الوظيفي.`,
+        `أنت مقوّم تربوي معتمد من وزارة التعليم السعودية وفق الدليل الإرشادي لتقويم الأداء الوظيفي لشاغلي الوظائف التعليمية.`,
         `العنصر: ${c.title} (الوزن ${c.weight}%). المعلم: ${r.name || 'غير محدد'} (${r.subject || 'غير محدد'}).`,
         `عدد الشواهد المرفقة: ${evs.length}. عدد الملفات المقروءة بصريًا: ${visionCount} (حد الصفحات المطلوب: ${pagesLimit}).`,
         textNotes.length ? `مقتطفات نصية:\n${textNotes.join('\n')}` : 'لا توجد نصوص مستخرجة مسبقًا؛ اعتمد على المرفقات البصرية أو اسم الشاهد بحذر.',
-        `أعطِ درجة مقترحة من 1 إلى 5، ومبررًا موجزًا، وشرط الارتقاء التالي (تثليث الأدلة / ابتكار / قياس أثر).`
+        `أعطِ درجة مقترحة من 1 إلى 5، ومبررًا موجزًا، وشرط الارتقاء التالي (تثليث الأدلة للمستوى 4 / ابتكار ومبادرة وقياس أثر للمستوى 5).`
       ].join('\n');
 
       try {
         const res = await fetch('/api/gemini', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            prompt,
-            parts: inlineParts,
-            criterionId: cid,
-            pagesLimit
-          })
+          body: JSON.stringify({ prompt, parts: inlineParts, criterionId: cid, pagesLimit })
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || data?.ok === false) throw new Error(data?.error || `فشل التحليل (${res.status})`);
@@ -408,9 +423,7 @@
     }
 
     function persistLocal() {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      } catch (_) {}
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
     }
 
     function loadLocal() {
@@ -427,17 +440,15 @@
             ...parsed.currentTeacher,
             scores: parsed.currentTeacher.scores || {},
             attachments: parsed.currentTeacher.attachments || {},
-            unmatchedEvidence: Array.isArray(parsed.currentTeacher.unmatchedEvidence) ? parsed.currentTeacher.unmatchedEvidence : []
+            unmatchedEvidence: Array.isArray(parsed.currentTeacher.unmatchedEvidence) ? parsed.currentTeacher.unmatchedEvidence : [],
+            aiAnalyses: parsed.currentTeacher.aiAnalyses || {}
           };
         }
       } catch (_) {}
     }
 
     function computeSummary(rec = state.currentTeacher) {
-      let total = 0;
-      let rated = 0;
-      let strengths = 0;
-      let gaps = 0;
+      let total = 0, rated = 0, strengths = 0, gaps = 0;
       for (const c of TEACHER_CRITERIA) {
         const sc = Number(rec?.scores?.[c.id] || 0);
         if (sc >= 1 && sc <= 5) {
@@ -448,8 +459,7 @@
         }
       }
       const attainmentPct = rated > 0 ? (total / 5) * 100 : 0;
-      let band = 'غير مقيم بعد';
-      let bandCls = 'bg-slate-100 text-slate-700';
+      let band = 'غير مقيم بعد', bandCls = 'bg-slate-100 text-slate-700';
       if (rated > 0) {
         if (attainmentPct >= 90) { band = 'مثالي'; bandCls = 'bg-indigo-100 text-indigo-800'; }
         else if (attainmentPct >= 80) { band = 'تخطى التوقعات'; bandCls = 'bg-emerald-100 text-emerald-800'; }
@@ -518,7 +528,7 @@
         if (dot) dot.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400"></span> متصل سحابيًا';
         if (role) role.textContent = `☁️ ${state.cloud.user.name} (${state.cloud.user.roleLabel || state.cloud.user.role})`;
       } else {
-        if (dot) dot.innerHTML = '<span class="w-2 h-2 rounded-full bg-slate-300"></span> وضع محلي';
+        if (dot) dot.innerHTML = '<span class="w-2 h-2 rounded-full bg-slate-400"></span> وضع محلي';
         if (role) role.textContent = '💻 المستخدم المحلي';
       }
     }
@@ -638,39 +648,6 @@
         extractedText: obj?.extractedText || obj?.extracted_text || '',
         mimeType: obj?.mimeType || obj?.mime_type || ''
       };
-    }
-
-    async function listWaedTeachers() {
-      const code = getProxySchoolCode();
-      const box = document.getElementById('waedTeachersList');
-      if (box) box.innerHTML = '<div class="p-3 text-slate-500">⏳ جاري جلب المعلمين...</div>';
-      try {
-        const res = await fetch('/api/waed', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...(code ? { 'X-School-Code': code } : {}) },
-          body: JSON.stringify({ action: 'list_teachers' })
-        });
-        const resp = await res.json().catch(() => ({}));
-        if (!res.ok || resp?.ok === false) throw new Error(resp?.error || `تعذر جلب المعلمين (${res.status})`);
-        const payload = unwrapWaedPayload(resp);
-        const list = Array.isArray(payload?.teachers) ? payload.teachers : (Array.isArray(payload) ? payload : []);
-        if (!box) return;
-        if (!list.length) {
-          box.innerHTML = '<div class="p-3 text-slate-500">لا توجد قائمة معلمين راجعة؛ أدخل teacherId يدويًا.</div>';
-          return;
-        }
-        box.innerHTML = list.map(t => {
-          const id = escapeHtml(t.id ?? t.teacherId ?? '');
-          const name = escapeHtml(t.name ?? t.fullName ?? 'معلم');
-          const subj = escapeHtml(t.subject ?? t.specialty ?? '');
-          return `<button type="button" onclick="importWaedTeacher('${id}','${name}','${subj}')" class="w-full text-right px-3 py-2 hover:bg-emerald-50 flex items-center justify-between gap-2">
-            <span class="font-bold">${name}</span>
-            <span class="text-slate-500">${subj || id}</span>
-          </button>`;
-        }).join('');
-      } catch (e) {
-        if (box) box.innerHTML = `<div class="p-3 text-rose-700 font-bold">${escapeHtml(e.message)}</div>`;
-      }
     }
 
     async function importWaedTeacher(teacherId, teacherName = '', teacherSubject = '') {
@@ -810,9 +787,7 @@
       try {
         const u = new URL(s, window.location.origin);
         return u.protocol === 'https:' || u.protocol === 'http:';
-      } catch (_) {
-        return false;
-      }
+      } catch (_) { return false; }
     }
 
     function getItemUrl(item) {
@@ -836,59 +811,40 @@
       const url = getItemUrl(item);
       const evidenceId = String(item?.evidenceId || item?.fileId || item?.id || '').trim();
       const storagePath = String(item?.storagePath || item?.path || '').trim();
-      if (!url && !evidenceId && !storagePath) {
-        throw new Error('لا يوجد رابط ملف أو معرّف للشاهد');
-      }
+      if (!url && !evidenceId && !storagePath) throw new Error('لا يوجد رابط ملف أو معرّف للشاهد');
       let proxyError = '';
       try {
         const proxyRes = await fetch('/api/waed', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'fetch_file',
-            url: url || undefined,
-            evidenceId: evidenceId || undefined,
-            path: storagePath || undefined
-          })
+          body: JSON.stringify({ action: 'fetch_file', url: url || undefined, evidenceId: evidenceId || undefined, path: storagePath || undefined })
         });
         if (proxyRes.ok) {
           const ctype = (proxyRes.headers.get('content-type') || '').toLowerCase();
           if (ctype.includes('application/json')) {
             const j = await proxyRes.json().catch(() => null);
-            if (j?.ok === false && j?.error) {
-              proxyError = String(j.error);
-            } else {
+            if (j?.ok === false && j?.error) proxyError = String(j.error);
+            else {
               const inlineB64 = j?.base64 || j?.dataUrl || j?.data?.base64 || j?.data?.dataUrl || '';
-              if (inlineB64) {
-                return {
-                  bytes: decodeBase64ToBytes(inlineB64),
-                  mimeType: j?.mimeType || j?.data?.mimeType || item.mimeType || 'application/octet-stream'
-                };
-              }
+              if (inlineB64) return { bytes: decodeBase64ToBytes(inlineB64), mimeType: j?.mimeType || j?.data?.mimeType || item.mimeType || 'application/octet-stream' };
               const signed = j?.url || j?.signedUrl || j?.data?.url || j?.data?.signedUrl || '';
               if (isSafeHttpUrl(signed)) {
                 const sRes = await fetch(signed);
                 if (sRes.ok) {
                   const buf = await sRes.arrayBuffer();
-                  if (buf.byteLength > 0) {
-                    return { bytes: new Uint8Array(buf), mimeType: sRes.headers.get('content-type') || item.mimeType || 'application/octet-stream' };
-                  }
+                  if (buf.byteLength > 0) return { bytes: new Uint8Array(buf), mimeType: sRes.headers.get('content-type') || item.mimeType || 'application/octet-stream' };
                 }
               }
             }
           } else {
             const buf = await proxyRes.arrayBuffer();
-            if (buf.byteLength > 0) {
-              return { bytes: new Uint8Array(buf), mimeType: ctype || item.mimeType || 'application/octet-stream' };
-            }
+            if (buf.byteLength > 0) return { bytes: new Uint8Array(buf), mimeType: ctype || item.mimeType || 'application/octet-stream' };
           }
         } else {
           const errJson = await proxyRes.json().catch(() => null);
           proxyError = errJson?.error || `البروكسي (${proxyRes.status})`;
         }
-      } catch (e) {
-        proxyError = e?.message || 'تعذر الاتصال بالبروكسي';
-      }
+      } catch (e) { proxyError = e?.message || 'تعذر الاتصال بالبروكسي'; }
       if (!url) throw new Error(`تعذر جلب الشاهد من الخادم (${proxyError || 'لا يوجد رابط مباشر'})`);
       const directRes = await fetch(url);
       if (!directRes.ok) throw new Error(`تعذر جلب الملف (${directRes.status})`);
@@ -907,18 +863,12 @@
       if (body) body.innerHTML = '⏳ جاري التحميل...';
       modal?.classList.remove('hidden');
       try {
-        if (activePreviewBlobUrl) {
-          URL.revokeObjectURL(activePreviewBlobUrl);
-          activePreviewBlobUrl = '';
-        }
+        if (activePreviewBlobUrl) { URL.revokeObjectURL(activePreviewBlobUrl); activePreviewBlobUrl = ''; }
         const fetched = await fetchEvidenceBytes(item);
         const blob = new Blob([fetched.bytes], { type: fetched.mimeType || 'application/pdf' });
         activePreviewBlobUrl = URL.createObjectURL(blob);
         if (openLink) openLink.href = activePreviewBlobUrl;
-        if (dlLink) {
-          dlLink.href = activePreviewBlobUrl;
-          dlLink.download = item.name || 'evidence';
-        }
+        if (dlLink) { dlLink.href = activePreviewBlobUrl; dlLink.download = item.name || 'evidence'; }
         if (body) {
           if (String(fetched.mimeType).startsWith('image/')) {
             body.innerHTML = `<img src="${activePreviewBlobUrl}" class="max-w-full max-h-full object-contain rounded-xl" />`;
@@ -1005,7 +955,7 @@
         const isGaps = state.activeTab === 'gaps';
         root.innerHTML = `
           <div class="card space-y-3">
-            <h2 class="text-base font-extrabold text-emerald-950">${isGaps ? '🎯 خطة تحسين فجوة الأداء وشروط التميز' : '📚 خطة التطوير الفردية (IDP 70-20-10)'}</h2>
+            <h2 class="text-base font-extrabold text-emerald-950">${isGaps ? '🎯 خطة تحسين فجوة الأداء وشروط التميز (وفق الدليل الإرشادي)' : '📚 خطة التطوير الفردية (IDP 70-20-10)'}</h2>
             <div class="overflow-x-auto">
               <table class="w-full text-xs border-collapse">
                 <thead>
