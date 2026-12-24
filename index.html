@@ -205,7 +205,7 @@
 
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.5-evidence-review';
+    const BUILD_VERSION = 'v2.6-media-preparation';
     const BUILD_REF_COMMIT = '0c2ec64';
 
     const TEACHER_CRITERIA = [
@@ -360,6 +360,31 @@
       }
     }
 
+    async function prepareEvidenceMedia(f) {
+      const mime = String(f.mimeType || '').toLowerCase().split(';')[0].trim();
+      const limit = 1800000;
+      if (!f.bytes?.length) return null;
+      if (['image/jpeg','image/png','image/webp','application/pdf'].includes(mime) && f.bytes.length <= limit) return {bytes:f.bytes,mime};
+      if (!['image/jpeg','image/png','image/webp'].includes(mime)) return null;
+      const bitmap = await createImageBitmap(new Blob([f.bytes], {type:mime}));
+      try {
+        const canvas = document.createElement('canvas');
+        for (const maxSide of [3200,2400,1800]) {
+          const scale = Math.min(1,maxSide/Math.max(bitmap.width,bitmap.height));
+          canvas.width = Math.max(1,Math.round(bitmap.width*scale));
+          canvas.height = Math.max(1,Math.round(bitmap.height*scale));
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#fff'; ctx.fillRect(0,0,canvas.width,canvas.height);
+          ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+          for (const quality of [0.92,0.82]) {
+            const blob = await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));
+            if (blob && blob.size <= limit) return {bytes:new Uint8Array(await blob.arrayBuffer()),mime:'image/jpeg'};
+          }
+        }
+        return null;
+      } finally { bitmap.close(); }
+    }
+
     async function analyzeCriterionWithGemini(cid, pagesLimit = 3) {
       const r = state.currentTeacher;
       const c = TEACHER_CRITERIA.find(x => x.id === cid);
@@ -375,9 +400,9 @@
         const note = String(ev?.extractedText || '').trim().slice(0, 12000);
         try {
           const f = await fetchEvidenceBytes(ev);
-          const mime = String(f.mimeType || '').toLowerCase();
-          if (['image/jpeg','image/png','image/webp','application/pdf'].includes(mime) && f.bytes.length > 0 && f.bytes.length <= 1800000) {
-            parts.push({inlineData:{mimeType:mime,data:btoa(Array.from(f.bytes,b=>String.fromCharCode(b)).join(''))}});
+          const media = await prepareEvidenceMedia(f);
+          if (media) {
+            parts.push({inlineData:{mimeType:media.mime,data:btoa(Array.from(media.bytes,b=>String.fromCharCode(b)).join(''))}});
           }
         } catch (_) {}
         if (!parts.length && !note) { failed++; continue; }
