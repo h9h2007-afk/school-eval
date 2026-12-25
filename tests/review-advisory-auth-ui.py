@@ -35,7 +35,7 @@ with sync_playwright() as p:
     assert not page.locator('#waedSchoolCodeInput').is_visible()
     ev("closeModal('waedImportModal')")
     assert not requests
-    page.get_by_role('button',name='استكمال تقدير الدرجات من التحليل المحفوظ').click()
+    page.get_by_role('button',name='التقدير الموحد من التحليل المحفوظ').click()
     page.wait_for_function("activeAnalysis===null && state.currentTeacher.aiAnalyses.c_plc.auditInput?.proposal")
     assert len(requests)==1
     assert requests[0][0]['authorization']=='Bearer test-role-session'
