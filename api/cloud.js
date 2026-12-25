@@ -225,7 +225,7 @@ function computeServerWeightedScore(rec) {
   let rated = 0;
   for (const [cid, w] of Object.entries(wMap)) {
     const sc = Number(scores[cid] || 0);
-    if (sc >= 1 && sc <= 5) {
+    if (Number.isInteger(sc) && sc >= 1 && sc <= 5) {
       total += (sc * w) / 100;
       rated++;
     }
@@ -734,7 +734,7 @@ export default async function handler(req, res) {
         return res.status(403).json({ ok: false, error: 'فقط مدير المدرسة يمكنه إعادة فتح سجل معتمد نهائيًا.' });
       }
 
-      if(existing.stage==='final'&&existing.record_json?.finalArchiveId&&['submitted','approved'].includes(targetStatus)&&!['submitted','returned','draft'].includes(existing.workflow_status))return res.status(409).json({ok:false,error:'حالة التقييم النهائي لا تسمح بالإجراء.'});
+      if(existing.stage==='final'&&existing.record_json?.finalArchiveId&&(targetStatus==='approved'&&existing.workflow_status!=='submitted'||targetStatus==='submitted'&&!['returned','draft'].includes(existing.workflow_status)))return res.status(409).json({ok:false,error:'حالة التقييم النهائي لا تسمح بالإجراء.'});
       if(existing.stage==='final'&&existing.record_json?.finalArchiveId&&['submitted','approved'].includes(targetStatus)&&computeServerWeightedScore(existing.record_json).rated!==11)return res.status(409).json({ok:false,error:'أكمل المعايير الأحد عشر قبل الإرسال أو الاعتماد.'});
       const nowIso = new Date().toISOString();
       const hijriNow = getHijriDateString();
