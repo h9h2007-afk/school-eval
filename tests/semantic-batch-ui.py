@@ -34,8 +34,12 @@ with sync_playwright() as p:
             assessments=[]
             for it in work:
                 key=it['criterionId']
-                checks=[] if key=='c_duties' else [{'level':3,'index':i+1,'file':f['file'],'supported':True,'quote':f['observation'],'explanation':'الممارسة المثبتة ترتبط بالشرط مباشرة.'} for i,f in enumerate(it['files'])]
-                assessments.append({'criterionId':key,'proposal':3 if checks else None,'reason':'ممارسة مثبتة' if checks else 'شهادة تدريب لا تثبت الواجبات الوظيفية','checks':checks})
+                checks=[] if key=='c_duties' else [{'level':3,'index':i+1,'file':f['file'],'supported':True,'kind':'plan' if key=='c_lesson_plan' or key=='c_improve_results' and i==1 else 'practice','quote':f['observation'],'explanation':'الممارسة المثبتة ترتبط بالشرط مباشرة.'} for i,f in enumerate(it['files'])]
+                if key=='c_lesson_plan' and len(it['files'])==2:
+                    checks=[{'level':3,'index':3,'passage':1,'kind':'plan','explanation':'توزيع المحتوى على الأسابيع الدراسية يثبت تغطية المنهج'}]
+                    assessments.append({'criterionId':key,'proposal':0,'reason':'تغطية المحتوى مثبتة، ولم تثبت أهداف الدروس أو مراعاة الفروق.','checks':checks})
+                else:
+                    assessments.append({'criterionId':key,'proposal':3 if checks else 0,'reason':'ممارسة مثبتة' if checks else 'شهادة تدريب لا تثبت الواجبات الوظيفية','checks':checks})
             reply={'assessments':assessments}
             r.fulfill(status=200,content_type='application/json',body=json.dumps({'candidates':[{'finishReason':'STOP','content':{'parts':[{'text':json.dumps(reply,ensure_ascii=False)}]}}]}))
         elif r.request.url.startswith('https://cdn.tailwindcss.com'):
@@ -66,6 +70,17 @@ with sync_playwright() as p:
     assert len(requests)==4
     assert sum(any('inlineData' in part for part in req['contents'][0]['parts']) for req in requests)==2
     assert not errors,errors
+    page.evaluate("""()=>{const r=newBlankTeacherRecord();r.id='plan';r.name='معلم تجريبي';r.scores.c_lesson_plan=4;
+    const rows=['يثبت الشاهد وجود خطة توزيع منهج لمادة العلوم تتضمن توزيع المحتوى على الأسابيع الدراسية، ولكنه لا يثبت وجود أهداف واضحة ومحددة تراعي الفروق الفردية داخل خطط الدروس التفصيلية.','يوضح الشاهد وثيقة توزيع منهج تتضمن تقسيم الأسابيع والموضوعات والمحتوى المقرر للفصل، بينما لا يثبت تفاصيل الأهداف التعليمية لكل درس.'];
+    r.attachments.c_lesson_plan=rows.map((_,i)=>({name:'خطة اصطناعية '+i}));r.aiAnalyses.c_lesson_plan={totalEvidence:2,results:rows.map((summary,i)=>({name:'خطة اصطناعية '+i,summary,visual:true,ok:true})),summary:'قراءتان محفوظتان'};
+    state.currentTeacher=r;renderActiveTab();}""")
+    page.get_by_role('button',name='التقدير الموحد من التحليل المحفوظ').click()
+    page.wait_for_function("activeAnalysis===null && state.currentTeacher.aiAnalyses.c_lesson_plan?.semanticAssessment?.version===2")
+    assert 'أولية 1' in page.locator('.advisory-overview-title').inner_text()
+    assert page.evaluate("state.currentTeacher.scores.c_lesson_plan===4")
+    assert page.evaluate("displayAdvisory(state.currentTeacher,currentAnalysis(state.currentTeacher,TEACHER_CRITERIA.find(c=>c.id==='c_lesson_plan')),TEACHER_CRITERIA.find(c=>c.id==='c_lesson_plan')).missing.length===2")
+    assert len(requests)==5
     browser.close()
+    print('PASS curriculum-distribution reading yields an explicitly partial level-3 estimate without inventing objectives or differentiation')
     print('PASS new readings: two file reads and one joint synthesis, no per-criterion audit')
     print('PASS actual UI: ten cached criteria synthesized together once; nine supported, irrelevant certificate withheld, no files uploaded, reload no model requests, official grades unchanged')
