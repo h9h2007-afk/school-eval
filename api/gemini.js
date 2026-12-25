@@ -13,7 +13,7 @@ import leadershipScope from '../lib/leadership-scope.cjs';
 const {verifyRequestSession,safeEqual}=leadershipScope;
 
 export const maxDuration = 60;
-const PROXY_VERSION = 'evidence-quality-v7';
+const PROXY_VERSION = 'evidence-quality-v8';
 
 // ذاكرة مؤقتة داخل الحاوية لتخطي النماذج التي استنفدت حصتها اليومية (429 Daily) فورًا
 const dailyQuotaCooldown = new Map();
@@ -50,9 +50,7 @@ function hasInlineImages(contents) {
 function extractReplyText(data) {
   const parts = data?.candidates?.[0]?.content?.parts;
   if (!Array.isArray(parts)) return '';
-  const answerPart =
-    parts.find(p => p && typeof p.text === 'string' && !p.thought && p.text.trim());
-  return answerPart?.text || '';
+  return parts.filter(p=>p&&typeof p.text==='string'&&!p.thought).map(p=>p.text).join('').trim();
 }
 
 async function callSingleGeminiModel(apiKey, modelName, bodyObj, timeoutMs) {
@@ -82,7 +80,7 @@ async function callSingleGeminiModel(apiKey, modelName, bodyObj, timeoutMs) {
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-School-Code, Authorization');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-School-Code, Authorization, X-Analysis-Purpose');
   res.setHeader('Access-Control-Expose-Headers', 'X-Proxy-Source, X-Proxy-Version');
   res.setHeader('X-Proxy-Source', 'school-eval-vercel');
   res.setHeader('X-Proxy-Version', PROXY_VERSION);
@@ -160,9 +158,10 @@ export default async function handler(req, res) {
   const requestStart = Date.now();
   const totalBudgetMs = 52000;
   const containsImages = hasInlineImages(geminiBody.contents);
+  const rubricSynthesis=req.headers['x-analysis-purpose']==='rubric-synthesis'&&!containsImages;
 
   // ترتيب النماذج حسب السرعة وتوفر الحصص المستقلة، مع مهلة واقعية للصور والنصوص
-  const models = [
+  const imageModels = [
     { name: 'gemini-3.5-flash-lite', thinkingLevel: 'minimal', timeoutMs: 22000, retryOn503: true },
     { name: 'gemini-3.1-flash-lite', thinkingLevel: 'minimal', timeoutMs: 22000, retryOn503: false },
     { name: 'gemini-3-flash-preview', thinkingLevel: 'minimal', timeoutMs: 22000, retryOn503: false },
@@ -170,6 +169,22 @@ export default async function handler(req, res) {
     { name: 'gemini-3.8-flash', thinkingLevel: 'low', timeoutMs: 28000, retryOn503: false }
   ];
 
+  // Rubric synthesis is text-only and merits substantive reasoning rather
+  // than the minimum-image-reading configuration. Keep the existing models
+  // as bounded fallbacks; no new provider or credential is introduced.
+  const models=rubricSynthesis?[
+    {name:'gemini-3.6-flash',thinkingLevel:'medium',timeoutMs:32000,retryOn503:false},
+    {name:'gemini-3.5-flash-lite',thinkingLevel:'low',timeoutMs:24000,retryOn503:false},
+    {name:'gemini-3.1-flash-lite',thinkingLevel:'low',timeoutMs:22000,retryOn503:false},
+    {name:'gemini-3.8-flash',thinkingLevel:'low',timeoutMs:26000,retryOn503:false}
+  ]:imageModels;
+  function logRubric(status,model,finishReason,elapsedMs,replyText=''){
+    if(!rubricSynthesis)return;
+    let rows=null,checks=null;
+    try{const raw=JSON.parse(replyText.replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));if(Array.isArray(raw.assessments)){rows=raw.assessments.length;checks=raw.assessments.reduce((n,r)=>n+(Array.isArray(r?.checks)?r.checks.length:0),0);}}catch(_){}
+    // Operational metadata only: never log prompts, source text, names, URLs, or secrets.
+    console.info(JSON.stringify({event:'rubric_synthesis',status,model,finishReason,elapsedMs,rows,checks}));
+  }
   const attempts = [];
   let lastStatus = 500;
   let lastErrorMsg = 'فشل الاتصال بنماذج الذكاء الاصطناعي';
@@ -233,10 +248,11 @@ export default async function handler(req, res) {
           // إذا رفض النموذج thinkingConfig أو mediaResolution برمز 400 نعيد الطلب بدونهما
           if (
             response.status === 400 &&
-            /thinking|mediaResolution|media_resolution/i.test(data?.error?.message || '')
+            /thinking|mediaResolution|media_resolution|responseJsonSchema|response_json_schema|responseSchema|schema/i.test(data?.error?.message || '')
           ) {
             const cleanConfig = { ...baseGenConfig };
             delete cleanConfig.mediaResolution;
+            if(/schema/i.test(data?.error?.message||'')){delete cleanConfig.responseJsonSchema;delete cleanConfig.responseSchema;}
             const retryTimeout = Math.max(5000, totalBudgetMs - (Date.now() - requestStart));
             ({ response, data, elapsedMs } = await callSingleGeminiModel(
               apiKey,
@@ -247,6 +263,7 @@ export default async function handler(req, res) {
           }
 
           const replyText = extractReplyText(data);
+          logRubric(response.status,model.name,data?.candidates?.[0]?.finishReason||'EMPTY',elapsedMs,replyText);
           if (response.ok && replyText && data?.candidates?.[0]?.finishReason === 'STOP') {
             return res.status(200).json({
               ...data,
@@ -308,6 +325,7 @@ export default async function handler(req, res) {
         } catch (err) {
           const isAbort = err.name === 'AbortError';
           lastStatus = isAbort ? 504 : 500;
+          logRubric(lastStatus,model.name,isAbort?'TIMEOUT':'NETWORK_ERROR',Math.round(perModelTimeout));
           lastErrorMsg = isAbort
             ? `تجاوز المهلة (${Math.round(perModelTimeout / 1000)}ث)`
             : err.message || 'خطأ شبكة مع خوادم Google';

@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import crypto from 'node:crypto';
+import handler from '../api/gemini.js';
+test('rubric synthesis uses a stronger existing Gemini model, falls back on unsupported schema, and logs only counts',async()=>{
+  const env={CLOUD_SESSION_SECRET:'synthetic-secret',PRINCIPAL_CODE:'fake-principal',VICE_PRINCIPAL_CODE:'fake-vp',STUDENT_VP_CODE:'fake-student',FIRST_GRADE_VP_CODE:'fake-first',SCHOOL_CODE:'fake-school',GEMINI_API_KEY:'fake-api-key'};
+  const previous=Object.fromEntries(Object.keys(env).map(k=>[k,process.env[k]]));Object.assign(process.env,env);
+  const oldFetch=globalThis.fetch,oldInfo=console.info;const calls=[],logs=[];
+  const body=Buffer.from(JSON.stringify({role:'principal',exp:Date.now()+60000})).toString('base64url');
+  const token=body+'.'+crypto.createHmac('sha256',env.CLOUD_SESSION_SECRET).update(body).digest('base64url');
+  const result={assessments:[{criterionId:'c_lesson_plan',proposal:3,reason:'synthetic private observation',checks:[{level:3,index:3,passage:1,kind:'plan',explanation:'synthetic private observation'}]}]};
+  globalThis.fetch=async(url,opts)=>{
+    calls.push({url,body:JSON.parse(opts.body)});
+    if(calls.length===1)return new Response(JSON.stringify({error:{message:'unsupported responseJsonSchema'}}),{status:400});
+    return new Response(JSON.stringify({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(result)}]}}]}),{status:200});
+  };
+  console.info=x=>logs.push(x);
+  try{
+    let status,payload;const response={setHeader(){},status(n){status=n;return this},json(x){payload=x;return x},end(){}};
+    await handler({method:'POST',headers:{authorization:'Bearer '+token,'x-analysis-purpose':'rubric-synthesis'},body:{contents:[{role:'user',parts:[{text:'synthetic private input'}]}],generationConfig:{responseMimeType:'application/json',responseJsonSchema:{type:'object'},maxOutputTokens:8192}}},response);
+    assert.equal(status,200);assert.equal(payload.usedModel,'gemini-3.6-flash');
+    assert.equal(calls.length,2);assert.equal(calls[0].body.generationConfig.thinkingConfig.thinkingLevel,'medium');
+    assert.equal(calls[1].body.generationConfig.responseJsonSchema,undefined);assert(!calls[1].body.generationConfig.thinkingConfig);
+    assert.equal(JSON.parse(logs[0]).rows,1);assert.equal(JSON.parse(logs[0]).checks,1);
+    assert(!logs.join('').includes('synthetic private'));assert(!logs.join('').includes(env.GEMINI_API_KEY));
+  }finally{console.info=oldInfo;globalThis.fetch=oldFetch;for(const[k,v]of Object.entries(previous)){if(v===undefined)delete process.env[k];else process.env[k]=v}}
+});
