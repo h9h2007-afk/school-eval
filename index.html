@@ -905,11 +905,72 @@
       return {...local,score:null,kind:local.checks.length?'partial':'none',reason:'لم يكتمل التدقيق الذكي المستقل؛ '+local.reason};
     }
     function hasReportSignatures(rec){return Object.values(rec?.reportSignatures||{}).some(Boolean);}
-    function useLegacyAdvisory(rec){
-      return rec?.advisoryPolicyVersion!==5&&(rec?.workflowStatus==='approved'||isLocalArchived(rec)||hasReportSignatures(rec));
+    function frozenAdvisory(rec){return rec?.workflowStatus==='approved'||isLocalArchived(rec)||hasReportSignatures(rec);}
+    function useLegacyAdvisory(rec){return ![5,6].includes(rec?.advisoryPolicyVersion)&&frozenAdvisory(rec);}
+    function useVersionFive(rec){return rec?.advisoryPolicyVersion===5&&frozenAdvisory(rec);}
+    function currentAdvisoryPolicy(rec){return useLegacyAdvisory(rec)?{}:useVersionFive(rec)?{advisoryPolicyVersion:5}:{advisoryPolicyVersion:6};}
+    // A documented intervention can support separate rubric conditions through different
+    // concrete facts within the same read report. A mere plan or unmeasured activity
+    // cannot prove execution or improvement. This supplements the generic matcher
+    // only for the ministry criterion "تحسين نتائج المتعلمين".
+    function measuredRemedialAdvisory(a,c,base){
+      if(c.id!=='c_improve_results'||!Array.isArray(a?.results)||!a.results.length||
+        !a.results.every(row=>row?.ok===true&&row.visual===true))return base;
+      const observations=[];
+      a.results.forEach((row,i)=>{
+        const raw=String(row.summary||'');
+        for(const paragraph of raw.split(/\n+|(?<=[.!؟؛])\s+/u)){
+          const positive=normalizeQuote(paragraph.split(/(?:[،,]\s*|\s+)(?:ولكن|لكن(?:ه|ها)?|ولا\s+(?:يثبت|تثبت|يقدم|تقدم|يوضح|توضح|يظهر|تظهر|يوجد|توجد|يتضمن|تتضمن|يدل|يمكن)|إلا أن|مع ذلك|غير أن)/u)[0]);
+          if(!positive||NEGATIVE_EVIDENCE.test(positive)||/(?:لم\s+(?:يطبق|ينفذ|يتم|يقدم)|غير\s+(?:منفذ|مطبق)|سوف|سيتم|يعتزم|مزمع|مقترح|يخطط)/.test(positive))continue;
+          observations.push({file:i+1,text:positive});
+        }
+      });
+      function fact(pattern,filter=()=>true){
+        for(const p of observations){
+          if(!filter(p))continue;
+          const m=p.text.match(pattern);
+          if(m)return {file:p.file,quote:m[0]};
+        }
+        return null;
+      }
+      const remedial=/(?:برنامج علاجي|خطة علاجية|خطط علاجية|جلسات علاجية|دعم إضافي|تدخل علاجي|إجراءات علاجية|متعثر)/;
+      const actual=/(?:يثبت التقرير تطبيق|يثبت الشاهد تطبيق|يوثق التقرير تطبيق|يوثق الشاهد تطبيق|تم تطبيق|تم تنفيذ|نفذ المعلم|طبق المعلم|قدم المعلم|أجرى المعلم|أجريت|طُبقت|تطبيق فعلي|تنفيذ فعلي|سجل تنفيذ)/;
+      const executed=fact(/(?:يثبت التقرير تطبيق|يثبت الشاهد تطبيق|يوثق التقرير تطبيق|يوثق الشاهد تطبيق|تم تطبيق|تم تنفيذ|نفذ المعلم|طبق المعلم|قدم المعلم|أجرى المعلم|أجريت|طُبقت|تطبيق فعلي|تنفيذ فعلي|سجل تنفيذ)[^،,؛.!؟]{0,145}(?:برنامج علاجي|خطة علاجية|جلسات علاجية|دعم إضافي|تدخل علاجي|إجراءات علاجية)/,
+        p=>actual.test(p.text)&&remedial.test(p.text));
+      if(!executed)return base;
+      const target=fact(/(?:تحليل نتائج المهارات المستهدفة|المهارات المستهدفة|تحديد المهارات المستهدفة|أهداف واضحة لتحسين [^،,؛.!؟]{3,55}|هدف تحسين [^،,؛.!؟]{3,55}|أهداف محددة لرفع [^،,؛.!؟]{3,55}|نسبة إتقان مستهدفة)/,p=>remedial.test(p.text));
+      if(!target)return base;
+      const diagnosis=fact(/(?:تشخيص[ااًً]* مبدئي[ااًً]*|تشخيص[ااًً]* دقيق[ااًً]*|تشخيص المتعثرين|تحديد المتعثرين|اختبارات? قبلي[ةًااً]*|تحديد فجوات التعلم)/,p=>remedial.test(p.text));
+      const plan=fact(/(?:خطة علاجية|خطط علاجية|برنامج علاجي)[^،,؛.!؟]{0,75}/,p=>remedial.test(p.text));
+      const monitoring=fact(/(?:متابعة تقدم الطلاب|متابعة تقدم المتعلمين|متابعة وتوثيق النتائج|متابعة دورية للطلاب|تتبع تقدم الطلاب|متابعة أثر الخطة|متابعة نتائج الطلاب)/,p=>remedial.test(p.text));
+      const normalizeDigits=v=>String(v).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+      let impact=null;
+      for(const p of observations){
+        if(!remedial.test(p.text)||!/(?:قبلي.*بعدي|قبلية.*بعدية|القياس القبلي|مقارنة النتائج)/.test(p.text))continue;
+        const q=p.text.match(/(?:انخفاض عدد المحتاجين للدعم|انخفض عدد المحتاجين للدعم|انخفاض عدد المتعثرين|انخفض عدد المتعثرين) من ([0-9٠-٩]+) إلى ([0-9٠-٩]+)|(?:ارتفاع نسبة الإتقان|ارتفعت نسبة الإتقان|ارتفاع متوسط الأداء|ارتفع متوسط الأداء) من ([0-9٠-٩]+(?:[.٫][0-9٠-٩]+)?)\s*[%٪]? إلى ([0-9٠-٩]+(?:[.٫][0-9٠-٩]+)?)/);
+        if(!q)continue;
+        const val=x=>Number(normalizeDigits(x).replace('٫','.'));
+        if(q[1]&&val(q[1])>val(q[2])||q[3]&&val(q[4])>val(q[3])){impact={file:p.file,quote:q[0]};break;}
+      }
+      const lower=[executed,target],higher=[diagnosis,plan,monitoring,impact];
+      // The higher level requires distinct facts, not simply several labels for one sentence.
+      function distinct(list){return list.every(Boolean)&&new Set(list.map(x=>x.file+'|'+x.quote)).size===list.length;}
+      const level=distinct(higher)&&distinct(lower)?4:3;
+      if(base?.score!=null&&base.score>=level)return base;
+      if(!distinct(lower))return base;
+      const proof=level===4?higher:lower,reqs=SCORE_REQUIREMENTS[c.id][level];
+      const checks=proof.map((p,index)=>({...p,level,index:index+1,supported:true,requirement:reqs[index]}));
+      const files=new Set([...lower,...proof].map(p=>p.file)).size;
+      let reason=level===4?'تشير القراءة إلى برنامج علاجي منفذ، مع تشخيص وخطة ومتابعة وقياس قبلي وبعدي يؤكد تحسنًا رقميًا. لم يثبت المستوى الخامس (الابتكار المتبنى والاستدامة).':'تشير القراءة إلى دعم علاجي منفذ لمهارات مستهدفة. لم تكتمل أدلة جميع شروط المستوى الرابع.';
+      reason+=' هذا استرشاد للمناقشة؛ يتحقق المقوّم من أصالة التنفيذ والنتائج قبل تثبيت الدرجة الرسمية.';
+      return {score:level,confidence:files>1?90:60,kind:'supported',reason,checks,missing:[],practice:executed};
     }
-    function recordAdvisory(rec,a,c){return useLegacyAdvisory(rec)?legacyAdvisory(a,c):advisory(a,c);}
-    function advisoryReadOnly(rec){return rec?.workflowStatus==='approved'||isLocalArchived(rec)||useLegacyAdvisory(rec);}
+    function recordAdvisory(rec,a,c){
+      if(useLegacyAdvisory(rec))return legacyAdvisory(a,c);
+      const original=advisory(a,c);
+      return useVersionFive(rec)?original:measuredRemedialAdvisory(a,c,original);
+    }
+    function advisoryReadOnly(rec){return rec?.workflowStatus==='approved'||isLocalArchived(rec)||useLegacyAdvisory(rec)||useVersionFive(rec);}
     function currentAnalysis(rec,c){
       const files=rec?.attachments?.[c.id]||[],a=rec?.aiAnalyses?.[c.id];
       if(!files.length||!a||a.totalEvidence!==files.length||!Array.isArray(a.results)||a.results.length!==files.length)return null;
@@ -1246,7 +1307,7 @@
     function saveCurrentTeacherToRoster() {
       if(isLocalArchived(state.currentTeacher)){showToast('المراجعة مؤرشفة للقراءة فقط.','warn');return;}
       captureTeacherHeaderInputs();
-      const rec = { ...state.currentTeacher, ...(!useLegacyAdvisory(state.currentTeacher)?{advisoryPolicyVersion:5}:{}), updatedAt: new Date().toISOString() };
+      const rec = { ...state.currentTeacher, ...currentAdvisoryPolicy(state.currentTeacher), updatedAt: new Date().toISOString() };
       if (!rec.name) rec.name = `معلم بدون اسم (${rec.id.slice(-4)})`;
       const idx = state.roster.findIndex(x => x.id === rec.id);
       if (idx >= 0) state.roster[idx] = rec;
@@ -2019,7 +2080,7 @@
             <span>الدرجة الاسترشادية الموزونة: ${aiWeighted} ${aiConfidence!==null?' • مؤشر السند الموزون: '+aiConfidence+'%':''} • للمناقشة فقط، مستقلة عن التقييم الرسمي.</span>
           </div>
           ${activeAnalysis?'<div class="w-full"><p id="analysisProgress" role="status" class="mb-1"></p><div class="h-2 rounded bg-slate-700"><div id="analysisBar" class="h-2 rounded bg-emerald-400" style="width:0%"></div></div></div>':''}
-          <div class="advisory-overview w-full"><div class="advisory-overview-title"><strong>الدرجات الاسترشادية التلقائية</strong><span>تم تحليل ${analyzedLevels.length} من 11 • درجة مدعومة ${aiLevels.length} من 11 • أولية ${provisionalLevels.length}</span></div><div class="advisory-grid">${TEACHER_CRITERIA.map(c=>{const x=autoAdvisoryState(r,c);return `<div class="advisory-cell ${x.cls}"><small>${escapeHtml(c.title)}</small><strong>${x.label}</strong><small>${x.note}</small></div>`;}).join('')}</div><p>${useLegacyAdvisory(r)?'تم حفظ منهجية الاسترشاد السابقة لهذا التقرير الموقّع أو المعتمد؛ لا يعاد احتسابه حفاظًا على النسخة السابقة.':'تُحتسب تلقائيًا من نتائج القراءة المحفوظة بعد التحقق من مضمون الشاهد، دون طلب تحليل جديد. الدرجة الأولية اقتراح للمناقشة وتظهر مع سندها وما ينقصها؛ لا تدخل في المجموع. الشرطة تعني أن لا درجة قابلة للاقتراح، لا أن الأداء صفر. الدرجات الرسمية مستقلة. إذا بقيت الشرطة في عنصر مقروء، استخدم استكمال تقدير الدرجات من التحليل المحفوظ.'}</p></div>
+          <div class="advisory-overview w-full"><div class="advisory-overview-title"><strong>الدرجات الاسترشادية التلقائية</strong><span>تم تحليل ${analyzedLevels.length} من 11 • درجة مدعومة ${aiLevels.length} من 11 • أولية ${provisionalLevels.length}</span></div><div class="advisory-grid">${TEACHER_CRITERIA.map(c=>{const x=autoAdvisoryState(r,c);return `<div class="advisory-cell ${x.cls}"><small>${escapeHtml(c.title)}</small><strong>${x.label}</strong><small>${x.note}</small></div>`;}).join('')}</div><p>${(useLegacyAdvisory(r)||useVersionFive(r))?'تم حفظ منهجية الاسترشاد السابقة لهذا التقرير الموقّع أو المعتمد؛ لا يعاد احتسابه حفاظًا على النسخة السابقة.':'تُحتسب تلقائيًا من نتائج القراءة المحفوظة بعد التحقق من مضمون الشاهد، دون طلب تحليل جديد. الدرجة الأولية اقتراح للمناقشة وتظهر مع سندها وما ينقصها؛ لا تدخل في المجموع. الشرطة تعني أن لا درجة قابلة للاقتراح، لا أن الأداء صفر. الدرجات الرسمية مستقلة. إذا بقيت الشرطة في عنصر مقروء، استخدم استكمال تقدير الدرجات من التحليل المحفوظ.'}</p></div>
           <div class="w-full text-slate-200">مؤشر سند التحليل = 90 × نسبة الشروط المدعومة × نسبة القراءة البصرية، بحد أقصى 60 عند الاعتماد على شاهد واحد. ليس احتمال صحة الدرجة. لا تتحول الدرجات الأولية إلى تقييم رسمي.</div><div class="font-bold">🧾 ورقة التحقق البصري (A4): العناصر المحللة ذكيًا ${analyzedLevels.length} من ${TEACHER_CRITERIA.length}</div>
           <div class="text-emerald-300">إجمالي الشواهد المصنّفة: ${Object.values(r.attachments || {}).reduce((acc, arr) => acc + (Array.isArray(arr) ? arr.length : 0), 0)} • بانتظار التصنيف: ${unmatchedList.length}</div>
         </div>
@@ -2276,7 +2337,7 @@
       if(!window.confirm('أقر بأنني صاحب هذا التوقيع أو مخول بإرفاقه لهذا السجل: '+name+'؟'))return;
       if(!saveReportIdentity(true))return;
       const rec=reportEditorRecord,identity=reportIdentity(rec);
-      const version=useLegacyAdvisory(rec)?{}:{advisoryPolicyVersion:5};
+      const version=currentAdvisoryPolicy(rec);
       const sig={signer:reportSigner(key,identity),method,image,fingerprint:reportFingerprint({...rec,...version},identity),at:new Date().toISOString()};
       if(persistReportChange(rec,{...version,reportSignatures:{...(rec.reportSignatures||{}),[key]:sig}})){renderSignatureCards();renderReport();showToast('تم حفظ التوقيع في سجل المعلم.','success');}
     }
