@@ -76,3 +76,66 @@ test('executive version retains action plan, feedback, signatures and explicit s
   setup();const html=run("buildReportMarkup(state.currentTeacher,'summary')");
   assert(html.includes('التقرير التنفيذي'));assert(html.includes('خطة تطوير SMART'));assert(html.includes('التغذية الراجعة للحوار المهني'));assert(html.includes('من</span>'));assert.equal((html.match(/report-start-page/g)||[]).length,2);
 });
+
+test('semantic alternatives recover supported levels for all eleven criteria from cached readings',()=>{
+  const examples={
+    c_duties:['أنجز المعلم حصصه وتكليف الإشراف وفق سجل تنفيذ المهام.', 'تم التسليم حسب الجدول المعتمد دون تأخير.'],
+    c_plc:['شارك المعلم في ثلاثة لقاءات شهرية لمجتمع التعلم مع الزملاء بتواريخ مختلفة.','عرض على الزملاء ممارسات التدريس وناقش معهم أفكار تطوير الدروس.'],
+    c_parents:['يوثق سجل تواصل دوري مع أولياء الأمور عدة تواريخ للاجتماعات.','أرسل للأسرة تقريرًا يوضح مستوى التحصيل والتوصيات.'],
+    c_strategies:['نفذ المعلم التعلم التعاوني والاستقصاء لتحقيق هدف الدرس.', 'استراتيجيات التعلم التعاوني موثقة في حصص متعددة.'],
+    c_improve_results:['قدم المعلم جلسات علاجية للمتعثرين موثقة في سجل تنفيذ.','تحدد الوثيقة نسبة إتقان مستهدفة لكل مهارة.'],
+    c_lesson_plan:['تحتوي خطة التحضير نواتج تعلم قابلة للقياس.', 'تتضمن خطة التحضير أنشطة متمايزة لمستويات الطلاب.', 'جدول توزيع الوحدات على أسابيع الفصل.'],
+    c_tech:['استخدم المعلم المحاكاة الرقمية في حصص متعددة.', 'وظف المعلم محاكاة رقمية لتوضيح المفهوم العلمي.'],
+    c_environment:['ملاحظة صفية توثق بيئة تعليمية شهدت مشاركة الطلاب في النشاط.', 'نفذ أنشطة متمايزة تراعي احتياجات المتعلمين.'],
+    c_classroom_mgmt:['ملاحظة صفية توثق تنظيم زمن الحصة.', 'طبق الطلاب قواعد السلوك الصفية بتوجيه المعلم.'],
+    c_analysis:['قارن المعلم درجات الطلاب وحدد فجوة في مهارة القراءة.', 'استخدم جدول بيانات إكسل لتحليل نتائج الاختبار.'],
+    c_assessment:['صمم المعلم اختبارًا تشخيصيًا لقياس المهارات.', 'ربط محك التقويم بنواتج التعلم ومهارة محددة.'],
+  };
+  for(const [id,summaries] of Object.entries(examples)){
+    const a=auditFixture(id,summaries);
+    assert.equal(a.score,3,id+' '+JSON.stringify(a));
+    assert.equal(a.missing.length,0,id);
+  }
+});
+test('unrelated actual certificates in duties are read but cannot invent a grade',()=>{
+  const a=auditFixture('c_duties',['شهادة حضور دورة التطوير المهني.', 'يتضمن الشاهد رسمًا بيانيًا لدرجات اختبار شهري.', 'يسرد الملف أسماء برامج التدريب.']);
+  assert.equal(a.score,null);assert.equal(a.checks.length,0);
+});
+test('generic model claims and planned interventions cannot pass semantic checks',()=>{
+  const summaries=['وثيقة عامة عن تطوير أداء الطلاب.', 'خطة علاجية مقترحة يعتزم المعلم تنفيذها للمتعثرين.', 'يوضح الملف أهداف لتحسين الأداء.'];
+  const a=auditFixture('c_improve_results',summaries,summaries.map((q,i)=>({level:3,index:1,supported:true,file:i+1,quote:q})));
+  assert.equal(a.score,null);assert(!a.checks.some(k=>k.index===1));
+});
+test('one unverified communication or a certificate cannot establish routine practice',()=>{
+  assert.equal(auditFixture('c_parents',['أرسل للأسرة تقريرًا يوضح مستوى التحصيل.']).score,null);
+  assert.equal(auditFixture('c_plc',['شهادة حضور دورة تدريبية فردية واحدة.']).score,null);
+});
+test('legacy quoted negation and absent results are never positive',()=>{
+  for(const q of ['لم يتضمن الملف سجل تنفيذ خطة علاجية للمتعثرين.', 'لا دليل على تنفيذ فعلي لخطة علاجية للمتعثرين.', 'لا توجد نتائج لقياس قبلي وبعدي.']){
+    const a=auditFixture('c_improve_results',[q],[{level:3,index:1,supported:true,file:1,quote:q}]);
+    assert.equal(a.score,null);assert.equal(a.checks.length,0,q);
+  }
+});
+test('matching selects different valid passages instead of failing on the first reused passage',()=>{
+  const a=auditFixture('c_classroom_mgmt',[
+    'ملاحظة صفية توثق ضبط وقت الأنشطة وتطبيق قواعد الصف.',
+    'سجل تنفيذ يوثق تنظيم زمن الحصة.'
+  ]);
+  assert.equal(a.score,3);assert.equal(a.checks.length,2);assert.equal(new Set(a.checks.map(k=>k.quote)).size,2);
+});
+test('complete locally supported cached readings refresh advisory without paid requests or changing official score',()=>{
+  setup();run(`const fixtureTech=TEACHER_CRITERIA.find(c=>c.id==='c_tech');
+    state.currentTeacher.attachments.c_tech=[{name:'سجل 1'},{name:'سجل 2'}];
+    state.currentTeacher.scores.c_tech=4;
+    state.currentTeacher.aiAnalyses.c_tech={totalEvidence:2,auditVersion:4,results:[
+      {name:'سجل 1',summary:'استخدم المعلم المحاكاة الرقمية في حصص متعددة.',ok:true,visual:true},
+      {name:'سجل 2',summary:'وظف المعلم محاكاة رقمية لتوضيح المفهوم العلمي.',ok:true,visual:true}
+    ]};`);
+  assert.equal(run("liveAdvisory(state.currentTeacher,fixtureTech).score"),3);
+  assert.equal(run("state.currentTeacher.scores.c_tech"),4);
+  assert.equal(run("missingAnalysisCriteria(state.currentTeacher).some(c=>c.id==='c_tech')"),false);
+  run("state.currentTeacher.aiAnalyses.c_tech.results[1].ok=false");
+  assert.equal(run("liveAdvisory(state.currentTeacher,fixtureTech).score"),null);
+  assert.equal(run("JSON.stringify(missingEvidenceIndexes(state.currentTeacher,fixtureTech))"),'[1]');
+  assert.equal(run("missingAnalysisCriteria(state.currentTeacher,false).some(c=>c.id==='c_tech')"),false);
+});
