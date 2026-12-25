@@ -13,15 +13,12 @@
  */
 
 import crypto from 'node:crypto';
+import { ROLE_LABELS, roleCodes, readRoster, teacherScopeIds, assertTeacherScope, getRecordTeacher, leadershipDataset, normalizeYear, academicYear, verifyRequestSession } from '../lib/leadership-scope.mjs';
 
 const CLOUD_VERSION = 'phase2-v1';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 ساعة عمل
 
-const ROLE_LABELS = {
-  principal: 'مدير المدرسة',
-  vice_principal: 'وكيل الشؤون التعليمية',
-  student_vp: 'وكيل شؤون الطلاب'
-};
+
 
 const VALID_WORKFLOW_STATUSES = ['draft', 'submitted', 'approved', 'returned'];
 
@@ -316,6 +313,7 @@ async function writeAuditLog(cfg, entry) {
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Cache-Control','no-store');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Cloud-Token, X-School-Code');
   res.setHeader('X-Proxy-Source', 'school-eval-cloud-vercel');
@@ -391,7 +389,7 @@ export default async function handler(req, res) {
       configured: isConfigured,
       hasSupabaseUrl: Boolean(cfg.supabaseUrl),
       hasServiceKey: Boolean(cfg.serviceKey),
-      hasRoleCodes: Boolean(cfg.principalCode || cfg.vicePrincipalCode || cfg.studentVpCode || cfg.schoolCode)
+      hasRoleCodes: Object.values(roleCodes()).some(Boolean), roleAvailability:Object.fromEntries(Object.entries(roleCodes()).map(([role,code])=>[role,Boolean(code)]))
     });
   }
 
@@ -424,25 +422,15 @@ export default async function handler(req, res) {
     const displayName = String(body.displayName || '').trim() || ROLE_LABELS[requestedRole] || 'عضو القيادة';
     const passcode = String(body.passcode || '').trim();
 
-    if (!ROLE_LABELS[requestedRole]) {
+    if (!Object.hasOwn(ROLE_LABELS,requestedRole)) {
       return res.status(400).json({ ok: false, error: 'الدور الوظيفي المحدد غير صالح.' });
     }
     if (!passcode) {
       return res.status(400).json({ ok: false, error: 'يرجى إدخال رمز الدخول الخاص بالدور.' });
     }
 
-    let valid = false;
-    if (requestedRole === 'principal') {
-      if (cfg.principalCode) valid = safeEqual(passcode, cfg.principalCode);
-      else if (cfg.schoolCode && !cfg.vicePrincipalCode) valid = safeEqual(passcode, cfg.schoolCode);
-    } else if (requestedRole === 'vice_principal') {
-      if (cfg.vicePrincipalCode) valid = safeEqual(passcode, cfg.vicePrincipalCode);
-      else if (cfg.schoolCode) valid = safeEqual(passcode, cfg.schoolCode);
-    } else if (requestedRole === 'student_vp') {
-      if (cfg.studentVpCode) valid = safeEqual(passcode, cfg.studentVpCode);
-      else if (cfg.vicePrincipalCode) valid = safeEqual(passcode, cfg.vicePrincipalCode);
-      else if (cfg.schoolCode) valid = safeEqual(passcode, cfg.schoolCode);
-    }
+    const configuredCode=roleCodes()[requestedRole];
+    const valid=Boolean(configuredCode)&&safeEqual(passcode,configuredCode);
 
     if (!valid) {
       return res.status(401).json({
@@ -482,7 +470,7 @@ export default async function handler(req, res) {
   const authHeader = String(req.headers['authorization'] || '');
   const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
   const token = bearerToken || String(req.headers['x-cloud-token'] || '').trim();
-  const session = verifySessionToken(token, cfg.sessionSecret);
+  const session = verifyRequestSession(req);
 
   if (!session) {
     return res.status(401).json({
@@ -495,6 +483,23 @@ export default async function handler(req, res) {
   const isPrincipal = session.role === 'principal';
 
   try {
+    if(action==='leadership_scope'){
+      if(isPrincipal)return res.status(200).json({ok:true,all:true,academicYear:academicYear()});
+      const snapshot=await readRoster();
+      return res.status(200).json({ok:true,all:false,teacherIds:[...teacherScopeIds(snapshot,session.role)],academicYear:snapshot.year});
+    }
+    if(action==='leadership_dashboard'){
+      const stage=body.stage==='final'?'final':'midyear';
+      const snapshot=await readRoster();
+      const rows=await sbFetch(cfg,'eval_records?select=id,stage,model_key,workflow_status,rating_band,record_json&order=updated_at.desc&limit=500');
+      if(!Array.isArray(rows)||rows.length>=500)return res.status(503).json({ok:false,error:'عدد السجلات أكبر من حد القراءة الآمنة؛ يلزم تحديث آلية التحميل.'});
+      return res.status(200).json({ok:true,...leadershipDataset(snapshot,session.role,rows,stage)});
+    }
+    // Deputies never receive or modify records outside their current verified assignment.
+    // Principal remains able to reconcile legacy unlinked records.
+    let scope=null;
+    if(!isPrincipal&&['pull_all','upsert_record','change_status','delete_record','list_audit_logs'].includes(action))scope=teacherScopeIds(await readRoster(),session.role);
+    const inScope=row=>!scope||scope.has(getRecordTeacher(row));
     // 4. جلب جميع السجلات وإعدادات المدرسة
     if (action === 'pull_all') {
       const [recordsRows, settingsRows, auditRows] = await Promise.all([
@@ -503,7 +508,7 @@ export default async function handler(req, res) {
         sbFetch(cfg, 'eval_audit_logs?select=*&order=created_at.desc&limit=200')
       ]);
 
-      const records = (Array.isArray(recordsRows) ? recordsRows : []).map(row => ({
+      const records = (Array.isArray(recordsRows) ? recordsRows : []).filter(inScope).map(row => ({
         ...(row.record_json || {}),
         id: row.id,
         name: row.teacher_name,
@@ -525,7 +530,8 @@ export default async function handler(req, res) {
       }));
 
       const settings = Array.isArray(settingsRows) ? settingsRows[0] : null;
-      const auditLogs = (Array.isArray(auditRows) ? auditRows : []).map(a => ({
+      const allowedRecordIds=new Set(records.map(r=>String(r.id)));
+      const auditLogs = (Array.isArray(auditRows) ? auditRows : []).filter(a=>!scope||allowedRecordIds.has(String(a.record_id))).map(a => ({
         id: a.id,
         recordId: a.record_id,
         recordName: a.record_name,
@@ -542,6 +548,7 @@ export default async function handler(req, res) {
         ok: true,
         user: session,
         records,
+        scopeTeacherIds:scope?[...scope]:null,
         schoolMeta: settings?.school_meta || null,
         branding: settings?.branding || null,
         auditLogs
@@ -561,6 +568,10 @@ export default async function handler(req, res) {
       );
       const existing = Array.isArray(existingRows) ? existingRows[0] : null;
 
+      if(scope){
+        assertTeacherScope(scope,incoming.waedTeacherId);
+        if(existing){assertTeacherScope(scope,getRecordTeacher(existing));if(getRecordTeacher(existing)!==String(incoming.waedTeacherId||''))return res.status(403).json({ok:false,error:'لا يجوز تغيير هوية سجل معلم محفوظ.'});}
+      }
       if (existing && existing.workflow_status === 'approved' && !isPrincipal) {
         return res.status(403).json({
           ok: false,
@@ -569,6 +580,13 @@ export default async function handler(req, res) {
       }
 
       const cleanedJson = stripHeavyBase64(incoming);
+      // Never relabel a previously identified year's record on ordinary upsert.
+      const priorYear=normalizeYear(existing?.record_json?.academicYear);
+      const requestedYear=normalizeYear(cleanedJson.academicYear);
+      if(priorYear&&requestedYear&&priorYear!==requestedYear)return res.status(409).json({ok:false,error:'لا يمكن نقل سجل محفوظ إلى عام آخر؛ أنشئ سجل العام الجديد.'});
+      if(priorYear)cleanedJson.academicYear=existing.record_json.academicYear;
+      else if(requestedYear&&requestedYear!==normalizeYear(academicYear()))return res.status(400).json({ok:false,error:'العام المحدد لا يطابق العام الحالي في الربط.'});
+      else if(requestedYear)cleanedJson.academicYear=academicYear();
       cleanedJson.midyearBaselines = mergeMidyearBaselines(existing?.record_json?.midyearBaselines, cleanedJson.midyearBaselines, cleanedJson);
       const nextStatus = existing?.workflow_status || 'draft';
       const safeStatus = VALID_WORKFLOW_STATUSES.includes(nextStatus) ? nextStatus : 'draft';
@@ -652,6 +670,7 @@ export default async function handler(req, res) {
         return res.status(404).json({ ok: false, error: 'لم يُعثر على السجل في قاعدة البيانات السحابية. احفظه أولًا.' });
       }
 
+      if(scope)assertTeacherScope(scope,getRecordTeacher(existing));
       // إنفاذ صلاحيات الاعتماد وإعادة الفتح لمدير المدرسة فقط
       if (['approved', 'returned'].includes(targetStatus) && !isPrincipal) {
         return res.status(403).json({ ok: false, error: 'صلاحية الاعتماد النهائي أو إعادة السجل للمراجعة مقتصرة على مدير المدرسة فقط.' });
@@ -745,11 +764,12 @@ export default async function handler(req, res) {
 
       const existingRows = await sbFetch(
         cfg,
-        `eval_records?id=eq.${encodeURIComponent(recordId)}&select=id,teacher_name,workflow_status&limit=1`
+        `eval_records?id=eq.${encodeURIComponent(recordId)}&select=id,teacher_name,workflow_status,record_json&limit=1`
       );
       const existing = Array.isArray(existingRows) ? existingRows[0] : null;
       if (!existing) return res.status(200).json({ ok: true, deleted: true });
 
+      if(scope)assertTeacherScope(scope,getRecordTeacher(existing));
       if (!isPrincipal && existing.workflow_status !== 'draft') {
         return res.status(403).json({ ok: false, error: 'لا يُسمح للوكيل بحذف سجل مرسل أو معتمد؛ هذه الصلاحية لمدير المدرسة فقط.' });
       }
@@ -809,9 +829,11 @@ export default async function handler(req, res) {
         ? `eval_audit_logs?record_id=eq.${encodeURIComponent(recordId)}&select=*&order=created_at.desc&limit=150`
         : 'eval_audit_logs?select=*&order=created_at.desc&limit=200';
       const rows = await sbFetch(cfg, query);
+      let permittedIds=null;
+      if(scope){const records=await sbFetch(cfg,'eval_records?select=id,record_json&limit=500');permittedIds=new Set((Array.isArray(records)?records:[]).filter(inScope).map(r=>String(r.id)));}
       return res.status(200).json({
         ok: true,
-        auditLogs: (Array.isArray(rows) ? rows : []).map(a => ({
+        auditLogs: (Array.isArray(rows) ? rows : []).filter(a=>!permittedIds||permittedIds.has(String(a.record_id))).map(a => ({
           id: a.id,
           recordId: a.record_id,
           recordName: a.record_name,
