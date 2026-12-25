@@ -4,6 +4,8 @@
  * محمي برمز دخول المدرسة المشترك SCHOOL_CODE ويمنع أي وصول مباشر غير مصرح به
  */
 
+import leadershipScope from '../lib/leadership-scope.cjs';
+const { verifyRequestSession, readRoster, teacherScopeIds, assertTeacherScope, academicYear, fileGrant, verifyFileGrant }=leadershipScope;
 const REQUEST_TIMEOUT_MS = 25000;
 const MAX_PROXY_FILE_BYTES = 4.1 * 1024 * 1024;
 
@@ -33,8 +35,9 @@ function isAllowedWaedFileUrl(fileUrl, bridgeUrl) {
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Cache-Control','no-store');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-School-Code');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-School-Code, Authorization, X-Cloud-Token');
   res.setHeader('Access-Control-Expose-Headers', 'X-Proxy-Source, Content-Type');
   res.setHeader('X-Proxy-Source', 'school-eval-waed-vercel');
 
@@ -97,12 +100,10 @@ export default async function handler(req, res) {
     return res.status(405).json({ proxyReached: true, error: 'Method Not Allowed' });
   }
 
-  if (expectedCode && providedCode !== expectedCode) {
-    return res.status(401).json({
-      proxyReached: true,
-      error: 'رمز دخول المدرسة (SCHOOL_CODE) غير صحيح أو غير مُدخل في تبويب الإعدادات.'
-    });
-  }
+  // The shared school code alone cannot authorize access to personnel evidence.
+  const session=verifyRequestSession(req);
+  if(!session)return res.status(401).json({proxyReached:true,error:'سجّل الدخول بصفة المدير أو الوكيل المخوّل أولًا.'});
+  const principal=session.role==='principal';
 
   if (!bridgeUrl) {
     return res.status(500).json({
@@ -158,12 +159,15 @@ export default async function handler(req, res) {
   }
 
   if (action === 'list_teachers' || action === 'get_teacher_evidence') {
-    const forwardPayload = { action };
+    let allowed=null;
+    try{if(!principal)allowed=teacherScopeIds(await readRoster(),session.role)}catch(e){return res.status(e.status||503).json({ok:false,proxyReached:true,error:e.message})}
+    const forwardPayload = { action, academicYear:academicYear() };
     if (action === 'get_teacher_evidence') {
       const tid = String(body.teacherId || body.teacher_id || '').trim();
       if (!tid) {
         return res.status(400).json({ proxyReached: true, error: 'معرّف المعلم (teacherId) مطلوب.' });
       }
+      try{if(allowed)assertTeacherScope(allowed,tid)}catch(e){return res.status(e.status||403).json({ok:false,proxyReached:true,error:e.message})}
       forwardPayload.teacherId = tid;
       forwardPayload.teacher_id = tid;
     }
@@ -199,11 +203,19 @@ export default async function handler(req, res) {
         });
       }
 
-      return res.status(200).json({
-        ok: true,
-        proxyReached: true,
-        data
-      });
+      if(action==='list_teachers'){
+        if(!Array.isArray(data.teachers))return res.status(502).json({ok:false,error:'بيانات المعلمين غير متسقة.'});
+        if(allowed)data.teachers=data.teachers.filter(t=>allowed.has(String(t.id)));
+        data.academicYear=academicYear();
+      }else{
+        if(String(data?.teacher?.id||'')!==forwardPayload.teacherId||!Array.isArray(data.items))return res.status(502).json({ok:false,error:'هوية استجابة الشواهد غير مطابقة.'});
+        for(const item of data.items)for(const f of (Array.isArray(item.files)?item.files:[])){
+          const url=f.signedUrl||f.sourceUrl||f.url;
+          if(url)f.fileGrant=fileGrant(url,forwardPayload.teacherId,session.role);
+        }
+        data.academicYear=academicYear();
+      }
+      return res.status(200).json({ok:true,proxyReached:true,data});
     } catch (err) {
       return res.status(502).json({
         ok: false,
@@ -215,6 +227,9 @@ export default async function handler(req, res) {
 
   if (action === 'fetch_file') {
     const fileUrl = String(body.url || '').trim();
+    if(!principal&&!verifyFileGrant(fileUrl,String(body.teacherId||''),session.role,body.fileGrant)){
+      return res.status(403).json({proxyReached:true,error:'انتهى تصريح فتح الشاهد أو لا يخص حسابك. أعد استيراد شواهد المعلم المخوّل.'});
+    }
     if (!fileUrl || !isAllowedWaedFileUrl(fileUrl, bridgeUrl)) {
       return res.status(400).json({
         proxyReached: true,
