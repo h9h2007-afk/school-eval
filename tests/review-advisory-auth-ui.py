@@ -16,6 +16,8 @@ with sync_playwright() as p:
             data={'ok':True,'token':'test-role-session','user':{'name':'مقيم افتراضي','role':'principal'}} if action=='login' else {'ok':True,'all':True}
             r.fulfill(status=200,content_type='application/json',body=json.dumps(data))
         elif r.request.url==URL+'api/gemini':
+            if r.request.post_data_json.get('action')=='rubric_diagnostics':
+                r.fulfill(status=200,content_type='application/json',body='{"ok":true}');return
             requests.append((r.request.headers,r.request.post_data_json))
             reply={'checks':[],'practice':1,'proposal':{'score':3,'passage':1,'reason':'مشاركة فعلية والانتظام يحتاج تحققًا'}}
             r.fulfill(status=200,content_type='application/json',body=json.dumps({'candidates':[{'finishReason':'STOP','content':{'parts':[{'text':json.dumps(reply,ensure_ascii=False)}]}}]}))
