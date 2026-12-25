@@ -104,6 +104,39 @@ with sync_playwright() as p:
     # Current incomplete / unknown record shouldn't accidentally show someone else's baseline.
     ev("() => {state.currentTeacher=newBlankTeacherRecord();syncTopSummary();openReport();showMidyearComparison()}")
     check("() => document.querySelector('#reportPaper').textContent.includes('لا يوجد خط أساس محفوظ')",'unrelated record does not show baseline')
+    # Re-create the reported shape (11 equal manual scores, 19 synthetic files)
+    # with cached observations; no teacher's real records or evidence are accessed.
+    ev("""() => {
+      const r=newBlankTeacherRecord();r.id='quality-fixture';r.name='معلم افتراضي';r.subject='أحياء';
+      r.scores=Object.fromEntries(TEACHER_CRITERIA.map(c=>[c.id,3]));
+      const counts=[2,4,2,2,1,1,1,2,1,1,2];
+      TEACHER_CRITERIA.forEach((c,i)=>{
+        const files=Array.from({length:counts[i]},(_,j)=>({name:'شاهد اختبار '+i+'-'+j}));
+        const summary=c.id==='c_improve_results'?'ورقة عمل في الأحياء ولا تتضمن أي شواهد تتعلق بخطط علاجية أو دعم إضافي.':c.id==='c_classroom_mgmt'?'ملاحظة صفية توثق ضبط وقت الأنشطة. سجل تنفيذ يوثق التزام الطلاب بالقواعد.':'يعرض الملف وثيقة تحتاج إلى تحقق المقوم.';
+        r.attachments[c.id]=files;
+        r.aiAnalyses[c.id]={auditVersion:3,totalEvidence:files.length,results:files.map(f=>({name:f.name,ok:true,visual:true,summary})),auditInput:{checks:files.map((f,j)=>({level:3,index:1,file:j+1,supported:true,quote:summary}))}};
+      });
+      state.currentTeacher=r;syncTopSummary();openReport();
+      document.getElementById('reportMode').value='summary';renderReport();
+    }""")
+    check("() => reportRows(state.currentTeacher).reduce((a,r)=>a+r.files.length,0)===19 && reportRows(state.currentTeacher).filter(r=>r.adv?.score!==null).length===1",'19 files: insufficient material does not produce eleven automatic threes')
+    check("() => computeSummary().score.toFixed(2)==='3.00' && document.querySelector('#reportPaper').textContent.includes('غير مكتملة')",'manual score preserved, weighted advisory not fabricated')
+    check("() => reportFocus(state.currentTeacher,reportRows(state.currentTeacher)).map(p=>p.id).join(',')==='c_analysis,c_improve_results,c_assessment' || reportFocus(state.currentTeacher,reportRows(state.currentTeacher)).map(p=>p.id).join(',')==='c_improve_results,c_analysis,c_assessment' ",'learning-outcome priorities with equal manual grades')
+    page.emulate_media(media='print')
+    for mode in ['summary','detailed']:
+        ev("() => {document.getElementById('reportMode').value="+json.dumps(mode)+";renderReport()}")
+        dest=out/('quality-'+mode+'.pdf');page.pdf(path=str(dest),print_background=True,prefer_css_page_size=True)
+        import fitz
+        doc=fitz.open(dest)
+        if mode=='summary':
+            assert 3<=len(doc)<=4,('executive page count',len(doc))
+            # Table is complete on page 1 (last row present), no partial table page.
+            assert len(doc[0].get_text())>1000
+        else:
+            check("() => {const t=document.querySelector('#reportPaper').textContent;return t.includes('لم تُحتسب سندًا إيجابيًا')&&t.includes('ورقة عمل في الأحياء')}",'negative worksheet shown as a limitation, not support')
+        assert all(len(leaf.get_text().strip())>100 for leaf in doc),('unexpected blank page',mode)
+        print('PDF quality fixture',mode,len(doc),'pages')
+    page.emulate_media(media='screen')
     assert not errors,errors
     assert not any('/api/' in url for url in remote),remote
     print('PASS no JS page errors or actual remote API calls')

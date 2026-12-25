@@ -26,3 +26,53 @@ const cloud=fs.readFileSync(new URL('../api/cloud.js',import.meta.url),'utf8');
 const server=vm.createContext({Date});
 vm.runInContext(cloud.slice(cloud.indexOf('function mergeMidyearBaselines('),cloud.indexOf('function computeServerWeightedScore(')),server);
 test('cloud retains immutable baseline when uploaded by stale client',()=>{setup();capture();let r=JSON.parse(run('JSON.stringify(state.currentTeacher)'));server.record=r;server.old=r.midyearBaselines;server.updated=JSON.parse(JSON.stringify(r.midyearBaselines));server.updated['1448'].rows[0].score=5;assert.equal(vm.runInContext("mergeMidyearBaselines(old,updated,record)['1448'].rows[0].score",server),4);assert.equal(vm.runInContext("mergeMidyearBaselines(old,undefined,record)['1448'].rows[0].score",server),4);assert.equal(vm.runInContext("Object.keys(mergeMidyearBaselines(old,updated,{...record,id:'other'})).length",server),0);});
+
+function auditFixture(id, summaries, checks=[]) {
+  context.fixture={id,results:summaries.map((summary,i)=>({name:'synthetic '+i,ok:true,visual:true,summary})),checks};
+  return JSON.parse(run(`JSON.stringify(validateAudit(TEACHER_CRITERIA.find(c=>c.id===fixture.id),{checks:fixture.checks},fixture.results))`));
+}
+test('negative worksheet example never counts as remedial support',()=>{
+  const q='يظهر الشاهد ورقة عمل تعليمية لمادة الأحياء، وهي تعكس نشاطا تعليميا عاديا ولا تتضمن أي شواهد تتعلق بتشخيص المتعثرين أو تقديم دعم أو خطط علاجية أو برامج تحسين الأداء.';
+  const a=auditFixture('c_improve_results',[q],[{level:3,index:1,supported:true,file:1,quote:q}]);
+  assert.equal(a.score,null);assert.equal(a.checks.length,0);assert.equal(a.confidence,0);
+});
+test('an isolated worksheet mentioning treatment is not implementation',()=>{
+  let a=auditFixture('c_improve_results',['تحتوي ورقة العمل خطة علاجية مقترحة وأهداف لتحسين الأداء.'],[{level:3,index:1,supported:true,file:1,quote:'تحتوي ورقة العمل خطة علاجية مقترحة وأهداف لتحسين الأداء.'}]);assert.equal(a.score,null);assert(!a.checks.some(k=>k.index===1));
+});
+test('partial positive evidence does not become automatic score 3',()=>{
+  const a=auditFixture('c_lesson_plan',['يوضح توزيع المنهج على الأسابيع الدراسية وتغطية المحتوى.']);
+  assert.equal(a.score,null);assert.equal(a.checks.length,1);assert(a.missing.length===2);
+});
+test('duplicate quotations cannot support two conditions',()=>{
+  const q='تطبيق موثق لقواعد الصف مع تنظيم الانتقالات والتزام الطلاب بالقواعد.';
+  const a=auditFixture('c_classroom_mgmt',[q],[1,2].map(index=>({level:3,index,supported:true,file:1,quote:q})));
+  assert.equal(a.score,null);assert.equal(a.checks.length,1);
+});
+test('distinct positive passages can support score but one source is capped',()=>{
+  const a=auditFixture('c_classroom_mgmt',['ملاحظة صفية توثق ضبط وقت الأنشطة. سجل تنفيذ يوثق التزام الطلاب بالقواعد.']);
+  assert.equal(a.score,3);assert.equal(a.checks.length,2);assert.equal(a.confidence,60);
+});
+test('positive separate evidence can support improvement with a measured goal',()=>{
+  const a=auditFixture('c_improve_results',['نفذ المعلم خطة علاجية للمتعثرين موثقة في سجل تنفيذ.','حددت الخطة أهداف لتحسين الأداء لكل مهارة.']);
+  assert.equal(a.score,3);assert.equal(a.checks.length,2);assert.equal(a.confidence,90);
+});
+test('unreadable and textual material cannot yield a numeric advisory',()=>{
+  context.fixture={id:'c_improve_results',results:[{name:'text',ok:true,visual:false,summary:'نفذ المعلم خطة علاجية للمتعثرين. حددت الخطة أهداف لتحسين الأداء.'}]};
+  const a=JSON.parse(run("JSON.stringify(validateAudit(TEACHER_CRITERIA.find(c=>c.id===fixture.id),{},fixture.results))"));
+  assert.equal(a.score,null);assert.equal(a.confidence,null);
+});
+test('stored v3 audit gets revalidated without changing manual scores',()=>{
+  setup();run(`state.currentTeacher.scores.c_improve_results=3;const q='ورقة عمل ولا تتضمن أي شواهد تتعلق بخطط علاجية.';state.currentTeacher.attachments.c_improve_results=[{name:'worksheet'}];state.currentTeacher.aiAnalyses.c_improve_results={auditVersion:3,totalEvidence:1,results:[{name:'worksheet',ok:true,visual:true,summary:q}],auditInput:{checks:[{level:3,index:1,supported:true,file:1,quote:q}]},suggestedScore:3}`);
+  assert.equal(run("liveAdvisory(state.currentTeacher,TEACHER_CRITERIA.find(c=>c.id==='c_improve_results')).score"),null);
+  assert.equal(run("state.currentTeacher.scores.c_improve_results"),3);
+  assert(run("buildReportMarkup(state.currentTeacher,'summary')").includes('مسودة المراجعة النصف سنوية غير معتمدة'));
+});
+test('equal grades prioritize learning outcomes instead of first list entries',()=>{
+  setup();run("state.currentTeacher.scores=Object.fromEntries(TEACHER_CRITERIA.map(c=>[c.id,3]))");
+  const f=JSON.parse(run("JSON.stringify(reportFocus(state.currentTeacher,reportRows(state.currentTeacher)).map(p=>p.id))"));
+  assert(f.includes('c_improve_results'));assert(f.includes('c_analysis'));assert(f.includes('c_assessment'));
+});
+test('executive version retains action plan, feedback, signatures and explicit score wording',()=>{
+  setup();const html=run("buildReportMarkup(state.currentTeacher,'summary')");
+  assert(html.includes('التقرير التنفيذي'));assert(html.includes('خطة تطوير SMART'));assert(html.includes('التغذية الراجعة للحوار المهني'));assert(html.includes('من</span>'));assert.equal((html.match(/report-start-page/g)||[]).length,2);
+});

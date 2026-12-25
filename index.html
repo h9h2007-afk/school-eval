@@ -176,7 +176,14 @@
     .report-footer{text-align:center;color:#67768a;font-size:9px;margin-top:14px;border-top:1px solid #dfe7ed;padding-top:7px}
     @media(max-width:1050px){.app-shell{grid-template-columns:195px minmax(0,1fr)}.sidebar{padding:20px 10px}.overview{grid-template-columns:repeat(2,minmax(0,1fr))}.teacher-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.teacher-fields label:last-child{grid-column:1/-1}}
     @media(max-width:720px){.site-header{position:static}.site-header-inner{padding:13px 14px;align-items:flex-start;flex-wrap:wrap;gap:12px}.brand-logo{width:77px;min-width:68px;padding-left:8px}.brand-logo img{max-height:48px}.brand{gap:10px}.brand h1{font-size:18px}.brand-kicker{font-size:10px}.account-actions{width:100%;justify-content:space-between}.account-button{flex:1}.app-shell{display:flex;flex-direction:column}.sidebar{position:static;height:auto;border:0;border-bottom:1px solid var(--line);padding:10px 12px;display:grid;gap:7px}.nav-title,.side-foot{display:none}.nav-group{display:flex;gap:6px;overflow-x:auto;scrollbar-width:thin}.nav-item{width:auto;min-width:max-content;font-size:12px;min-height:38px;padding:7px 9px;gap:5px}.nav-icon{min-width:14px;font-size:14px}.workspace{padding:12px;gap:12px}.hero{padding:22px 16px;grid-template-columns:1fr;gap:10px}.hero-score{border:0;border-top:1px solid #ffffff35;padding:10px 0 0;min-width:0}.hero-score strong{font-size:20px}.teacher-fields{grid-template-columns:1fr}.overview>div{padding:13px;min-height:95px}.overview strong{font-size:24px}.card,#tabContent .card{padding:14px}.performance-panel{padding:0}.report-overlay{padding:8px}.report-controls{padding:9px}.report-paper{padding:6mm;min-height:0}.report-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.report-table{font-size:9px}.report-table th,.report-table td{padding:5px 3px}.report-meta{grid-template-columns:1fr 1fr}}
-    @page{size:A4 portrait;margin:12mm 12mm 13mm}
+    @page{size:A4 portrait;margin:11mm 12mm 16mm;@bottom-center{content:"صفحة " counter(page, arabic-indic) " من " counter(pages, arabic-indic);font:9pt Arial,sans-serif;color:#536578}}
+    .report-status{font-size:11px;font-weight:800;color:#775817;background:#fbf3df;border:1px solid #ead9ad;padding:5px 9px;border-radius:6px;margin:7px 0}
+    .report-feedback-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+    .report-feedback-grid>.report-detail{margin:0}
+    .report-plan{border-right:3px solid #3CB5B1}
+    .report-compact-table .report-confidence{height:3px;margin:2px 0}
+    .report-detail h3,.report-detail strong{overflow-wrap:anywhere}
+    @media(max-width:650px){.report-feedback-grid{grid-template-columns:1fr}}
     @media print{
       html,body{margin:0!important;padding:0!important;background:white!important;color:#1D2739!important;font-size:11pt}
       body>*:not(#reportModal){display:none!important}
@@ -193,6 +200,22 @@
       .report-heading{break-after:avoid}
       .report-detail{break-inside:avoid;page-break-inside:avoid}
       .report-detail.long{break-inside:auto}
+      .report-detail h3{break-after:avoid}
+      .report-overview-table tr{break-inside:avoid}
+      .report-overview-table{font-size:8.7pt!important}
+      .report-overview-table td,.report-overview-table th{padding:5px 4px}
+      .report-paper .report-heading{margin:10px 0 5px}
+      .report-paper .report-note{margin:6px 0;padding:6px 8px}
+      .report-paper .report-detail{margin:5px 0;padding:7px 9px}
+      .report-paper .report-detail p{margin:3px 0}
+      .report-paper .report-head{margin-bottom:6px}
+      .report-paper .report-title{margin:8px 0 2px}
+      .report-paper .report-kpis{margin:8px 0}
+      .report-feedback-grid{display:block}
+      .report-feedback-grid>.report-detail{margin:5px 0}
+      .report-notes-and-sign{break-inside:auto}
+      .report-notes-and-sign.long{break-inside:auto}
+      .report-start-page{break-before:page;page-break-before:always}
       .report-section-new{break-before:page}
       .report-footer{break-inside:avoid}
     }
@@ -323,7 +346,7 @@
 
   <div id="reportModal" class="report-overlay hidden" role="dialog" aria-modal="true" aria-label="معاينة تقرير الأداء">
     <div class="report-controls"><div><strong>معاينة التقرير</strong><div class="text-xs text-slate-600">A4 · طباعة أو حفظ PDF</div></div>
-      <select id="reportMode" aria-label="نوع التقرير" onchange="renderReport()"><option value="summary">ملخص تنفيذي</option><option value="detailed">التقرير الشامل للمراجعة النصف سنوية</option><option value="development">خطة التطوير الفردية</option><option value="comparison">مقارنة المراجعة بالتقييم النهائي</option></select>
+      <select id="reportMode" aria-label="نوع التقرير" onchange="renderReport()"><option value="summary">التقرير التنفيذي للمراجعة</option><option value="detailed">التقرير التفصيلي مع الشواهد</option><option value="development">خطة التطوير الفردية</option><option value="comparison">مقارنة المراجعة بالتقييم النهائي</option></select>
       <div class="flex flex-wrap gap-2"><button type="button" onclick="printPreparedReport()" class="primary-button">طباعة / حفظ PDF</button><button type="button" onclick="closeModal('reportModal')" class="secondary-button">إغلاق</button></div>
     </div>
     <section id="midyearBaselinePanel" class="signature-editor" aria-label="خط أساس المراجعة النصف سنوية">
@@ -594,48 +617,56 @@
       c_analysis:{3:[/(?:تحليلاً شاملاً لنتائج المتعلمين|تحليل نتائج المتعلمين|توزيع مستويات الطلاب|تحليل النتائج)/,/(?:باستخدام أدوات تقنية|أدوات تحليلية وتشخيصية|منصة تعليمية)/]},
       c_assessment:{3:[/(?:التقويم المعتمد على الأداء|سلم تقدير|قوائم رصد|ملف إنجاز|تقويم ذاتي)/,/(?:ربطها بمجالات مهامية|تعزيز نواتج التعلم وتصحيح المفاهيم|مرتبطة بالأهداف والمخرجات|قياس مستوى الإتقان)/]}
     };
-    // Confidence is an auditable evidence-support index, not a calibrated probability.
+    // Revalidate stored audits locally: a suggested condition is not proof by itself.
+    // Reject limitations even when they occur after an otherwise positive phrase.
+    const NEGATIVE_EVIDENCE=/(?:لا\s+(?:يتضمن|تتضمن|يحتوي|تحتوي|يوجد|توجد|يتعلق|تتعلق|يثبت|تثبت|يوضح|توضح|يظهر|تظهر|يوفر|توفر|يدل|يؤكد|يمكن|يكفي)|لم\s+(?:يثبت|يظهر|يتضح|يتم|تظهر|تتوفر|ينفذ|تُنفذ)|دون\s+(?:دليل|توثيق|تنفيذ|قياس|تشخيص)|غير\s+(?:واضح|متوفر|كاف|مثبت|موثق)|نقص|غياب|يفتقر|نشاط[اًا]? تعليم[ياًيا]+ عادي)/;
+    const PLAN_ONLY=/(?:خطة|تخطيط|مقترح|يهدف|يعتزم|سوف|سيتم)/;
+    const IMPLEMENTED=/(?:نفذ|نُفذ|تنفيذ فعلي|طبق|طُبق|تطبيق موثق|ملاحظة صفية|سجل تنفيذ|نتائج القياس|قياس قبلي وبعدي|حضر|شارك|ممارسة موثقة)/;
+    const OUTCOME_REQUIRED=/(?:أثر|تحسن|ارتفاع|تعزز الفهم|الحد من|انضباط ذاتي|فاعلية)/;
+    const uniqueText=v=>normalizeQuote(v).replace(/[\u064B-\u065F\u0670]/g,'').replace(/[أإآ]/g,'ا').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
     function validateAudit(c,result,evidence){
       const requirements=SCORE_REQUIREMENTS[c.id]||{};
       const checks=Array.isArray(result?.checks)?[...result.checks]:[];
       const passages=evidencePassages(evidence);
       for(const [lev,patterns] of Object.entries(DIRECT_SUPPORT[c.id]||{}))patterns.forEach((pattern,i)=>{const p=passages.find(x=>pattern.test(x.text));if(p)checks.push({level:Number(lev),index:i+1,supported:true,file:p.file,quote:p.text});});
-      const negative=/(لا (يثبت|يوضح|يظهر|يوفر|يدل|يؤكد)|لم (يثبت|يظهر|يتضح|يتم|تظهر|تتوفر)|غير (واضح|متوفر|كاف)|نقص|غياب|يفتقر)/;
-      function validQuote(k,req=''){
-        const n=k?.file,quote=normalizeQuote(k?.quote);
-        return Number.isInteger(n)&&n>=1&&n<=evidence.length&&evidence[n-1]?.ok!==false&&quote.length>=12&&
-          normalizeQuote(evidence[n-1]?.summary).includes(quote)&&!negative.test(quote)&&supportsCondition(req,quote)&&
-          (!/(منتظم|دوري|مستدام|مستمرة|انتظام)/.test(req)||/(?:تواريخ|أسبوعي|اسبوعي|يومي|شهري|على مدار|خلال عدة|مرات|متكرر|فترات|أسابيع|اسابيع|فصلين|متابعة مستمرة|مقارنات زمنية)/.test(quote));
+      function validQuote(k,req='',level=3,index=0){
+        const n=k?.file,quote=normalizeQuote(k?.quote),source=evidence[n-1];
+        if(!Number.isInteger(n)||n<1||n>evidence.length||source?.ok!==true||!source.visual||quote.length<12||
+          !passages.some(p=>p.file===n&&p.text===quote)||NEGATIVE_EVIDENCE.test(quote)||!supportsCondition(req,quote))return false;
+        // Sensitive student outcome claims require explicit criterion-specific support,
+        // not a generic worksheet or a mention inside a limitation.
+        const direct=DIRECT_SUPPORT[c.id]?.[level]?.[index];
+        if(direct&&!direct.test(quote))return false;
+        if(c.id==='c_improve_results'&&/دعم إضافي|خطط علاجية/.test(req)&&(!IMPLEMENTED.test(quote)||!/(?:متعثر|علاجي|علاجية|دعم إضافي|تدخل)/.test(quote)))return false;
+        if(c.id==='c_classroom_mgmt'&&level===3&&!IMPLEMENTED.test(quote)&&!/(?:تحسن معدلات الانضباط|ضبط وقت الأنشطة|تنظيم الانتقالات|التزام الطلاب بالقواعد)/.test(quote))return false;
+        if(req&&OUTCOME_REQUIRED.test(req)&&!/(?:نتائج|مؤشر|قياس|ملاحظة صفية|سجل|نسبة|تحسن معدلات|مقارنة)/.test(quote))return false;
+        if(req&&PLAN_ONLY.test(quote)&&/(?:تنفيذ|تطبيق|استخدام|توظيف|توجيه|مشاركة|تعاون|أثر|تحسن|فاعلية|دعم إضافي|انتظام)/.test(req)&&!IMPLEMENTED.test(quote))return false;
+        if(/منتظم|دوري|مستدام|مستمرة|انتظام/.test(req)&&!/(?:تواريخ|أسبوعي|اسبوعي|يومي|شهري|على مدار|خلال عدة|مرات|متكرر|فترات|أسابيع|اسابيع|فصلين|متابعة مستمرة|مقارنات زمنية)/.test(quote))return false;
+        return true;
       }
       const levels=[3,4,5].map(level=>{
-        const reqs=requirements[level]||[];
+        const reqs=requirements[level]||[],used=new Set();
         const supported=reqs.flatMap((req,i)=>{
-          const match=checks.find(k=>k.level===level&&k.index===i+1&&k.supported===true&&validQuote(k,req));
-          return match?[{...match,requirement:req}]:[];
+          const match=checks.find(k=>k.level===level&&k.index===i+1&&k.supported===true&&validQuote(k,req,level,i)&&!used.has(uniqueText(k.quote)));
+          if(!match)return [];
+          used.add(uniqueText(match.quote));return [{...match,requirement:req}];
         });
         return {level,requirements:reqs,supported,coverage:reqs.length?supported.length/reqs.length:0,missing:reqs.filter((_,i)=>!supported.some(k=>k.index===i+1))};
       });
-      const backup=passages.find(p=>PRACTICE_WORDS[c.id]?.test(p.text)&&validQuote({file:p.file,quote:p.text}));
-      const observed=validQuote(result?.practice)?result.practice:backup?{file:backup.file,quote:backup.text}:null;
-      // Full substantiation takes precedence. Partial advanced levels can be shown as candidates
-      // only when their own evidence supports most conditions and the preceding level is complete.
-      const fully=levels.filter(l=>l.coverage===1).pop();
-      const partial=fully&&levels.find(l=>l.level===fully.level+1&&l.coverage>=0.75&&l.coverage<1);
-      const anySupport=levels.some(l=>l.supported.length>0);
-      if(!fully&&!anySupport&&!observed)return {score:null,confidence:0,reason:'لا توجد ملاحظة إيجابية قابلة للاستدلال على مستوى الأداء من المادة المقروءة. يلزم التحقق من الصلة بالمعيار.',checks:[],missing:requirements[3]||[],kind:'none'};
-      const choice=partial||fully||levels[0];
-      const score=choice.level;
-      const visual=evidence.filter(e=>e?.ok!==false&&e?.visual).length;
-      const coverage=evidence.length?visual/evidence.length:0;
-      const confidence=Math.round((20+70*choice.coverage)*coverage);
-      const kind=choice.coverage===1&&coverage===1?'supported':'provisional';
-      const descriptor=RUBRIC_SUMMARIES[c.id]?.[score-1]||'';
-      let reason=kind==='supported'?'توجد ملاحظات استوفت متطلبات الوصف المختصر للمستوى '+score+' ('+descriptor+').':'المستوى '+score+' تقدير أولي للمناقشة بناءً على ممارسة مرتبطة بالمعيار، ولم يثبت استيفاء جميع متطلباته ('+descriptor+').';
+      const observed=passages.find(p=>PRACTICE_WORDS[c.id]?.test(p.text)&&validQuote({file:p.file,quote:p.text}));
+      // Never turn partial evidence into the default score 3. A numeric proposal
+      // needs full support of a level, with the underlying lower levels established.
+      let fully=null;
+      for(const l of levels){if(l.coverage!==1)break;fully=l;}
+      const choice=fully||levels[0],visual=evidence.filter(e=>e?.ok===true&&e?.visual).length,readRatio=evidence.length?visual/evidence.length:0;
+      const supportingFiles=new Set(choice.supported.map(k=>k.file)).size;
+      const confidence=visual?Math.round(Math.min(supportingFiles<=1?60:90,90*choice.coverage*readRatio)):null;
+      const score=fully&&readRatio===1?fully.level:null;
+      const kind=score!==null?'supported':choice.supported.length?'partial':'none';
+      let reason=score!==null?'استوفت الملاحظات المقروءة شروط المستوى '+score+' وفق الملخص الوصفي؛ يراجع المقوّم صلتها والتنفيذ الفعلي.':'لا تكفي الأدلة المقروءة لتحديد درجة استرشادية. تُناقش الملاحظات وتُستكمل الشواهد، دون افتراض قصور أو درجة افتراضية.';
       if(choice.missing.length)reason+=' ما يحتاج تحققًا: '+choice.missing.join('، ')+'.';
-      if(coverage<1)reason+=' بعض الشواهد لم تُقرأ بصريًا.';
-      if(choice.coverage===0)reason+=' لا يوجد شرط مثبت بالكامل؛ الرقم مرجع أولي منخفض السند للمناقشة فقط.';
-      reason+=' غياب التوثيق لا يثبت قصور المعلم.';
-      return {score,confidence,reason,checks:choice.supported,missing:choice.missing,kind,practice:observed};
+      if(readRatio<1)reason+=' بعض الشواهد لم تُقرأ بصريًا.';
+      return {score,confidence,reason,checks:choice.supported,missing:choice.missing,kind,practice:observed?{file:observed.file,quote:observed.text}:null};
     }
     const PRACTICE_WORDS={
       c_duties:/الواجبات|الانتظار|المناوبة|تفعيل الدروس|مدرستي|الحصص/,
@@ -655,8 +686,8 @@
       results.forEach((a,i)=>{
         if(a?.ok===false||!a?.summary)return;
         // Keep the original excerpt; separate limitations to avoid treating a negative as proof.
-        const parts=String(a.summary).split(/(?<=[.!؟؛])\s+|\n+|(?=،?\s*(?:ولكن|لكنه|لكنها|غير أن|إلا أن|لا يثبت|لا يوضح|لا يظهر|لا يوفر|لا يتضح|لم يثبت|لم يظهر))/u);
-        for(const p of parts){const q=normalizeQuote(p);if(q.length>=12&&!/^(?:[،\s]*(?:ولكن|لكنه|لكنها|غير أن|إلا أن|لا |لم ))|(?:لا يثبت|لا يوضح|لا يظهر|لا يوفر|لا يتضح|لم يثبت|لم يظهر|يفتقر)/.test(q))passages.push({id:passages.length+1,file:i+1,text:q});}
+        const parts=String(a.summary).split(/(?<=[.!؟؛])\s+|\n+/u);
+        for(const p of parts){const q=normalizeQuote(p);if(q.length>=12&&!NEGATIVE_EVIDENCE.test(q))passages.push({id:passages.length+1,file:i+1,text:q});}
       });
       return passages;
     }
@@ -674,7 +705,7 @@
     async function auditCriterionScore(c,results){
       const requirements=SCORE_REQUIREMENTS[c.id];
       const passages=evidencePassages(results);
-      const prompt=rubricPrompt(c)+'\nأنت مدقق مستقل. قيّم الملاحظات المستخرجة من الملفات أدناه. المطلوب اقتراح استرشادي لكل عنصر عند وجود ممارسة مرتبطة به. قيّم كل شرط من المستويات 3 و4 و5 بصورة مستقلة. لا تعتبر غياب التوثيق ضعفًا ولا تستخدم المستوى 1 أو 2 تلقائيا. لا تستنتج الانتظام من واقعة واحدة ولا التنفيذ من خطة فقط. لا تفترض الأثر أو مشاركة الزملاء. عند عدم اكتمال المستوى اذكر الشروط غير المثبتة. اختر رقم passage من المقاطع الأصلية التي تدعم الشرط مباشرة. أعد جميع الشروط التي تجد لها دعمًا إيجابيًا، وعدم الدعم لا يحتاج رقمًا. أعد practice كرقم المقطع الذي يبين أبرز ممارسة ذات صلة، أو null إن لم توجد. قائمة الشروط (الترقيم يبدأ من 1 لكل مستوى): '+JSON.stringify(requirements)+'\nالنتيجة JSON فقط: {"checks":[{"level":3,"index":1,"supported":true,"passage":1}],"practice":1,"reason":"ملخص حدود الأدلة"}. الملاحظات المرقمة: '+JSON.stringify(passages);
+      const prompt=rubricPrompt(c)+'\nأنت مدقق مستقل. قيّم الملاحظات المستخرجة من الملفات أدناه. المطلوب إثبات كامل لكل شرط قبل اقتراح أي مستوى. ارفض العبارات النافية وذكر الخطة دون تنفيذها. لا تستخدم المقطع نفسه لإثبات شرطين؛ اختر سندًا مستقلًا لكل شرط. لا تعتبر ورقة عمل اعتيادية دعمًا علاجيًا. قيّم كل شرط من المستويات 3 و4 و5 بصورة مستقلة. لا تعتبر غياب التوثيق ضعفًا ولا تستخدم المستوى 1 أو 2 تلقائيا. لا تستنتج الانتظام من واقعة واحدة ولا التنفيذ من خطة فقط. لا تفترض الأثر أو مشاركة الزملاء. عند عدم اكتمال المستوى اذكر الشروط غير المثبتة. اختر رقم passage من المقاطع الأصلية التي تدعم الشرط مباشرة. أعد جميع الشروط التي تجد لها دعمًا إيجابيًا، وعدم الدعم لا يحتاج رقمًا. أعد practice كرقم المقطع الذي يبين أبرز ممارسة ذات صلة، أو null إن لم توجد. قائمة الشروط (الترقيم يبدأ من 1 لكل مستوى): '+JSON.stringify(requirements)+'\nالنتيجة JSON فقط: {"checks":[{"level":3,"index":1,"supported":true,"passage":1}],"practice":1,"reason":"ملخص حدود الأدلة"}. الملاحظات المرقمة: '+JSON.stringify(passages);
       const res=await fetch('/api/gemini',{method:'POST',headers:{'Content-Type':'application/json','X-School-Code':getProxySchoolCode()},body:JSON.stringify({contents:[{role:'user',parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json'}})});
       const data=await res.json(),cand=data?.candidates?.[0];
       if(!res.ok||cand?.finishReason!=='STOP')throw Error('تعذر تدقيق المستوى');
@@ -685,12 +716,11 @@
     }
     function advisory(a,c){
       if(!Array.isArray(a?.results)||!a.results.some(x=>x?.ok))return null;
-      if(a.auditVersion===3&&a.auditInput)return validateAudit(c,a.auditInput,a.results);
+      if((a.auditVersion===3||a.auditVersion===4)&&a.auditInput)return validateAudit(c,a.auditInput,a.results);
       // A failed or legacy audit must not require manual entry or invent a result.
       // Use only direct positive rubric support in the existing observations.
       const local=validateAudit(c,{checks:[],practice:null},a.results);
-      if(local.score==null||!local.checks?.length)return null;
-      return {...local,kind:'provisional',confidence:Math.min(55,local.confidence),reason:'تقدير استرشادي محلي مؤقت من الشواهد المقروءة؛ لم يكتمل التدقيق الذكي المستقل. '+local.reason};
+      return {...local,score:null,kind:local.checks.length?'partial':'none',reason:'لم يكتمل التدقيق الذكي المستقل؛ '+local.reason};
     }
     function currentAnalysis(rec,c){
       const files=rec?.attachments?.[c.id]||[],a=rec?.aiAnalyses?.[c.id];
@@ -705,7 +735,7 @@
       if(adv?.score!=null)return {label:adv.score+'/5',note:adv.kind==='supported'?'مدعومة • '+adv.confidence+'%':'أولية • '+adv.confidence+'%',cls:adv.kind==='supported'?'advisory-good':'advisory-provisional'};
       if(!files.length)return {label:'—',note:'لا شواهد',cls:'advisory-wait'};
       if(!a)return {label:'—',note:activeAnalysis?.teacher===rec?'بانتظار التحليل':'لم يُحلل بعد',cls:'advisory-wait'};
-      return {label:'—',note:'يحتاج تحققًا',cls:'advisory-wait'};
+      return {label:'—',note:adv?.confidence!=null?'سند '+adv.confidence+'% • غير كافٍ':'يحتاج تحققًا',cls:'advisory-wait'};
     }
     function auditedScore(a,c){return advisory(a,c)?.score??null;}
     async function reAuditScores(){
@@ -721,7 +751,7 @@
           const c=work[cursor++],a=r.aiAnalyses[c.id];
           try{
             const audit=await auditCriterionScore(c,a.results);
-            if(!job.cancelled&&state.currentTeacher===r){a.suggestedScore=audit.score;a.reason=audit.reason;a.checks=audit.checks||[];a.auditVersion=3;a.auditInput=audit.auditInput;a.summary=String(a.summary||'').split('\n\nمبرر الدرجة الاسترشادية:')[0]+'\n\nمبرر الدرجة الاسترشادية: '+audit.reason+'\nتظل الدرجة الرسمية بيد المقوّم.';persistLocal();job.success++;}
+            if(!job.cancelled&&state.currentTeacher===r){a.suggestedScore=audit.score;a.reason=audit.reason;a.checks=audit.checks||[];a.auditVersion=4;a.auditInput=audit.auditInput;a.summary=String(a.summary||'').split('\n\nمبرر الدرجة الاسترشادية:')[0]+'\n\nمبرر الدرجة الاسترشادية: '+audit.reason+'\nتظل الدرجة الرسمية بيد المقوّم.';persistLocal();job.success++;}
           }catch(e){if(!job.cancelled&&state.currentTeacher===r&&!a.auditInput){a.reason='تعذر التدقيق الآلي؛ يُعرض الاسترشادي المحلي إن توفر سند مباشر.';persistLocal();}job.failed++;}
           job.done++;renderActiveTab();updateAnalysisProgress(job);
         }}
@@ -773,7 +803,7 @@
       }else reason='القراءة البصرية غير مكتملة؛ لا تُقترح درجة.';
       if(job.cancelled || state.currentTeacher!==r)return;
       const summary='إجمالي الشواهد: '+evs.length+' | تحليل بالمرفقات: '+visual+' | تحليل نصي: '+textual+' | لم يكتمل: '+failed+'\n'+results.map((a,i)=>'الشاهد '+(i+1)+' — '+a.name+'\n'+(a.ok?a.summary:'تعذر: '+a.summary)).join('\n\n')+'\n\nمبرر الدرجة الاسترشادية: '+reason+'\nتظل الدرجة الرسمية بيد المقوّم.';
-      r.aiAnalyses={...(r.aiAnalyses||{}),[c.id]:{mode:visual?'vision':'text_or_meta',totalEvidence:evs.length,visualCount:visual,textCount:textual,failedCount:failed,summary,suggestedScore,reason,checks,results,auditInput,auditVersion:3,at:new Date().toISOString()}};
+      r.aiAnalyses={...(r.aiAnalyses||{}),[c.id]:{mode:visual?'vision':'text_or_meta',totalEvidence:evs.length,visualCount:visual,textCount:textual,failedCount:failed,summary,suggestedScore,reason,checks,results,auditInput,auditVersion:4,at:new Date().toISOString()}};
       persistLocal();renderActiveTab();updateAnalysisProgress(job);if(!document.getElementById('reportModal')?.classList.contains('hidden'))renderReport();
     }
     async function runEvidenceAnalysis(criteria){
@@ -1619,7 +1649,7 @@
                 <div class="flex flex-wrap justify-between gap-2 items-center mb-2">
                   <div class="font-extrabold text-indigo-950">نتيجة التحليل الذكي</div>
                   <span class="px-3 py-1 rounded-lg ${adv?.kind==='supported'?'bg-emerald-100 text-emerald-900':'bg-amber-100 text-amber-900'} font-bold">${adv?.score?('درجة استرشادية: '+adv.score+'/5 • '+(adv.kind==='supported'?'مدعومة':'أولية للمناقشة')):'المستوى يحتاج تحققًا'}</span>
-                  ${adv?.score?`<span class="font-bold">مؤشر الثقة بالشواهد: ${adv.confidence}%</span>`:''}
+                  ${adv?.score?`<span class="font-bold">مؤشر سند التحليل: ${adv.confidence}%</span>`:''}
                 </div>
                 ${adv?.score?`<div class="h-2 bg-slate-200 rounded mb-2"><div class="h-2 rounded ${adv.confidence>=70?'bg-emerald-500':'bg-amber-500'}" style="width:${adv.confidence}%"></div></div>`:''}
                 <div class="font-bold">مبرر الاقتراح: ${escapeHtml(adv?.reason||'لا تتوافر ملاحظات كافية لتحديد مستوى استرشادي؛ لا تُسجل درجة صفر أو درجة منخفضة تلقائيًا.')}</div>
@@ -1642,11 +1672,11 @@
             <button type="button" onclick="analyzeMissingCriteria()" ${activeAnalysis?'disabled':''} class="px-3 py-2 rounded-xl bg-teal-700 text-white font-bold disabled:opacity-50">استكمال التحليل الناقص</button>
             <button type="button" onclick="reAuditScores()" ${activeAnalysis?'disabled':''} class="px-3 py-2 rounded-xl bg-slate-700 text-white font-bold disabled:opacity-50">تدقيق الدرجات الاسترشادية</button>
             ${activeAnalysis?'<button type="button" onclick="stopAnalysis()" class="px-3 py-2 rounded-xl bg-amber-700 text-white">إيقاف التحليل</button>':''}
-            <span>الدرجة الاسترشادية الموزونة: ${aiWeighted} ${aiConfidence!==null?' • مؤشر الثقة الموزون: '+aiConfidence+'%':''} • للمناقشة فقط، مستقلة عن التقييم الرسمي.</span>
+            <span>الدرجة الاسترشادية الموزونة: ${aiWeighted} ${aiConfidence!==null?' • مؤشر السند الموزون: '+aiConfidence+'%':''} • للمناقشة فقط، مستقلة عن التقييم الرسمي.</span>
           </div>
           ${activeAnalysis?'<div class="w-full"><p id="analysisProgress" role="status" class="mb-1"></p><div class="h-2 rounded bg-slate-700"><div id="analysisBar" class="h-2 rounded bg-emerald-400" style="width:0%"></div></div></div>':''}
           <div class="advisory-overview w-full"><div class="advisory-overview-title"><strong>الدرجات الاسترشادية التلقائية</strong><span>${aiLevels.length} / 11 عنصرًا</span></div><div class="advisory-grid">${TEACHER_CRITERIA.map(c=>{const x=autoAdvisoryState(r,c);return `<div class="advisory-cell ${x.cls}"><small>${escapeHtml(c.title)}</small><strong>${x.label}</strong><small>${x.note}</small></div>`;}).join('')}</div><p>تظهر فور انتهاء تحليل كل عنصر، ولا تنتقل إلى درجات التقييم الرسمي. الشرطة تعني عدم توافر سند كافٍ، وليس صفرًا.</p></div>
-          <div class="w-full text-slate-200">الثقة = (20% لوجود ممارسة ذات صلة + 70% × نسبة متطلبات المستوى المدعومة) × نسبة القراءة البصرية. مقياس سند الشواهد، وليس احتمال صحة الدرجة. لا تتحول الدرجات الأولية إلى تقييم رسمي.</div><div class="font-bold">🧾 ورقة التحقق البصري (A4): العناصر المحللة ذكيًا ${Object.values(r.aiAnalyses || {}).filter(a=>a?.visualCount || a?.textCount).length} / ${TEACHER_CRITERIA.length}</div>
+          <div class="w-full text-slate-200">مؤشر سند التحليل = 90 × نسبة الشروط المدعومة × نسبة القراءة البصرية، بحد أقصى 60 عند الاعتماد على شاهد واحد. ليس احتمال صحة الدرجة. لا تتحول الدرجات الأولية إلى تقييم رسمي.</div><div class="font-bold">🧾 ورقة التحقق البصري (A4): العناصر المحللة ذكيًا ${Object.values(r.aiAnalyses || {}).filter(a=>a?.visualCount || a?.textCount).length} / ${TEACHER_CRITERIA.length}</div>
           <div class="text-emerald-300">إجمالي الشواهد المصنّفة: ${Object.values(r.attachments || {}).reduce((acc, arr) => acc + (Array.isArray(arr) ? arr.length : 0), 0)} • بانتظار التصنيف: ${unmatchedList.length}</div>
         </div>
       `;
@@ -1660,14 +1690,14 @@
     // The digits within each number are isolated LTR, preserving decimal digits and trailing zeros.
     function reportFraction(a,b){
       const left=escapeHtml(reportNumber(a)),right=escapeHtml(reportNumber(b));
-      return '<span class="report-fraction" dir="rtl" aria-label="'+left+' من '+right+'"><bdi class="report-fraction-value" dir="ltr">'+left+'</bdi><span aria-hidden="true">/</span><bdi class="report-fraction-total" dir="ltr">'+right+'</bdi></span>';
+      return '<span class="report-fraction" dir="rtl" aria-label="'+left+' من '+right+'"><bdi class="report-fraction-value" dir="ltr">'+left+'</bdi><span aria-hidden="true">من</span><bdi class="report-fraction-total" dir="ltr">'+right+'</bdi></span>';
     }
     function reportRows(rec){
       return TEACHER_CRITERIA.map(c=>{
         const files=Array.isArray(rec?.attachments?.[c.id])?rec.attachments[c.id]:[];
         const a=currentAnalysis(rec,c),adv=advisory(a,c);
         const sc=validSuggestion(Number(rec?.scores?.[c.id]));
-        const visual=Math.min(files.length,Math.max(0,Number(a?.visualCount||0)));
+        const visual=a?.results?.filter(x=>x?.ok===true&&x?.visual===true).length||0;
         return {c,files,adv,sc,visual,a};
       });
     }
@@ -1776,41 +1806,77 @@
     function showMidyearComparison(){
       document.getElementById('reportMode').value='comparison';renderReport();
     }
+    const OUTCOME_PRIORITIES={c_improve_results:3,c_analysis:3,c_assessment:2.5,c_strategies:2,c_lesson_plan:1.5};
+    const REPORT_IMPACT={
+      c_improve_results:'نسبة الطلاب الذين أتقنوا المهارة المستهدفة قبل التدخل وبعده على عينتين متكافئتين؛ يسجل المقوّم العدد والمقام والفترة.',
+      c_analysis:'نسبة المهارات ذات الفجوات المحددة التي اتخذ بشأنها قرار علاجي موثق وتحقق من أثره في قياس لاحق.',
+      c_assessment:'نسبة أهداف التعلم التي يغطيها تقويم مرتبط بها، ومقدار تغير الإتقان بعد التغذية الراجعة.',
+      c_duties:'نسبة المهام المستحقة المكتملة في موعدها من سجل مؤرخ، ومقارنتها بخط الأساس.',
+      c_plc:'عدد الممارسات المهنية المنفذة بعد تبادل الخبرات، وقياس أثر ممارسة واحدة على الأقل.',
+      c_parents:'نسبة حالات التواصل المطلوب التي تمت متابعتها إلى إجراء موثق؛ تقاس دون نشر بيانات الأسر.',
+      c_strategies:'نسبة المتعلمين الذين حققوا الهدف في قياس متكافئ قبل وبعد تطبيق الاستراتيجية.',
+      c_lesson_plan:'نسبة أهداف الدروس التي تقيسها أدوات التقويم، ومراجعة تغير الإتقان.',
+      c_tech:'مقدار تغير إتقان الهدف عند توظيف الوسيلة، لا عدد مرات تشغيلها وحده.',
+      c_environment:'تغير مؤشر مشاركة المتعلمين أو إتقان الهدف قبل وبعد التهيئة.',
+      c_classroom_mgmt:'نسبة وقت التعلم الفعلي أو الالتزام بالروتين الصفي في ملاحظتين متكافئتين.'
+    };
+    function reportFocus(rec,rows){
+      const gap=r=>r.adv?.missing?.length??(r.files.length?0:1);
+      const priorities=buildGuidelineExcellencePlan(rec).filter(p=>p.score>0&&p.score<5).map(p=>{
+        const r=rows.find(r=>r.c.id===p.id),missing=gap(r);
+        // Need for verification is not inferred poor performance; equal grades
+        // prioritize impact on learning, weight and evidence gaps.
+        const rank=(5-p.score)*100+p.weight+(OUTCOME_PRIORITIES[p.id]||0)*10+Math.min(4,missing);
+        const why=(p.score<=2?'درجة مسجلة تستدعي دعمًا':(OUTCOME_PRIORITIES[p.id]?'أثر مباشر في التعلم':'فرصة تطوير مقترحة'))+(missing?'؛ سند بعض المتطلبات يحتاج تحققًا':'');
+        return {...p,rank,why};
+      });
+      return priorities.sort((a,b)=>b.rank-a.rank||a.id.localeCompare(b.id)).slice(0,3);
+    }
     function buildReportMarkup(rec,mode='summary',meta=state.schoolMeta,identity={}){
       identity=reportIdentity(rec,identity);
-      const rows=reportRows(rec),official=computeSummary(rec);
-      const totalFiles=rows.reduce((n,r)=>n+r.files.length,0),unmatched=(rec.unmatchedEvidence||[]).length,totalVisual=rows.reduce((n,r)=>n+r.visual,0);
-      const all=rows.every(r=>r.adv?.score!=null);
-      const weighted=all?rows.reduce((n,r)=>n+r.adv.score*r.c.weight/100,0):null;
-      const confidence=all?Math.round(rows.reduce((n,r)=>n+r.adv.confidence*r.c.weight/100,0)):null;
-    const title=mode==='comparison'?'مقارنة المراجعة النصف سنوية بالتقييم النهائي':mode==='development'?'خطة التطوير الفردية للأداء الوظيفي':mode==='detailed'?'التقرير الشامل للمراجعة النصف سنوية':'الملخص التنفيذي للأداء الوظيفي';
+      const rows=reportRows(rec),official=computeSummary(rec),h=escapeHtml,num=reportNumber,frac=reportFraction;
+      const totalFiles=rows.reduce((n,r)=>n+r.files.length,0),unmatched=(rec.unmatchedEvidence||[]).length,totalVisual=rows.reduce((n,r)=>n+r.visual,0),covered=rows.filter(r=>r.files.length>0).length;
+      const supported=rows.filter(r=>r.adv?.score!=null),inspected=rows.filter(r=>r.adv?.confidence!=null);
+      const weighted=supported.length===rows.length?rows.reduce((n,r)=>n+r.adv.score*r.c.weight/100,0):null;
+      const supportIndex=inspected.length===rows.length?Math.round(rows.reduce((n,r)=>n+r.adv.confidence*r.c.weight/100,0)):null;
+      const isFinal=rec.stage==='final',stage=isFinal?'التقييم النهائي':'المراجعة النصف سنوية';
+      const title=mode==='comparison'?'مقارنة المراجعة النصف سنوية بالتقييم النهائي':mode==='development'?'خطة التطوير الفردية للأداء الوظيفي':mode==='detailed'?'التقرير التفصيلي — '+stage:'التقرير التنفيذي — '+stage;
       const date=new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura',{day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Riyadh'}).format(new Date());
-      const frac=reportFraction;const officialScore=official.rated===11?frac(official.score.toFixed(2),5):'غير مكتمل';
-      const num=n=>reportNumber(n),h=escapeHtml;
-      const metaHtml='<div class="report-meta"><div class="report-identity-name"><span>اسم المعلم</span><strong>'+h(identity.name||rec.name||'غير محدد')+'</strong></div><div><span>التخصص</span><strong>'+h(identity.subject||rec.subject||'غير محدد')+'</strong></div><div><span>تاريخ التقرير</span><strong>'+h(date)+'</strong></div><div><span>المقوّم</span><strong>'+h(identity.evaluatorName||'غير محدد')+' — '+h(identity.evaluatorRole)+'</strong></div></div>';
+      const officialScore=official.rated===rows.length?frac(official.score.toFixed(2),5):'غير مكتمل';
       const baseline=validMidyearBaseline(rec,meta);
-      const table='<table class="report-table"><colgroup><col style="width:40%"><col style="width:10%"><col style="width:13%"><col style="width:12%"><col style="width:13%"><col style="width:12%"></colgroup><thead><tr><th>المعيار الوزاري</th><th class="num">الوزن</th><th class="num">الشواهد</th><th class="num">رسمي</th><th class="num">استرشادي</th><th class="num">الثقة</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+h(r.c.title)+'</td><td class="num">'+num(r.c.weight)+'٪</td><td class="num">'+num(r.files.length)+'</td><td class="num">'+(r.sc?frac(r.sc,5):'—')+'</td><td class="num">'+(r.adv?.score?'<span class="report-pill '+(r.adv.kind==='supported'?'':'provisional')+'">'+frac(r.adv.score,5)+'</span>':'—')+'</td><td class="num">'+(r.adv?.score?num(r.adv.confidence)+'٪<div class="report-confidence"><i style="width:'+Math.max(0,Math.min(100,r.adv.confidence))+'%"></i></div>':'—')+'</td></tr>').join('')+'</tbody></table>';
-      const details=rows.map((r,i)=>'<article class="report-detail '+((r.adv?.reason||'').length>500||r.files.length>8?'long':'')+'"><h3>'+num(i+1)+'. '+h(r.c.title)+'</h3><p><strong>الدرجة الرسمية:</strong> '+(r.sc?frac(r.sc,5):'غير مقيم')+' · <strong>الاسترشادية:</strong> '+(r.adv?.score?frac(r.adv.score,5)+' ('+num(r.adv.confidence)+'٪؛ '+(r.adv.kind==='supported'?'مدعومة':'أولية')+')':'تحتاج تحققًا')+'</p><p>'+h(r.adv?.reason||'تحتاج الشواهد مراجعة المقوّم قبل تحديد المستوى.')+'</p>'+(r.adv?.checks?.length?'<p><strong>فحوص الشواهد للاستئناس:</strong></p><ul>'+r.adv.checks.map(k=>'<li>'+h(k.requirement||'')+' — '+h(r.a?.results?.[k.file-1]?.name||'شاهد')+'؛ «'+h(k.quote||'')+'»</li>').join('')+'</ul>':'')+(Array.isArray(r.adv?.missing)&&r.adv.missing.length?'<p><strong>متطلبات لم يجد لها التحليل سنداً:</strong> تحتاج مراجعة المقيم؛ عدم العثور على سند لا يعني غياب الممارسة.</p><ul>'+r.adv.missing.map(x=>'<li>'+h(x)+'</li>').join('')+'</ul>':'')+'<div class="evidence-list"><strong>الشواهد ('+num(r.files.length)+'):</strong> '+(r.files.length?r.files.map(f=>{let u;try{u=new URL(String(f?.sourceUrl||''));}catch(_){}const name=h(f?.name||'شاهد');return u&&u.protocol==='https:'?'<a href="'+h(u.href)+'" target="_blank" rel="noopener noreferrer">'+name+'</a>':name;}).join(' · '):'لا توجد شواهد')+'</div></article>').join('');
-      const plan=buildGuidelineExcellencePlan(rec);
-      const focus=plan.filter(p=>p.score>=1&&p.score<=5).sort((a,b)=>a.score-b.score||b.weight-a.weight||a.order-b.order).slice(0,3);
-      const focusIds=new Set(focus.map(p=>p.id));
-      const followup=plan.filter(p=>!focusIds.has(p.id));
-      const followupMarkup=followup.length?'<h3 class="report-heading">متابعة بقية المعايير</h3><table class="report-table"><thead><tr><th style="width:50%">المعيار</th><th>حالة المتابعة</th></tr></thead><tbody>'+followup.map(p=>'<tr><td>'+h(p.title)+'</td><td>'+(p.score?'مقيمة '+frac(p.score,5)+'؛ متابعة دورية وتوثيق التطور':'بانتظار استكمال التقييم')+'</td></tr>').join('')+'</tbody></table>':'';
-
-      const development='<h2 class="report-heading">خطة تطوير SMART وفق <bdi dir="ltr">70-20-10</bdi></h2><div class="report-note">مقترحات للمناقشة مع المعلم والمقيّم وليست اعتماداً تلقائياً. يحدد الطرفان بداية المدة والموارد والمسؤولية قبل التنفيذ. تقترح الخطة ثلاثة عناصر ذات أولوية بناءً على الدرجات والأوزان، مع متابعة بقية المعايير.</div>'+(focus.length?focus.map(p=>{const rated=Number.isFinite(p.score)&&p.score>=1&&p.score<=5;const title=h(p.title);if(!rated)return '<article class="report-detail"><h3>'+title+'</h3><p>لم يُستكمل التقييم الرسمي لهذا العنصر؛ يحدد الهدف والأنشطة والمؤشر بعد التقييم ومراجعة الشواهد.</p></article>';const guidance=REPORT_DEVELOPMENT_GUIDANCE[p.id]||[];const goal=p.score>=5?'المحافظة على المستوى '+frac(p.score,5):'رفع المستوى من '+frac(p.score,5)+' إلى '+frac(p.targetLevel,5);return '<article class="report-detail"><h3>'+title+'</h3><p><strong>الهدف المقترح:</strong> '+goal+' خلال 12 أسبوعاً من تاريخ الاتفاق، وفق مراجعة المقيّم للشواهد.</p><p><strong>الممارسة 70%:</strong> '+h(guidance[0])+' '+h(p.requirement||'')+'</p><p><strong>التعلم من الآخرين 20%:</strong> '+h(guidance[1])+'</p><p><strong>التعلم المنظم 10%:</strong> '+h(guidance[2])+'</p><p><strong>المؤشر والمتابعة:</strong> مراجعة ثلاثة شواهد مرتبطة على الأقل وتقدير المستوى في نهاية الأسابيع الاثني عشر. تعدل الأنشطة والمدة حسب الحاجة والموارد</p><p><strong>المسؤوليات المقترحة:</strong> ينفذ المعلم ويوثق؛ يراجع المقيم الشواهد ويحدد المستوى؛ تدعم المدرسة الموارد. تتفق الأطراف على الأدوار قبل التنفيذ.</p><p><strong>شواهد الإنجاز المقترحة:</strong> '+h(guidance[3])+' يحدد المقيم ملاءمة الشواهد.</p><p><strong>مؤشر الأثر المقترح:</strong> يقارن المقيم المستوى الرسمي عند المراجعة بخط الأساس بعد فحص الشواهد، دون تعديل آلي للدرجة.</p></article>';}).join(''):'<div class="report-note">لا توجد درجات رسمية كافية لاختيار أولويات الخطة. تُستكمل بعد مراجعة المقوّم.</div>')+followupMarkup;
+      const allSigned=SIGNATURE_ROLES.every(([key])=>signatureCurrent(rec,key,identity));
+      const status=rec.workflowStatus==='approved'&&allSigned&&official.rated===rows.length?'السجل معتمد والتوقيعات مطابقة للنسخة الحالية':'مسودة '+stage+' غير معتمدة للتقرير الحالي';
+      const metaHtml='<div class="report-meta"><div class="report-identity-name"><span>اسم المعلم</span><strong>'+h(identity.name||rec.name||'غير محدد')+'</strong></div><div><span>التخصص</span><strong>'+h(identity.subject||rec.subject||'غير محدد')+'</strong></div><div><span>تاريخ التقرير</span><strong>'+h(date)+'</strong></div><div><span>المقوّم</span><strong>'+h(identity.evaluatorName||'غير محدد')+' — '+h(identity.evaluatorRole)+'</strong></div></div><div class="report-status">'+h(status)+'</div>';
+      const head='<div class="report-topline"></div><div class="report-head"><div class="report-school">المملكة العربية السعودية<br>وزارة التعليم<br>'+h(meta.educationOffice||'')+'<br>'+h(meta.schoolName||'')+'<br>العام الدراسي '+h(formatArabic(meta.academicYear||''))+'</div>'+reportLogo()+reportVisionLogo()+'</div><h1 class="report-title">'+h(title)+'</h1><p class="report-sub">إدارة الأداء الوظيفي لشاغلي الوظائف التعليمية · نموذج متابعة مدرسي</p>'+metaHtml;
+      const footer='<div class="report-footer">تقرير مدرسي للمراجعة · '+h(meta.schoolName||'')+' · '+h(formatArabic(meta.academicYear||''))+'</div>';
+      if(mode==='comparison')return head+buildMidyearComparisonMarkup(rec,meta,rows,frac,h)+'<div class="report-note">التوقيعات التالية تخص بيانات السجل الحالي فقط، وليست اعتمادًا للخط الأساس أو للمقارنة.</div>'+buildReportSignatures(rec,identity)+footer;
+      const kpis='<div class="report-kpis"><div class="report-kpi"><small>الدرجة الرسمية المسجلة</small><strong>'+officialScore+'</strong><small>'+frac(official.rated,rows.length)+' معايير مقيمة</small></div><div class="report-kpi"><small>تغطية المعايير بالشواهد</small><strong>'+frac(covered,rows.length)+'</strong><small>لا تعني جودة الأداء</small></div><div class="report-kpi"><small>الشواهد المقروءة بصريًا</small><strong>'+frac(totalVisual,totalFiles)+'</strong></div><div class="report-kpi"><small>الدرجة الاسترشادية الموزونة</small><strong>'+(weighted===null?'غير مكتملة':frac(weighted.toFixed(2),5))+'</strong><small>'+frac(supported.length,rows.length)+' لها سند كافٍ</small>'+(supportIndex===null?'':'<small>مؤشر السند '+num(supportIndex)+'٪</small>')+'</div></div>';
+      const table='<table class="report-table report-overview-table"><colgroup><col style="width:38%"><col style="width:9%"><col style="width:10%"><col style="width:13%"><col style="width:17%"><col style="width:13%"></colgroup><thead><tr><th>المعيار الوزاري</th><th class="num">الوزن</th><th class="num">الشواهد</th><th class="num">رسمي</th><th class="num">استرشادي</th><th class="num">السند</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+h(r.c.title)+'</td><td class="num">'+num(r.c.weight)+'٪</td><td class="num">'+num(r.files.length)+'</td><td class="num">'+(r.sc?frac(r.sc,5):'—')+'</td><td class="num">'+(r.adv?.score?'<span class="report-pill">'+frac(r.adv.score,5)+'</span>':r.a?'غير كافٍ':'لم يحلل')+'</td><td class="num">'+(r.adv?.confidence!=null?num(r.adv.confidence)+'٪<div class="report-confidence"><i style="width:'+Math.max(0,Math.min(100,r.adv.confidence))+'%"></i></div>':'—')+'</td></tr>').join('')+'</tbody></table>';
+      const overview=kpis+'<h2 class="report-heading">نتائج المعايير الوزارية</h2>'+table+'<div class="report-note">الدرجات الرسمية من السجل اليدوي وليست اعتمادًا نهائيًا. السند مؤشر لتوافر الأدلة وليس احتمال صحة الدرجة؛ غياب السند لا يثبت ضعفًا. الشواهد غير المصنفة: '+num(unmatched)+'. '+(baseline?'خط أساس محفوظ للعام الحالي.':'خط أساس غير محفوظ؛ يُحفظ بعد اكتمال المراجعة.')+'</div>';
+      const details=rows.map((r,i)=>{
+        const groups=new Map();
+        for(const k of r.adv?.checks||[]){const key=uniqueText(k.quote);if(!groups.has(key))groups.set(key,{...k,requirements:[]});groups.get(key).requirements.push(k.requirement);}
+        const limits=(r.a?.results||[]).flatMap(a=>a?.ok&&a.visual&&NEGATIVE_EVIDENCE.test(normalizeQuote(a.summary))?[{name:a.name,quote:normalizeQuote(a.summary).slice(0,450)}]:[]);
+        const limitationMarkup=limits.length?'<p><strong>ملاحظات القراءة التي لم تُحتسب سندًا إيجابيًا (تحتاج مراجعة المقوّم):</strong></p><ul>'+limits.map(k=>'<li>'+h(k.name||'شاهد')+' — «'+h(k.quote)+'»</li>').join('')+'</ul>':'';
+        const links=r.files.map(f=>{let u;try{u=new URL(String(f?.sourceUrl||''));}catch(_){}const name=h(f?.name||'شاهد');return u&&u.protocol==='https:'?'<a href="'+h(u.href)+'" target="_blank" rel="noopener noreferrer">'+name+'</a>':name;});
+        return '<article class="report-detail '+((r.adv?.reason||'').length>500||r.files.length>8||limits.length>2||[...groups.values()].some(k=>k.quote.length>450)?'long':'')+'"><h3>'+num(i+1)+'. '+h(r.c.title)+'</h3><p><strong>المسجلة:</strong> '+(r.sc?frac(r.sc,5):'غير مقيم')+' · <strong>الاسترشادية:</strong> '+(r.adv?.score?frac(r.adv.score,5):'غير محددة')+' · <strong>السند:</strong> '+(r.adv?.confidence==null?'غير متاح':num(r.adv.confidence)+'٪')+'</p><p>'+h(r.adv?.reason||'تحتاج الشواهد مراجعة المقوّم قبل تحديد المستوى.')+'</p>'+(groups.size?'<p><strong>ملاحظات ذات سند:</strong></p><ul>'+[...groups.values()].map(k=>'<li>'+h(k.requirements.join('، '))+' — '+h(r.a?.results?.[k.file-1]?.name||'شاهد')+'؛ «'+h(k.quote)+'»</li>').join('')+'</ul>':'')+(r.adv?.missing?.length?'<p><strong>للتحقق:</strong> '+h(r.adv.missing.join('، '))+'</p>':'')+limitationMarkup+'<div class="evidence-list"><strong>الشواهد ('+num(r.files.length)+'):</strong> '+(links.length?links.join(' · '):'لا توجد شواهد')+'</div></article>';
+      }).join('');
+      const focus=reportFocus(rec,rows),focusIds=new Set(focus.map(p=>p.id));
+      const development='<h2 class="report-heading">خطة تطوير SMART وفق <bdi dir="ltr">70-20-10</bdi></h2><div class="report-note">أولويات للنقاش لا تشخيص نهائي: الدرجة المسجلة، وزن المعيار، أثره على التعلم وفجوات السند. يُتفق على خط الأساس والمستهدف والموعد قبل التنفيذ.</div>'+(focus.length?focus.map(p=>{
+        const g=REPORT_DEVELOPMENT_GUIDANCE[p.id];
+        return '<article class="report-detail report-plan"><h3>'+h(p.title)+'</h3><p><strong>مبرر الأولوية:</strong> '+h(p.why)+'</p><p><strong>الهدف المقترح:</strong> '+frac(p.score,5)+' ← '+frac(p.targetLevel,5)+' خلال ١٢ أسبوعًا بعد الاتفاق؛ المقوّم يحدد التقدير بعد مراجعة الأثر.</p><p><strong>٧٠٪ تطبيق:</strong> '+h(g[0])+'</p><p><strong>٢٠٪ تعلم من الآخرين:</strong> '+h(g[1])+' <strong>١٠٪ تعلم منظم:</strong> '+h(g[2])+'</p><p><strong>مؤشر الأثر:</strong> '+h(REPORT_IMPACT[p.id])+' <strong>المستهدف:</strong> يحدد بعد قياس خط الأساس.</p><p><strong>توثيق ومتابعة:</strong> '+h(g[3])+'؛ متابعة منتصف المدة ونهايتها. المعلم ينفذ، المقوّم يراجع، والمدرسة توفر الدعم.</p></article>';
+      }).join(''):'<div class="report-note">لم تسجل درجات تتيح اقتراح أولويات رفع المستوى؛ تُحدد الاحتياجات في الحوار المهني.</div>')+'<div class="report-note">بقية المعايير: متابعة دورية وتحقق من السند عند الحاجة؛ لا تُعد غياب الشواهد أو الدرجة سببًا للحكم السلبي. '+h(rows.filter(r=>!focusIds.has(r.c.id)).map(r=>r.c.title).join('، '))+'</div>';
       const strengths=rows.filter(r=>r.sc>=4),priorities=rows.filter(r=>r.sc!=null&&r.sc<=2),notRated=rows.filter(r=>r.sc==null);
-      const feedbackList=(items,empty)=>items.length?'<ul>'+items.map(r=>'<li>'+h(r.c.title)+(r.sc?' — '+frac(r.sc,5):'')+'</li>').join('')+'</ul>':'<p>'+h(empty)+'</p>';
-      const feedbackIndicators='<div class="report-detail"><strong>نقاط القوة وفق الدرجات المقيمة</strong>'+feedbackList(strengths,'لم تسجل عناصر بمستوى ٤ أو ٥ بعد.')+'<strong>أولويات التحسين وفق الدرجات المقيمة</strong>'+feedbackList(priorities,'لا توجد عناصر مقيمة بمستوى ١ أو ٢.')+'<strong>عناصر تحتاج استكمال التقييم (لا تعد ضعفًا)</strong>'+feedbackList(notRated,'جميع العناصر مقيمة.')+'</div><div class="report-note">هذه المؤشرات مشتقة من الدرجات التي أدخلها المقوّم؛ توجيهات التحسين والدعم تعتمد على مراجعته للشواهد ولا تُولد درجات جديدة.</div>';
-      const covered=rows.filter(r=>r.files.length>0).length;
-      const chart='<h2 class="report-heading">تغطية الشواهد والدرجات الاسترشادية</h2><div class="report-note">العناصر التي لها شاهد واحد على الأقل: '+frac(covered,rows.length)+'؛ التغطية لا تقيس جودة الشاهد ولا تحدد الدرجة.</div><div>'+rows.map(r=>{const s=r.adv?.score??null,p=s==null?0:Math.max(0,Math.min(100,Number(s)*20));return '<div style="display:flex;align-items:center;gap:8px;margin:5px 0;break-inside:avoid"><span style="width:40%">'+h(r.c.title)+'</span><span style="flex:1;border:1px solid #26745a;height:10px"><span style="display:block;background:#26745a;print-color-adjust:exact;-webkit-print-color-adjust:exact;height:100%;width:'+p+'%"></span></span><span style="width:65px">'+(s==null?'غير متاح':frac(s,5))+'</span></div>';}).join('')+'</div>';
-      return '<div class="report-topline"></div><div class="report-head"><div class="report-school">المملكة العربية السعودية<br>وزارة التعليم<br>'+h(meta.educationOffice||'')+'<br>'+h(meta.schoolName||'')+'<br>العام الدراسي '+h(formatArabic(meta.academicYear||''))+'</div>'+reportLogo()+reportVisionLogo()+'</div><h1 class="report-title">'+h(title)+'</h1><p class="report-sub">إدارة الأداء الوظيفي لشاغلي الوظائف التعليمية · نموذج متابعة مدرسي</p>'+metaHtml+
-        (mode==='detailed'?'<div class="report-note">يعرض التقرير بيانات السجل الحالية. '+(baseline?'تم حفظ خط أساس مستقل لهذا العام؛ يمكن الاطلاع عليه في تقرير المقارنة.':'لم يُحفظ خط أساس مستقل بعد؛ احفظه عند اكتمال المراجعة.')+'</div>':'')+
-      (mode==='comparison'?buildMidyearComparisonMarkup(rec,meta,rows,frac,h)+ '<div class="report-note">التوقيعات التالية تخص بيانات السجل الحالي فقط، وليست اعتمادًا للخط الأساس أو للمقارنة.</div>'+buildReportSignatures(rec,identity):
-      (
-      '<div class="report-kpis"><div class="report-kpi"><small>الدرجة الرسمية</small><strong>'+officialScore+'</strong></div><div class="report-kpi"><small>المعايير المقيمة</small><strong>'+frac(official.rated,11)+'</strong></div><div class="report-kpi"><small>الشواهد المقروءة بصريًا</small><strong>'+frac(totalVisual,totalFiles)+'</strong></div><div class="report-kpi"><small>الدرجة الاسترشادية الموزونة</small><strong>'+(weighted===null?'غير مكتملة':frac(weighted.toFixed(2),5))+'</strong>'+(confidence===null?'':'<small>مؤشر الثقة '+num(confidence)+'٪</small>')+'</div></div>'+
-      (mode==='summary'||mode==='detailed'?chart:'')+'<h2 class="report-heading">نتائج المعايير الوزارية</h2>'+table+'<div class="report-note">الدرجة الاسترشادية ومؤشر الثقة يعكسان سند الملاحظات المستخرجة من الشواهد، ولا يُعدان تقييمًا معتمدًا أو احتمالًا لصحة الدرجة. المعايير غير المقيمة لا تُحسب صفرًا. الشواهد غير المصنفة: '+num(unmatched)+'.</div>'+
-      (mode==='detailed'?'<h2 class="report-heading">مبررات الدرجات والشواهد الداعمة</h2>'+details+development:mode==='development'?development:'')+
-      (mode==='detailed'?'<h2 class="report-heading">التغذية الراجعة</h2>'+feedbackIndicators+'<div class="report-detail"><strong>ملاحظات المعلم واحتياجاته</strong><div style="white-space:pre-wrap;overflow-wrap:anywhere">'+h(identity.teacherFeedback||'لم تُسجل')+'</div><strong>توجيهات المقيم (نقاط القوة وفرص التحسين والتوصيات)</strong><div style="white-space:pre-wrap;overflow-wrap:anywhere">'+h(identity.evaluatorFeedback||'لم تُسجل')+'</div><strong>دعم المدرسة المطلوب</strong><div style="white-space:pre-wrap;overflow-wrap:anywhere">'+h(identity.schoolSupport||'لم يُسجل')+'</div></div>':'')+buildReportSignatures(rec,identity)))+'<div class="report-footer">تقرير مدرسي للمراجعة · '+h(meta.schoolName||'')+' · '+h(formatArabic(meta.academicYear||''))+'</div>';
+      const practices=rows.filter(r=>r.adv?.checks?.length);
+      const gaps=rows.filter(r=>!r.adv?.score);
+      const list=(rs,empty,format)=>rs.length?'<ul>'+rs.map(r=>'<li>'+format(r)+'</li>').join('')+'</ul>':'<p>'+h(empty)+'</p>';
+      const brief=(rs,empty,format)=>rs.length?'<p>'+rs.map(format).join('؛ ')+'</p>':'<p>'+h(empty)+'</p>';
+      const feedbackList=mode==='summary'?brief:list;
+      const feedback='<h2 class="report-heading">التغذية الراجعة للحوار المهني</h2><div class="report-feedback-grid"><div class="report-detail"><strong>نقاط القوة وفق الدرجات المقيمة</strong>'+feedbackList(strengths,'لا توجد درجات ٤ أو ٥ مسجلة، ولا ينفي ذلك الممارسات الإيجابية.',r=>h(r.c.title)+' — '+frac(r.sc,5))+'<strong>ممارسات مدعومة جزئيًا أو كليًا</strong>'+feedbackList(practices,'لا توجد ملاحظات مثبتة وفق الشروط الحالية؛ يستكملها المقوّم.',r=>h(r.c.title)+' — '+h((mode==='summary'?r.adv.checks.slice(0,1):r.adv.checks).map(k=>k.requirement).join('، ')))+'</div><div class="report-detail"><strong>أولويات التحسين وفق الدرجات المقيمة</strong>'+feedbackList(priorities,'لا توجد درجات ١ أو ٢؛ تُناقش فرص التطوير المقترحة.',r=>h(r.c.title)+' — '+frac(r.sc,5))+'<strong>فجوات سند تحتاج تحققًا لا حكمًا بالضعف</strong>'+feedbackList(gaps,'جميع المعايير لها اقتراح مدعوم؛ يلزم التحقق البشري.',r=>h(r.c.title)+(mode==='summary'?'':r.adv?.missing?.length?' — '+h(r.adv.missing.join('، ')):' — يلزم مراجعة الشواهد'))+'<strong>عناصر تحتاج استكمال التقييم (لا تعد ضعفًا)</strong>'+feedbackList(notRated,'جميع العناصر لها درجات مسجلة.',r=>h(r.c.title))+'</div></div>';
+      const notes='<div class="report-notes-and-sign '+((identity.teacherFeedback+identity.evaluatorFeedback+identity.schoolSupport).length>600?'long':'')+'"><div class="report-detail"><strong>ملاحظات المعلم واحتياجاته</strong><div style="white-space:pre-wrap">'+h(identity.teacherFeedback||'لم تُسجل')+'</div><strong>توجيهات المقيم</strong><div style="white-space:pre-wrap">'+h(identity.evaluatorFeedback||'لم تُسجل')+'</div><strong>دعم المدرسة المطلوب</strong><div style="white-space:pre-wrap">'+h(identity.schoolSupport||'لم يُسجل')+'</div></div>'+buildReportSignatures(rec,identity)+'</div>';
+      if(mode==='summary')return head+overview+'<section class="report-start-page">'+development+'</section><section class="report-start-page">'+feedback+notes+'</section>'+footer;
+      if(mode==='detailed')return head+overview+'<section class="report-start-page"><h2 class="report-heading">مبررات الدرجات والشواهد الداعمة</h2>'+details+'</section>'+development+feedback+notes+footer;
+      return head+kpis+development+notes+footer;
     }
     function renderReport(){
       const paper=document.getElementById('reportPaper');if(!paper)return;
