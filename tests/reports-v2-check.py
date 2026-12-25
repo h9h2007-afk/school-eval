@@ -83,7 +83,7 @@ with sync_playwright() as p:
         page.emulate_media(media='screen')
     # Re-import current evidence from a mocked Waed response; all baseline data and
     # manually entered official grades stay intact, and the files aren't duplicated.
-    ev("() => {document.getElementById('waedAutoAdvisory').checked=false;waedTeachersCache=[{id:'fixture-teacher',evidenceCount:2}]}")
+    ev("() => {state.currentTeacher.stage='midyear';state.roster=state.roster.map(r=>r.id===state.currentTeacher.id?state.currentTeacher:r);document.getElementById('waedAutoAdvisory').checked=false;waedTeachersCache=[{id:'fixture-teacher',evidenceCount:2}]}")
     ev("() => importWaedTeacher('fixture-teacher','معلم افتراضي','مادة تجريبية')")
     check("() => state.currentTeacher.attachments.c_duties.length===2&&state.currentTeacher.scores.c_duties===4&&validMidyearBaseline(state.currentTeacher).rows[0].evidenceCount===1",'mock Waed reimport retains baseline and official score without duplicates')
     assert len(mocked_api)==1 and mocked_api[0]['action']=='get_teacher_evidence'
