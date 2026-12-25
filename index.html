@@ -425,6 +425,8 @@
     };
 
     let activePreviewBlobUrl = '';
+    let previewEpoch=0;
+    const midyearEvidenceLinkCache=new WeakMap();
     const multimodalReadCache = new Map();
     let waedTeachersCache = [];
 
@@ -473,6 +475,7 @@
     function closeModal(id) {
       const m = document.getElementById(id);
       if (m) m.classList.add('hidden');
+      if(id==='evidencePreviewModal')previewEpoch++;
       if (id === 'evidencePreviewModal' && activePreviewBlobUrl) {
         URL.revokeObjectURL(activePreviewBlobUrl);
         activePreviewBlobUrl = '';
@@ -1463,8 +1466,16 @@
           }
         });
         if(existing){
-          const evidenceKey=files=>JSON.stringify((files||[]).map(f=>[f.evidenceId||'',f.storagePath||'',f.name||'',f.sourceUrl||'',f.extractedText||'']));
-          for(const c of TEACHER_CRITERIA)if(evidenceKey(existing.attachments?.[c.id])!==evidenceKey(nextRec.attachments?.[c.id]))delete nextRec.aiAnalyses[c.id];
+          let changed=false;
+          for(const c of TEACHER_CRITERIA){
+            const previous=existing.attachments?.[c.id]||[],incoming=nextRec.attachments?.[c.id]||[];
+            const retained=retainUnchangedWaedEvidence(previous,incoming);
+            if(retained){if(previous.length)nextRec.attachments[c.id]=retained;else delete nextRec.attachments[c.id];}
+            else {delete nextRec.aiAnalyses[c.id];changed=true;}
+          }
+          const retainedUnmatched=retainUnchangedWaedEvidence(existing.unmatchedEvidence||[],nextRec.unmatchedEvidence);
+          if(retainedUnmatched)nextRec.unmatchedEvidence=retainedUnmatched;else changed=true;
+          if(changed&&frozenAdvisory(existing))throw Error('السجل موقّع أو معتمد؛ لا تستبدل شواهده. افتح الشاهد لتجديد رابط العرض دون تغيير التقرير.');
         }
         state.currentTeacher = nextRec;
         persistLocal();
@@ -1711,6 +1722,100 @@
       return isSafeHttpUrl(candidate) ? candidate : '';
     }
 
+    // Waed issues private storage links and grants for ten minutes. Query tokens
+    // are not part of the object's identity and must never invalidate saved analysis.
+    function waedMidyearObjectKey(raw){
+      try{
+        const u=new URL(String(raw||''));
+        const prefix='/storage/v1/object/sign/teacher-review-evidence/';
+        if(u.protocol!=='https:'||u.username||u.password||!u.pathname.startsWith(prefix)||u.pathname.length===prefix.length)return '';
+        return u.origin+decodeURIComponent(u.pathname);
+      }catch(_){return '';}
+    }
+    function stableWaedEvidenceKey(f){
+      const url=getItemUrl(f),object=waedMidyearObjectKey(url);
+      return JSON.stringify([f?.evidenceId||'',f?.storagePath||'',f?.name||'',object||url,f?.extractedText||'',f?.mimeType||'']);
+    }
+    function retainUnchangedWaedEvidence(previous,incoming){
+      if(previous.length!==incoming.length)return null;
+      const pool=new Map();
+      for(const f of incoming){const k=stableWaedEvidenceKey(f);if(pool.has(k))return null;pool.set(k,f);}
+      for(const f of previous){const k=stableWaedEvidenceKey(f);if(!pool.has(k))return null;pool.delete(k);}
+      // Retain old order, object references, source URLs and audit indexes;
+      // fresh ephemeral URLs are obtained at the moment of access.
+      return [...previous];
+    }
+    function midyearWaedItem(item,rec){
+      return !!(rec?.waedTeacherId&&rec.stage!=='final'&&!item?.origin&&(waedMidyearObjectKey(getItemUrl(item))||item?.teacherId||item?.evidenceId));
+    }
+    function validFileGrantTime(item){
+      const expires=Number(String(item?.fileGrant||'').split('.')[0]);
+      return Number.isFinite(expires)&&expires>Date.now()+30000&&expires<=Date.now()+600000;
+    }
+    async function refreshMidyearEvidence(item,rec,force=false){
+      const teacherId=String(rec?.waedTeacherId||''),token=state.cloud.token;
+      const object=waedMidyearObjectKey(getItemUrl(item)),id=String(item?.evidenceId||'');
+      if(!token||!teacherId||item?.teacherId&&String(item.teacherId)!==teacherId||!object&&!id)throw Error('سجّل الدخول بالحساب المخوّل وافتح سجل المعلم الصحيح.');
+      let cached=midyearEvidenceLinkCache.get(rec);
+      if(force||!cached||cached.token!==token||Date.now()-cached.at>90000){
+        const pending=(async()=>{
+          const res=await fetch('/api/waed',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'get_teacher_evidence',teacherId})});
+          const data=await res.json().catch(()=>({}));
+          if(!res.ok||data.ok!==true)throw Error(data.error||'تعذر تجديد رابط الشاهد من واعد.');
+          const p=unwrapWaedPayload(data);
+          if(String(p.teacher?.id||'')!==teacherId||!academicYearKey(p.academicYear)||academicYearKey(p.academicYear)!==(yearKey(rec)||academicYearKey(state.schoolMeta.academicYear))||!Array.isArray(p.items))throw Error('استجابة واعد لا تطابق المعلم والعام؛ لم يُغيّر السجل.');
+          return extractWaedEvidenceItems(p);
+        })();
+        cached={token,at:Date.now(),pending};midyearEvidenceLinkCache.set(rec,cached);
+        pending.catch(()=>{if(midyearEvidenceLinkCache.get(rec)===cached)midyearEvidenceLinkCache.delete(rec);});
+      }
+      const files=await cached.pending;
+      if(state.currentTeacher!==rec||state.cloud.token!==token)throw Error('تغير السجل أو الحساب أثناء فتح الشاهد.');
+      const matches=files.filter(f=>{
+        const candidate=waedMidyearObjectKey(getItemUrl(f)),candidateId=String(f.evidenceId||f.id||'');
+        return !!(candidate&&(object?candidate===object:id&&candidateId===id));
+      });
+      if(matches.length!==1)throw Error('لم يعد الملف مطابقًا للشاهد المحفوظ في واعد. لم يُحذف التحليل؛ راجع الملف الأصلي.');
+      const f=matches[0],fresh={...item,sourceUrl:getItemUrl(f),teacherId,fileGrant:f.fileGrant||''};
+      if(!validFileGrantTime(fresh))throw Error('تعذر الحصول على تصريح صالح لفتح الشاهد.');
+      return fresh;
+    }
+    async function readMidyearWaedEvidence(item,rec){
+      const token=state.cloud.token,teacherId=String(rec.waedTeacherId);
+      if(!token||item.teacherId&&String(item.teacherId)!==teacherId)throw Error('سجّل الدخول بالحساب المخوّل لفتح الشاهد.');
+      const stillCurrent=()=>state.currentTeacher===rec&&state.cloud.token===token;
+      let fresh=item,renewed=false;
+      if(!validFileGrantTime(fresh)||!waedMidyearObjectKey(getItemUrl(fresh))){fresh=await refreshMidyearEvidence(item,rec);renewed=true;}
+      for(let attempt=0;attempt<2;attempt++){
+        if(!stillCurrent())throw Error('تغيّر السجل أو الحساب أثناء فتح الشاهد.');
+        const url=getItemUrl(fresh);
+        const res=await fetch('/api/waed',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'fetch_file',url,teacherId,evidenceId:fresh.evidenceId||undefined,fileGrant:fresh.fileGrant})});
+        if(!stillCurrent())throw Error('تغيّر السجل أو الحساب أثناء فتح الشاهد.');
+        if(res.ok){
+          const type=res.headers.get('content-type')||fresh.mimeType||'application/octet-stream';
+          if(type.includes('application/json'))throw Error('لم يرجع خادم واعد ملفًا صالحًا.');
+          const bytes=new Uint8Array(await res.arrayBuffer());
+          if(!stillCurrent()||!bytes.length)throw Error('تعذر قراءة محتوى الشاهد.');
+          return {bytes,mimeType:type};
+        }
+        const detail=await res.json().catch(()=>({}));
+        if(res.status===413&&detail.tooLargeForProxy===true&&waedMidyearObjectKey(url)&&validFileGrantTime(fresh)){
+          // The proxy already verified this grant and approved storage origin;
+          // only its size limit was exceeded. The signed URL is still authorized.
+          const large=await fetch(url,{redirect:'error'});
+          if(!large.ok||!stillCurrent())throw Error('تعذر فتح الملف الكبير من واعد.');
+          const bytes=new Uint8Array(await large.arrayBuffer());
+          if(!stillCurrent()||!bytes.length)throw Error('تعذر قراءة محتوى الشاهد.');
+          return {bytes,mimeType:large.headers.get('content-type')||fresh.mimeType||'application/octet-stream'};
+        }
+        if(!renewed&&[403,404,410].includes(res.status)){
+          fresh=await refreshMidyearEvidence(item,rec,true);renewed=true;continue;
+        }
+        throw Error(res.status===401?'انتهت جلسة الدخول؛ سجّل الدخول من جديد.':detail.error||'تعذر فتح الشاهد عبر واعد ('+res.status+').');
+      }
+      throw Error('تعذر فتح الشاهد من واعد.');
+    }
+
     async function fetchEvidenceBytes(item) {
       if (item?.dataUrl && String(item.dataUrl).startsWith('data:')) {
         const [meta, b64] = String(item.dataUrl).split(',');
@@ -1720,6 +1825,7 @@
       if (item?.base64) {
         return { bytes: decodeBase64ToBytes(item.base64), mimeType: item.mimeType || 'image/jpeg' };
       }
+      if(midyearWaedItem(item,state.currentTeacher))return readMidyearWaedEvidence(item,state.currentTeacher);
       if(item?.origin&&item.evidenceId&&state.currentTeacher?.stage==='final'){
         const source=state.currentTeacher,payload=await getFinalEvidencePayload(source);
         const fresh=payload.items.flatMap(g=>g.files).find(f=>f.evidenceId===item.evidenceId&&f.includedInFinal!==false);
@@ -1774,16 +1880,19 @@
     async function showEvidenceItemPreview(item, label = '') {
       if (!item || typeof item !== 'object') return;
       const modal = document.getElementById('evidencePreviewModal');
+      const request=++previewEpoch,selectedRecord=state.currentTeacher,token=state.cloud.token;
       setTxt('evPreviewTitle', `📎 ${item.name || 'شاهد'}`);
       setTxt('evPreviewSubtitle', label);
       const body = document.getElementById('evPreviewBody');
       const openLink = document.getElementById('evPreviewOpenLink');
       const dlLink = document.getElementById('evPreviewDownloadLink');
+      if(openLink)openLink.removeAttribute('href');if(dlLink)dlLink.removeAttribute('href');
       if (body) body.innerHTML = '⏳ جاري التحميل...';
       modal?.classList.remove('hidden');
       try {
         if (activePreviewBlobUrl) { URL.revokeObjectURL(activePreviewBlobUrl); activePreviewBlobUrl = ''; }
         const fetched = await fetchEvidenceBytes(item);
+        if(request!==previewEpoch||state.currentTeacher!==selectedRecord||state.cloud.token!==token)return;
         const blob = new Blob([fetched.bytes], { type: fetched.mimeType || 'application/pdf' });
         activePreviewBlobUrl = URL.createObjectURL(blob);
         if (openLink) openLink.href = activePreviewBlobUrl;
@@ -1796,7 +1905,8 @@
           }
         }
       } catch (err) {
-        const directUrl = getItemUrl(item);
+        if(request!==previewEpoch||state.currentTeacher!==selectedRecord||state.cloud.token!==token)return;
+        const directUrl = (midyearWaedItem(item,selectedRecord)||item.origin)?'':getItemUrl(item);
         if (openLink) openLink.href = directUrl || '#';
         if (dlLink) dlLink.removeAttribute('href');
         if (body) {
@@ -1804,7 +1914,7 @@
             <div class="text-center p-6 max-w-md">
               <div class="text-rose-700 font-extrabold text-sm mb-2">تعذر المعاينة المباشرة: ${escapeHtml(err.message)}</div>
               ${item.extractedText ? `<div class="text-xs text-slate-700 bg-white p-3 rounded-xl border text-right whitespace-pre-wrap mb-3">${escapeHtml(item.extractedText)}</div>` : ''}
-              ${directUrl ? `<a href="${escapeHtml(directUrl)}" target="_blank" rel="noopener noreferrer" class="inline-block px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs font-bold">↗ فتح الرابط الأصلي في نافذة جديدة</a>` : '<div class="text-xs text-slate-500">لم يزوّد خادم «واعد» هذا الشاهد برابط مباشر أو معرّف ملف.</div>'}
+              ${directUrl ? `<a href="${escapeHtml(directUrl)}" target="_blank" rel="noopener noreferrer" class="inline-block px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs font-bold">↗ فتح الرابط الأصلي في نافذة جديدة</a>` : '<div class="text-xs text-slate-500">تعذر الحصول على رابط عرض صالح؛ الشاهد والتحليل المحفوظ لم يُحذفا.</div>'}
             </div>
           `;
         }
