@@ -9,8 +9,11 @@
  * - تخطي فوري للنماذج المستنفدة يوميًا + دعم مفاتيح احتياطية (GEMINI_API_KEY_2 / 3)
  */
 
+import leadershipScope from '../lib/leadership-scope.cjs';
+const {verifyRequestSession,safeEqual}=leadershipScope;
+
 export const maxDuration = 60;
-const PROXY_VERSION = 'evidence-quality-v6';
+const PROXY_VERSION = 'evidence-quality-v7';
 
 // ذاكرة مؤقتة داخل الحاوية لتخطي النماذج التي استنفدت حصتها اليومية (429 Daily) فورًا
 const dailyQuotaCooldown = new Map();
@@ -79,7 +82,7 @@ async function callSingleGeminiModel(apiKey, modelName, bodyObj, timeoutMs) {
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-School-Code');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-School-Code, Authorization');
   res.setHeader('Access-Control-Expose-Headers', 'X-Proxy-Source, X-Proxy-Version');
   res.setHeader('X-Proxy-Source', 'school-eval-vercel');
   res.setHeader('X-Proxy-Version', PROXY_VERSION);
@@ -100,7 +103,7 @@ export default async function handler(req, res) {
       service: 'school-eval-gemini-proxy',
       hasApiKey: apiKeys.length > 0,
       keysCount: apiKeys.length,
-      requiresSchoolCode: Boolean(expectedCode)
+      requiresSchoolCode: Boolean(expectedCode), acceptsRoleSession: true
     });
   }
 
@@ -113,11 +116,15 @@ export default async function handler(req, res) {
   }
 
   const providedCode = (req.headers['x-school-code'] || '').trim();
-  if (expectedCode && providedCode !== expectedCode) {
+  const hasRoleToken=Boolean(req.headers.authorization || req.headers['x-cloud-token']);
+  const verified=verifyRequestSession(req);
+  // A valid school role session replaces the separate shared code; an invalid or expired
+  // supplied token must not silently fall back to a shared code.
+  if (hasRoleToken ? !verified : (expectedCode ? !safeEqual(providedCode,expectedCode) : true)) {
     return res.status(401).json({
       proxyReached: true,
       version: PROXY_VERSION,
-      error: { message: 'رمز دخول المدرسة (SCHOOL_CODE) غير صحيح أو غير مُدخل في تبويب الإعدادات.' }
+      error: { message: 'جلسة الدخول غير صالحة أو رمز المدرسة غير صحيح؛ سجّل الدخول بالحساب المخوّل مجددًا.' }
     });
   }
 
