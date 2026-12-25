@@ -71,6 +71,8 @@ with sync_playwright() as p:
     for mode in ['summary','detailed','development','comparison']:
         ev("() => {document.getElementById('reportMode').value="+json.dumps(mode)+";renderReport()}")
         page.emulate_media(media='print')
+        check("() => {const h=document.querySelector('#reportPaper .report-head'),a=h.querySelector('.report-school').getBoundingClientRect(),m=h.querySelector('.report-logo').getBoundingClientRect(),v=h.querySelector('.report-vision-logo').getBoundingClientRect(),b=h.getBoundingClientRect();return a.x>m.x&&m.x>v.x&&Math.abs((m.left+m.right)/2-(b.left+b.right)/2)<2}",mode+' institutional header right/center/left')
+        check("() => [...document.querySelectorAll('#reportPaper .report-fraction')].every(f=>f.querySelector('.report-fraction-value').getBoundingClientRect().left>f.querySelector('.report-fraction-total').getBoundingClientRect().right)",mode+' score value visually right of total')
         dest=out/(mode+'.pdf'); page.pdf(path=str(dest),print_background=True,prefer_css_page_size=True)
         info=subprocess.check_output(['pdfinfo',str(dest)],text=True)
         pg=int(next(line.split(':')[1] for line in info.splitlines() if line.startswith('Pages:')))
@@ -89,6 +91,16 @@ with sync_playwright() as p:
     page.set_viewport_size({'width':390,'height':844})
     check("() => {const p=document.getElementById('reportPaper');return p.scrollWidth<=p.clientWidth+2}",'comparison responsive at 390px')
     page.set_viewport_size({'width':1280,'height':900})
+    # Exact reproduction of the user's screenshot, using a mocked advisory display
+    # result rather than a real AI call. Test geometry, not only string order.
+    ev("() => {window.originalAdvisory=advisory; advisory=(a,c)=>({score:['c_duties','c_plc'].includes(c.id)?4:3,confidence:73,kind:'supported',reason:'اختبار العرض فقط'}); const r=state.currentTeacher;r.scores=Object.fromEntries(TEACHER_CRITERIA.map(c=>[c.id,['c_duties','c_plc'].includes(c.id)?4:3]));openReport();document.getElementById('reportMode').value='summary';renderReport()}")
+    check("() => {const f=[...document.querySelectorAll('#reportPaper .report-kpi')].find(el=>el.textContent.includes('الدرجة الاسترشادية الموزونة')).querySelector('.report-fraction'),v=f.querySelector('.report-fraction-value'),t=f.querySelector('.report-fraction-total');return v.textContent==='٣.٢٠'&&t.textContent==='٥'&&v.getBoundingClientRect().left>t.getBoundingClientRect().right&&getComputedStyle(v).direction==='ltr'}",'exact 3.20: score right, total left, decimal unchanged')
+    check("() => document.querySelector('#reportPaper .report-vision-logo').complete&&document.querySelector('#reportPaper .report-vision-logo').naturalWidth>0",'embedded vision artwork decoded')
+    page.locator('#reportPaper').screenshot(path='/tmp/rtl-corrected-report.png')
+    page.emulate_media(media='print')
+    page.pdf(path='/tmp/rtl-corrected-report.pdf',prefer_css_page_size=True,print_background=True)
+    page.emulate_media(media='screen')
+    ev("() => {advisory=window.originalAdvisory;delete window.originalAdvisory}")
     # Current incomplete / unknown record shouldn't accidentally show someone else's baseline.
     ev("() => {state.currentTeacher=newBlankTeacherRecord();syncTopSummary();openReport();showMidyearComparison()}")
     check("() => document.querySelector('#reportPaper').textContent.includes('لا يوجد خط أساس محفوظ')",'unrelated record does not show baseline')
