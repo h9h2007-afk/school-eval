@@ -4,7 +4,8 @@
  * محمي برمز دخول المدرسة المشترك SCHOOL_CODE ويمنع أي وصول مباشر غير مصرح به
  */
 
-import { verifyRequestSession, readRoster, teacherScopeIds, assertTeacherScope, academicYear, fileGrant, verifyFileGrant } from '../lib/leadership-scope.mjs';
+import leadershipScope from '../lib/leadership-scope.cjs';
+const { verifyRequestSession, readRoster, teacherScopeIds, assertTeacherScope, academicYear, fileGrant, verifyFileGrant }=leadershipScope;
 const REQUEST_TIMEOUT_MS = 25000;
 const MAX_PROXY_FILE_BYTES = 4.1 * 1024 * 1024;
 

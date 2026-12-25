@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {CRITERIA,scopedRoster,leadershipDataset,teacherScopeIds,readRoster,roleCodes,fileGrant,verifyFileGrant} from '../lib/leadership-scope.mjs';
+import scope from '../lib/leadership-scope.cjs';
+const {CRITERIA,scopedRoster,leadershipDataset,teacherScopeIds,readRoster,roleCodes,fileGrant,verifyFileGrant}=scope;
 import cloud from '../api/cloud.js';
 import waed from '../api/waed.js';
 const uuid=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');

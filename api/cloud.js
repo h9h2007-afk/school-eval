@@ -13,7 +13,8 @@
  */
 
 import crypto from 'node:crypto';
-import { ROLE_LABELS, roleCodes, readRoster, teacherScopeIds, assertTeacherScope, getRecordTeacher, leadershipDataset, normalizeYear, academicYear, verifyRequestSession } from '../lib/leadership-scope.mjs';
+import leadershipScope from '../lib/leadership-scope.cjs';
+const { ROLE_LABELS, roleCodes, readRoster, teacherScopeIds, assertTeacherScope, getRecordTeacher, leadershipDataset, normalizeYear, academicYear, verifyRequestSession }=leadershipScope;
 
 const CLOUD_VERSION = 'phase2-v1';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 ساعة عمل
