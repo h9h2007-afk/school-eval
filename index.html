@@ -265,7 +265,7 @@
           <label>التخصص / المادة<input id="teacherSubjectInput" type="text" placeholder="التخصص / المادة..." /></label>
           <label>السجلات المحفوظة<select id="rosterSelect" onchange="loadTeacherFromRoster(this.value)"><option value="">اختر سجلًا محفوظًا...</option></select></label>
         </div>
-        <div class="teacher-actions"><p>يمكن حفظ المسودة أو استيراد شواهد معلم من واعد.</p><div class="flex gap-2 flex-wrap"><button type="button" onclick="createNewTeacherRecord()" class="secondary-button">سجل جديد</button><button type="button" onclick="saveCurrentTeacherToRoster()" class="primary-button">حفظ بالسجل</button></div></div>
+        <div class="report-note" id="cycleStatus" role="status"></div><div class="teacher-actions"><p>يمكن حفظ المسودة أو استيراد شواهد معلم من واعد.</p><div class="flex gap-2 flex-wrap"><button type="button" onclick="createNewTeacherRecord()" class="secondary-button">سجل جديد</button><button type="button" onclick="saveCurrentTeacherToRoster()" class="primary-button">حفظ بالسجل</button><button id="finalCycleButton" type="button" onclick="openFinalCycle()" class="secondary-button">التقييم النهائي</button></div></div>
       </section>
       <section class="overview" aria-label="مؤشرات التقييم">
         <div><span>المعايير المقيمة رسميًا</span><strong id="overviewRated">—</strong></div>
@@ -739,7 +739,7 @@
     }
     function auditedScore(a,c){return advisory(a,c)?.score??null;}
     async function reAuditScores(){
-      if(activeAnalysis)return;
+      if(activeAnalysis||isLocalArchived(state.currentTeacher))return;
       const r=state.currentTeacher;
       const work=TEACHER_CRITERIA.filter(c=>{const a=r.aiAnalyses?.[c.id];return a?.results?.some(x=>x.ok)&&a.totalEvidence===(r.attachments?.[c.id]||[]).length;});
       if(!work.length)return showToast('حلل الشواهد بصريًا أولاً','warn');
@@ -808,7 +808,7 @@
     }
     async function runEvidenceAnalysis(criteria){
       if(activeAnalysis)return showToast('التحليل جارٍ بالفعل','warn');
-      const r=state.currentTeacher;if(!r)return;
+      const r=state.currentTeacher;if(!r||isLocalArchived(r))return showToast('المراجعة مؤرشفة للقراءة فقط.','warn');
       const work=criteria.filter(c=>r.attachments?.[c.id]?.length);
       if(!work.length)return showToast('لا توجد شواهد قابلة للتحليل','warn');
       const job={teacher:r,total:work.reduce((n,c)=>n+r.attachments[c.id].length,0),done:0,success:0,failed:0,cancelled:false};
@@ -887,8 +887,11 @@
         return '<div class="border rounded-xl p-3"><div class="flex justify-between gap-2 text-sm font-bold"><span>'+escapeHtml(c.title)+'</span><span>'+ (rated?n+'/5':'غير مقيم')+'</span></div><div class="h-2 mt-3 rounded-full bg-slate-100 overflow-hidden" role="img" aria-label="'+(rated?n+' من 5':'غير مقيم')+'"><div class="h-full rounded-full bg-teal-600" style="width:'+(rated?n*20:0)+'%"></div></div></div>';
       }).join('');
       const rec = state.currentTeacher;
+      const locked=isLocalArchived(rec),final=rec.stage==='final';
+      setTxt('cycleStatus',final?'التقييم النهائي — سجل مستقل. الشواهد السابقة من أرشيف واعد؛ لا ترحيل آلي للدرجات.':locked?'المراجعة النصف سنوية مؤرشفة للقراءة فقط.':'المراجعة النصف سنوية — يبدأ النهائي من واعد في موعده بعد حفظ المراجعة.');
+      const cycle=document.getElementById('finalCycleButton');if(cycle){cycle.textContent=final?'تحديث شواهد النهائي':'فتح سجل التقييم النهائي';cycle.disabled=!rec.waedTeacherId||!state.cloud.token;}
       for(const [id,key] of [['teacherNameInput','name'],['teacherSubjectInput','subject']]){
-        const field=document.getElementById(id);if(field&&document.activeElement!==field)field.value=rec?.[key]||'';
+        const field=document.getElementById(id);if(field&&document.activeElement!==field)field.value=rec?.[key]||'';if(field)field.readOnly=locked;
       }
       setTxt('overviewRated', res.rated + ' / ' + TEACHER_CRITERIA.length);
       setTxt('overviewEvidence', Object.values(rec?.attachments || {}).reduce((n,a)=>n+(Array.isArray(a)?a.length:0),0));
@@ -968,7 +971,7 @@
       if (!sel) return;
       const curId = state.currentTeacher?.id || '';
       sel.innerHTML = '<option value="">السجلات المحفوظة...</option>' + state.roster.map(r =>
-        `<option value="${escapeHtml(r.id)}" ${r.id === curId ? 'selected' : ''}>${escapeHtml(r.name || r.id)} ${r.subject ? `(${escapeHtml(r.subject)})` : ''}</option>`
+        `<option value="${escapeHtml(r.id)}" ${r.id === curId ? 'selected' : ''}>${escapeHtml(r.name || r.id)} · ${r.stage==='final'?'نهائي':'نصف سنوي'} ${r.subject ? `(${escapeHtml(r.subject)})` : ''}</option>`
       ).join('');
     }
 
@@ -980,6 +983,7 @@
     }
 
     function saveCurrentTeacherToRoster() {
+      if(isLocalArchived(state.currentTeacher)){showToast('المراجعة مؤرشفة للقراءة فقط.','warn');return;}
       captureTeacherHeaderInputs();
       const rec = { ...state.currentTeacher, updatedAt: new Date().toISOString() };
       if (!rec.name) rec.name = `معلم بدون اسم (${rec.id.slice(-4)})`;
@@ -1110,9 +1114,10 @@
         if (payload?.teacher?.id && String(payload.teacher.id)!==String(teacherId)) throw Error('هوية المعلم المسترجعة غير مطابقة.');
         if (!list.length) throw Error('لم تُسترجع شواهد قابلة للاستيراد. بقي السجل الحالي دون تغيير.');
         if(activeAnalysis) throw Error('أوقف التحليل الجاري قبل استيراد معلم آخر.');
-        const selected=state.currentTeacher?.waedTeacherId===String(teacherId)?state.currentTeacher:null;
-        const candidates=state.roster.filter(r=>String(r.waedTeacherId||'')===String(teacherId));
+        const selected=state.currentTeacher?.waedTeacherId===String(teacherId)&&state.currentTeacher.stage!=='final'?state.currentTeacher:null;
+        const candidates=state.roster.filter(r=>String(r.waedTeacherId||'')===String(teacherId)&&r.stage!=='final'&&(!yearKey(r)||yearKey(r)===academicYearKey(state.schoolMeta.academicYear)));
         const existing=selected||(candidates.length===1?candidates[0]:null);
+        if(existing&&isLocalArchived(existing))throw Error('المراجعة مؤرشفة. افتح سجل التقييم النهائي لتحديث الشواهد.');
         if(!selected&&candidates.length>1)throw Error('يوجد أكثر من سجل لهذا المعلم؛ اختر السجل الصحيح من السجلات المحفوظة أولًا.');
         const nextRec = existing?{...existing,aiAnalyses:{...(existing.aiAnalyses||{})}}:newBlankTeacherRecord();
         nextRec.waedTeacherId=String(teacherId);
@@ -1149,6 +1154,73 @@
       } catch (e) {
         showToast(e?.message || 'فشل الاستيراد من واعد.', 'error');
       }
+    }
+
+    const yearKey=r=>academicYearKey(r?.academicYear);
+    function isLocalArchived(rec){
+      return !!rec&&rec.stage!=='final'&&state.roster.some(r=>r.stage==='final'&&r.finalParentRecordId===rec.id&&r.finalArchiveId);
+    }
+    function setCycleRecord(rec){
+      const idx=state.roster.findIndex(r=>r.id===rec.id);
+      if(idx>=0)state.roster[idx]=rec;else state.roster.unshift(rec);
+      state.currentTeacher=rec;persistLocal();syncTopSummary();renderActiveTab();
+    }
+    async function getFinalEvidencePayload(rec){
+      if(!state.cloud.token||!rec?.waedTeacherId||rec.stage!=='final'||!rec.finalArchiveId)throw Error('اختر سجلًا نهائيًا مربوطًا بأرشيف واعد.');
+      const res=await fetch('/api/waed',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+state.cloud.token},body:JSON.stringify({action:'get_teacher_final_evidence',teacherId:rec.waedTeacherId})});
+      const data=await res.json().catch(()=>({}));
+      if(!res.ok||data.ok!==true)throw Error(data.error||'تعذر تحميل الشواهد النهائية.');
+      const p=unwrapWaedPayload(data);
+      if(p.schema!==1||p.stage!=='final'||p.archiveState!=='sealed'||p.teacher?.id!==rec.waedTeacherId||academicYearKey(p.academicYear)!==yearKey(rec)||p.archiveId!==rec.finalArchiveId||p.finalEvaluationId!==rec.finalWaedEvaluationId||!Array.isArray(p.items))throw Error('استجابة أرشيف غير مطابقة؛ لم يتغير السجل.');
+      return p;
+    }
+    function materializeFinalEvidence(rec,p){
+      const attachments={},unmatchedEvidence=[],seen=new Set(),groups=new Set();let prior=0,added=0;
+      for(const g of p.items){
+        const key=g.criterionId;
+        if((key!=='__unmatched__'&&!TEACHER_CRITERIA.some(c=>c.id===key))||groups.has(key)||!Array.isArray(g.files))throw Error('تصنيف الشواهد غير متسق.');
+        groups.add(key);
+        for(const f of g.files){
+          const id=String(f.evidenceId||'');
+          if(!id||seen.has(id)||!['midyear','final'].includes(f.origin))throw Error('هوية الشاهد مكررة أو غير متسقة.');
+          seen.add(id);if(f.origin==='midyear')prior++;else added++;
+          if(f.includedInFinal===false)continue;
+          const item={...buildWaedEvidenceItem({...f,id},seen.size,rec.waedTeacherId),origin:f.origin,external:!!f.external,includedInFinal:true};
+          if(key==='__unmatched__')unmatchedEvidence.push(item);else (attachments[key]??=[]).push(item);
+        }
+      }
+      if(TEACHER_CRITERIA.some(c=>!groups.has(c.id))||prior!==p.priorCount||added!==p.finalCount)throw Error('عدد عناصر الأرشيف غير مطابق.');
+      const aiAnalyses={...(rec.aiAnalyses||{})};
+      const stable=files=>JSON.stringify((files||[]).map(f=>[f.evidenceId,f.name,f.origin]));
+      for(const c of TEACHER_CRITERIA)if(stable(rec.attachments?.[c.id])!==stable(attachments[c.id]))delete aiAnalyses[c.id];
+      return {...rec,attachments,unmatchedEvidence,aiAnalyses};
+    }
+    let finalCyclePending=false;
+    async function openFinalCycle(){
+      const source=state.currentTeacher;
+      if(finalCyclePending||activeAnalysis)return;
+      if(!state.cloud.token||!source.waedTeacherId)return showToast('سجّل الدخول واختر سجلًا مرتبطًا بواعد.','warn');
+      finalCyclePending=true;
+      try{
+        let rec=source;
+        if(source.stage!=='final'){
+          const local=state.roster.find(r=>r.stage==='final'&&r.finalParentRecordId===source.id);
+          if(local)rec=local;
+          else{
+            if(!window.confirm('ابدأ السجل النهائي فقط إذا فُتح في واعد وأُرشفت المراجعة. سيُستخدم آخر سجل نصف سنوي محفوظ سحابيًا، وتبقى درجات النهائي فارغة. هل تتابع؟'))return;
+            const response=await fetch('/api/cloud',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+state.cloud.token},body:JSON.stringify({action:'start_final_record',parentRecordId:source.id})});
+            const d=await response.json().catch(()=>({}));
+            if(!response.ok||d.ok!==true||d.record?.stage!=='final'||d.record.finalParentRecordId!==source.id||d.record.waedTeacherId!==source.waedTeacherId)throw Error(d.error||'لم يُنشأ السجل النهائي.');
+            rec=d.record;
+          }
+        }
+        if(state.currentTeacher!==source)throw Error('تغيّر السجل المفتوح؛ افتح سجل النهائي من السحابة.');
+        const payload=await getFinalEvidencePayload(rec);
+        if(state.currentTeacher!==source)throw Error('تغيّر السجل المفتوح؛ لم يُستبدل.');
+        const next=materializeFinalEvidence(rec,payload);setCycleRecord(next);
+        showToast('تم تحميل شواهد النهائي من الأرشيف دون تغيير درجات المراجعة أو تشغيل تحليل مدفوع.','success');
+      }catch(e){showToast(e.message||'تعذر فتح التقييم النهائي.','error');}
+      finally{finalCyclePending=false;}
     }
 
     function submitWaedImport() {
@@ -1252,6 +1324,7 @@
     }
 
     async function cloudSyncCurrentRecord() {
+      if(isLocalArchived(state.currentTeacher)){showToast('المراجعة مؤرشفة؛ لا يمكن تعديلها.','warn');return;}
       captureTeacherHeaderInputs();
       if(state.currentTeacher.waedTeacherId&&!state.currentTeacher.academicYear){
         const year=String(state.schoolMeta.academicYear||'').trim();
@@ -1324,6 +1397,12 @@
       if (item?.base64) {
         return { bytes: decodeBase64ToBytes(item.base64), mimeType: item.mimeType || 'image/jpeg' };
       }
+      if(item?.origin&&item.evidenceId&&state.currentTeacher?.stage==='final'){
+        const source=state.currentTeacher,payload=await getFinalEvidencePayload(source);
+        const fresh=payload.items.flatMap(g=>g.files).find(f=>f.evidenceId===item.evidenceId&&f.includedInFinal!==false);
+        if(!fresh||state.currentTeacher!==source||!fresh.signedUrl||!fresh.fileGrant)throw Error('الشاهد غير متاح للقراءة؛ تحقق من واعد.');
+        item={...item,sourceUrl:fresh.signedUrl,fileGrant:fresh.fileGrant,teacherId:source.waedTeacherId};
+      }
       const url = getItemUrl(item);
       const evidenceId = String(item?.evidenceId || item?.fileId || item?.id || '').trim();
       const storagePath = String(item?.storagePath || item?.path || '').trim();
@@ -1361,6 +1440,7 @@
           proxyError = errJson?.error || `البروكسي (${proxyRes.status})`;
         }
       } catch (e) { proxyError = e?.message || 'تعذر الاتصال بالبروكسي'; }
+      if(item?.origin)throw Error('تعذر فتح الشاهد المؤرشف عبر الربط الآمن. '+proxyError);
       if (!url) throw new Error(`تعذر جلب الشاهد من الخادم (${proxyError || 'لا يوجد رابط مباشر'})`);
       const directRes = await fetch(url);
       if (!directRes.ok) throw new Error(`تعذر جلب الملف (${directRes.status})`);
@@ -1421,7 +1501,7 @@
 
     function setScore(cid, val) {
       const r = state.currentTeacher;
-      if (!r || activeAnalysis) return;
+      if (!r || activeAnalysis || isLocalArchived(r)) return;
       r.scores[cid] = Number(val) || 0;
       persistLocal();
       syncTopSummary();
@@ -1430,7 +1510,7 @@
 
     function assignUnmatchedEvidenceToCriterion(idx, cid) {
       const r = state.currentTeacher;
-      if (!r || activeAnalysis) return;
+      if (!r || activeAnalysis || isLocalArchived(r)) return;
       const list = Array.isArray(r.unmatchedEvidence) ? r.unmatchedEvidence : [];
       const item = list[idx];
       if (!item || !cid) return;
@@ -1625,7 +1705,7 @@
               </div>
               <div class="advisory-inline"><div class="advisory-cell ${auto.cls}"><small>الاسترشادية (تلقائية)</small><strong>${auto.label}</strong><small>${auto.note}</small></div><div><small class="block text-xs text-slate-600 mb-1">الرسمية (يدوية)</small><div class="flex items-center gap-1">
                 ${[1,2,3,4,5].map(n => `
-                  <button type="button" onclick="setScore('${c.id}', ${n})" ${activeAnalysis?'disabled':''} class="w-8 h-8 rounded-lg text-xs font-extrabold ${sc === n ? 'bg-emerald-700 text-white' : 'bg-slate-100 text-slate-700'}">${n}</button>
+                  <button type="button" onclick="setScore('${c.id}', ${n})" ${activeAnalysis||isLocalArchived(r)?'disabled':''} class="w-8 h-8 rounded-lg text-xs font-extrabold ${sc === n ? 'bg-emerald-700 text-white' : 'bg-slate-100 text-slate-700'}">${n}</button>
                 `).join('')}
               </div></div></div>
             </div>
@@ -1719,7 +1799,7 @@
       return {teacherFeedback:String(info.teacherFeedback||'').trim(),evaluatorFeedback:String(info.evaluatorFeedback||'').trim(),schoolSupport:String(info.schoolSupport||'').trim(),name:String(override.name||rec.name||'').trim(),subject:String(override.subject||rec.subject||'').trim(),evaluatorRole:role,evaluatorName:String(info.evaluatorName??user.name??'').trim(),principalName:String(info.principalName??'بندر بن هشام المسند').trim()};
     }
     function reportFingerprint(rec,identity){
-      const rows=reportRows(rec).map(r=>[r.c.id,r.sc||null,r.files.map(f=>[f.name||'',f.sourceUrl||'']),r.adv?.score??null,r.adv?.confidence??null,r.adv?.reason||'',r.a?.at||'']);
+      const rows=reportRows(rec).map(r=>[r.c.id,r.sc||null,r.files.map(f=>[f.name||'',rec.stage==='final'&&f.evidenceId?f.evidenceId:f.sourceUrl||'']),r.adv?.score??null,r.adv?.confidence??null,r.adv?.reason||'',r.a?.at||'']);
       const raw=JSON.stringify([rec.id,identity.name,identity.subject,identity.evaluatorRole,identity.evaluatorName,identity.principalName,...(rec.stage==='final'?['final']:[]),...(identity.schoolSupport?[[identity.teacherFeedback,identity.evaluatorFeedback,identity.schoolSupport]]:identity.teacherFeedback||identity.evaluatorFeedback?[[identity.teacherFeedback,identity.evaluatorFeedback]]:[]),rows,(rec.unmatchedEvidence||[]).map(f=>[f.name||'',f.sourceUrl||''])]);
       let hash=2166136261;for(let i=0;i<raw.length;i++){hash^=raw.charCodeAt(i);hash=Math.imul(hash,16777619);}return (hash>>>0).toString(16);
     }
@@ -1778,9 +1858,10 @@
       const currentLabel=isFinal?'التقييم النهائي (حالة السجل الحالية)':'السجل الحالي (متابعة قبل التقييم النهائي)';
       const tableRows=rows.map((r,i)=>{const prev=b.rows[i],a=validSuggestion(prev.score),z=r.sc;return '<tr><td>'+h(r.c.title)+'</td><td class="num">'+score(a)+'</td><td class="num">'+score(z)+'</td><td class="num">'+delta(a,z)+'</td><td class="num">'+digit(prev.evidenceCount)+'</td><td class="num">'+digit(r.files.length)+'</td></tr>';}).join('');
       const notes=b.notes||{};
+      const finalCounts=isFinal&&rec.finalArchiveId?'<div class="report-note">شواهد موروثة في النهائي: '+digit(rows.reduce((n,r)=>n+r.files.filter(f=>f.origin==='midyear').length,0))+'؛ شواهد تكميلية جديدة: '+digit(rows.reduce((n,r)=>n+r.files.filter(f=>f.origin==='final').length,0))+'؛ تبقى الشواهد السابقة المؤرشفة محفوظة في واعد.</div>':'';
       return '<div class="report-note">خط أساس محفوظ بتاريخ '+h(baselineDate(b))+'، العام '+h(digit(b.year))+'، للمعلم '+h(b.name||'')+'. '+h(currentLabel)+'. هذه مقارنة للتطوير ولا تمثل اعتمادًا نهائيًا.</div>'+
       '<div class="report-kpis"><div class="report-kpi"><small>الرسمي عند المراجعة</small><strong>'+weighted(before)+'</strong></div><div class="report-kpi"><small>الرسمي الحالي</small><strong>'+weighted(after)+'</strong></div><div class="report-kpi"><small>التغير الموزون</small><strong>'+delta(before,after)+'</strong></div><div class="report-kpi"><small>تغطية الشواهد (خط الأساس ← الحالي)</small><strong>'+frac(evidenceBefore,rows.length)+' ← '+frac(evidenceAfter,rows.length)+'</strong></div></div>'+
-      '<h2 class="report-heading">مقارنة عناصر الأداء</h2><table class="report-table"><thead><tr><th style="width:34%">المعيار</th><th class="num">نصف سنوي</th><th class="num">حالي</th><th class="num">فرق</th><th class="num">شواهد سابقة</th><th class="num">شواهد حالية</th></tr></thead><tbody>'+tableRows+'</tbody></table>'+
+      finalCounts+'<h2 class="report-heading">مقارنة عناصر الأداء</h2><table class="report-table"><thead><tr><th style="width:34%">المعيار</th><th class="num">نصف سنوي</th><th class="num">حالي</th><th class="num">فرق</th><th class="num">شواهد سابقة</th><th class="num">شواهد حالية</th></tr></thead><tbody>'+tableRows+'</tbody></table>'+
       '<div class="report-note">الفرق لا يظهر عندما تكون إحدى الدرجتين غير محددة. عدد الشواهد تاريخي وحالي، وليس عدد الملفات الجديدة. الاسترشادي الموزون: '+weighted(beforeAd)+' عند المراجعة، '+weighted(afterAd)+' حاليًا؛ ليس درجة رسمية.</div>'+
       '<h2 class="report-heading">متابعة التغذية الراجعة وخطة التحسين</h2><div class="report-detail"><strong>عند المراجعة النصف سنوية</strong><p style="white-space:pre-wrap">'+h(notes.evaluator||'لم تُسجل توجيهات')+'</p><strong>دعم المدرسة</strong><p style="white-space:pre-wrap">'+h(notes.support||'لم يُسجل')+'</p><strong>ملاحظات المعلم</strong><p style="white-space:pre-wrap">'+h(notes.teacher||'لم تُسجل')+'</p><strong>المتابعة الحالية</strong><p style="white-space:pre-wrap">'+h(reportIdentity(rec).evaluatorFeedback||'تحتاج مراجعة المقوّم')+'</p></div>';
     }
@@ -1788,13 +1869,13 @@
       const rec=state.currentTeacher,b=validMidyearBaseline(rec),year=academicYearKey(state.schoolMeta.academicYear),status=document.getElementById('midyearBaselineStatus');
       if(!status)return;
       status.textContent=b?'خط أساس محفوظ للعام '+reportNumber(year)+' بتاريخ '+baselineDate(b)+'.':year?'لم يحفظ خط أساس لهذا المعلم في العام '+reportNumber(year)+'.':'تحقق من العام الدراسي أولًا.';
-      document.getElementById('captureMidyearButton').disabled=!!b||!year||rec.stage==='final'||rec.workflowStatus==='approved';
+      document.getElementById('captureMidyearButton').disabled=!!b||!year||rec.stage==='final'||rec.workflowStatus==='approved'||isLocalArchived(rec);
       document.getElementById('showMidyearButton').disabled=!b;
     }
     function captureMidyearBaseline(){
       const rec=reportEditorRecord;
       if(rec!==state.currentTeacher||activeAnalysis){showToast('أعد فتح التقرير بعد انتهاء التحليل.','warn');return;}
-      if(rec.stage==='final'||rec.workflowStatus==='approved'){showToast('لا يُنشأ خط الأساس من سجل نهائي أو معتمد.','warn');return;}
+      if(rec.stage==='final'||rec.workflowStatus==='approved'||isLocalArchived(rec)){showToast('لا يُنشأ خط الأساس من سجل نهائي أو معتمد.','warn');return;}
       if(validMidyearBaseline(rec)){showToast('خط الأساس محفوظ ولا يستبدل تلقائيًا.','warn');return;}
       const draft=reportEditorValues(),saved=reportIdentity(rec);
       if(Object.keys(draft).some(k=>draft[k]!==saved[k])){showToast('احفظ بيانات التقرير أولًا.','warn');return;}
@@ -1858,7 +1939,7 @@
         for(const k of r.adv?.checks||[]){const key=uniqueText(k.quote);if(!groups.has(key))groups.set(key,{...k,requirements:[]});groups.get(key).requirements.push(k.requirement);}
         const limits=(r.a?.results||[]).flatMap(a=>a?.ok&&a.visual&&NEGATIVE_EVIDENCE.test(normalizeQuote(a.summary))?[{name:a.name,quote:normalizeQuote(a.summary).slice(0,450)}]:[]);
         const limitationMarkup=limits.length?'<p><strong>ملاحظات القراءة التي لم تُحتسب سندًا إيجابيًا (تحتاج مراجعة المقوّم):</strong></p><ul>'+limits.map(k=>'<li>'+h(k.name||'شاهد')+' — «'+h(k.quote)+'»</li>').join('')+'</ul>':'';
-        const links=r.files.map(f=>{let u;try{u=new URL(String(f?.sourceUrl||''));}catch(_){}const name=h(f?.name||'شاهد');return u&&u.protocol==='https:'?'<a href="'+h(u.href)+'" target="_blank" rel="noopener noreferrer">'+name+'</a>':name;});
+        const links=r.files.map(f=>{let u;try{u=new URL(String(f?.sourceUrl||''));}catch(_){}const name=h(f?.name||'شاهد')+(f?.origin?' ('+(f.origin==='midyear'?'موروث':'جديد')+')':'');return !f?.origin&&u&&u.protocol==='https:'?'<a href="'+h(u.href)+'" target="_blank" rel="noopener noreferrer">'+name+'</a>':name;});
         return '<article class="report-detail '+((r.adv?.reason||'').length>500||r.files.length>8||limits.length>2||[...groups.values()].some(k=>k.quote.length>450)?'long':'')+'"><h3>'+num(i+1)+'. '+h(r.c.title)+'</h3><p><strong>المسجلة:</strong> '+(r.sc?frac(r.sc,5):'غير مقيم')+' · <strong>الاسترشادية:</strong> '+(r.adv?.score?frac(r.adv.score,5):'غير محددة')+' · <strong>السند:</strong> '+(r.adv?.confidence==null?'غير متاح':num(r.adv.confidence)+'٪')+'</p><p>'+h(r.adv?.reason||'تحتاج الشواهد مراجعة المقوّم قبل تحديد المستوى.')+'</p>'+(groups.size?'<p><strong>ملاحظات ذات سند:</strong></p><ul>'+[...groups.values()].map(k=>'<li>'+h(k.requirements.join('، '))+' — '+h(r.a?.results?.[k.file-1]?.name||'شاهد')+'؛ «'+h(k.quote)+'»</li>').join('')+'</ul>':'')+(r.adv?.missing?.length?'<p><strong>للتحقق:</strong> '+h(r.adv.missing.join('، '))+'</p>':'')+limitationMarkup+'<div class="evidence-list"><strong>الشواهد ('+num(r.files.length)+'):</strong> '+(links.length?links.join(' · '):'لا توجد شواهد')+'</div></article>';
       }).join('');
       const focus=reportFocus(rec,rows),focusIds=new Set(focus.map(p=>p.id));
@@ -1893,6 +1974,7 @@
     }
     function reportEditorValues(){return {name:document.getElementById('reportTeacherName').value.trim(),evaluatorRole:document.getElementById('reportEvaluatorRole').value,evaluatorName:document.getElementById('reportEvaluatorName').value.trim(),principalName:document.getElementById('reportPrincipalName').value.trim(),teacherFeedback:document.getElementById('reportTeacherFeedback').value.trim(),evaluatorFeedback:document.getElementById('reportEvaluatorFeedback').value.trim(),schoolSupport:document.getElementById('reportSchoolSupport').value.trim()};}
     function persistReportChange(rec,changes){
+      if(isLocalArchived(rec)){showToast('المراجعة مؤرشفة للقراءة فقط.','warn');return false;}
       if(!rec||rec!==state.currentTeacher||rec!==reportEditorRecord){showToast('تغير السجل؛ أعد فتح التقرير.','warn');return false;}
       const old={};for(const key of Object.keys(changes)){old[key]=rec[key];rec[key]=changes[key];}
       const idx=state.roster.findIndex(r=>r.id===rec.id),oldRoster=idx>=0?state.roster[idx]:null;

@@ -14,6 +14,8 @@
 
 import crypto from 'node:crypto';
 import leadershipScope from '../lib/leadership-scope.cjs';
+import continuity from '../lib/final-continuity.cjs';
+const {finalId,readFinalWaed,makeFinalRecord}=continuity;
 const { ROLE_LABELS, roleCodes, readRoster, teacherScopeIds, assertTeacherScope, getRecordTeacher, leadershipDataset, normalizeYear, academicYear, verifyRequestSession }=leadershipScope;
 
 const CLOUD_VERSION = 'phase2-v1';
@@ -127,13 +129,15 @@ function stripHeavyBase64(recordObj) {
           groupId: a.groupId || a.name || '',
           mimeType: a.mimeType || '',
           sizeBytes: Number(a.sizeBytes || 0),
-          sourceUrl: a.sourceUrl || '',
+          sourceUrl: cloned.stage==='final'&&a.evidenceId?'':a.sourceUrl || '',
+          evidenceId: a.evidenceId || '', origin: a.origin || '', teacherId: a.teacherId || '', external: !!a.external, includedInFinal:a.includedInFinal!==false,
           extractedText: String(a.extractedText || '').slice(0, 1200),
           base64: ''
         }));
       }
     }
   }
+  if(cloned.stage==='final'&&Array.isArray(cloned.unmatchedEvidence))cloned.unmatchedEvidence=cloned.unmatchedEvidence.map(a=>({name:a.name||'',evidenceId:a.evidenceId||'',origin:a.origin||'',teacherId:a.teacherId||'',mimeType:a.mimeType||'',external:!!a.external}));
   return cloned;
 }
 
@@ -221,7 +225,7 @@ function computeServerWeightedScore(rec) {
   let rated = 0;
   for (const [cid, w] of Object.entries(wMap)) {
     const sc = Number(scores[cid] || 0);
-    if (sc >= 1 && sc <= 5) {
+    if (Number.isInteger(sc) && sc >= 1 && sc <= 5) {
       total += (sc * w) / 100;
       rated++;
     }
@@ -499,8 +503,40 @@ export default async function handler(req, res) {
     // Deputies never receive or modify records outside their current verified assignment.
     // Principal remains able to reconcile legacy unlinked records.
     let scope=null;
-    if(!isPrincipal&&['pull_all','upsert_record','change_status','delete_record','list_audit_logs'].includes(action))scope=teacherScopeIds(await readRoster(),session.role);
+    if(!isPrincipal&&['pull_all','upsert_record','change_status','delete_record','list_audit_logs','start_final_record'].includes(action))scope=teacherScopeIds(await readRoster(),session.role);
     const inScope=row=>!scope||scope.has(getRecordTeacher(row));
+    const getRow=async id=>(await sbFetch(cfg,'eval_records?id=eq.'+encodeURIComponent(id)+'&select=*&limit=1'))?.[0]||null;
+    async function parentIsArchived(row){
+      const teacher=getRecordTeacher(row),year=normalizeYear(row?.record_json?.academicYear);
+      if(!teacher||!year||row.stage==='final')return false;
+      const final=await getRow(finalId(teacher,year));
+      return final?.record_json?.finalParentRecordId===row.id;
+    }
+    if(action==='start_final_record'){
+      const parent=await getRow(String(body.parentRecordId||''));
+      if(!parent)return res.status(404).json({ok:false,error:'احفظ سجل المراجعة في السحابة أولًا.'});
+      const teacher=getRecordTeacher(parent);
+      if(scope)assertTeacherScope(scope,teacher);
+      if(parent.stage!=='midyear'||(parent.model_key||'teacher')!=='teacher'||normalizeYear(parent.record_json?.academicYear)!==normalizeYear(academicYear()))return res.status(409).json({ok:false,error:'اختر مراجعة نصف سنوية مرتبطة بالعام الحالي.'});
+      const id=finalId(teacher,academicYear()),prior=await getRow(id);
+      if(prior){
+        if(getRecordTeacher(prior)!==teacher||prior.record_json?.finalParentRecordId!==parent.id)return res.status(409).json({ok:false,error:'يوجد سجل نهائي مختلف؛ راجع الربط قبل المتابعة.'});
+        return res.status(200).json({ok:true,record:prior.record_json});
+      }
+      const archive=await readFinalWaed(teacher);
+      const record=makeFinalRecord(parent,archive,academicYear());
+      const verifyCode=generateVerifyCode();record.verifyCode=verifyCode;record.version=1;
+      const existingFinals=await sbFetch(cfg,'eval_records?stage=eq.final&select=id,record_json&limit=500');
+      if(!Array.isArray(existingFinals)||existingFinals.length>=500||existingFinals.some(r=>r.id!==id&&getRecordTeacher(r)===teacher&&normalizeYear(r.record_json?.academicYear)===normalizeYear(academicYear())))return res.status(409).json({ok:false,error:'يوجد سجل نهائي سابق أو تعذر التحقق من عدم التكرار.'});
+      const rechecked=await getRow(parent.id);
+      if(!rechecked||JSON.stringify(rechecked.record_json)!==JSON.stringify(parent.record_json)||rechecked.version!==parent.version)return res.status(409).json({ok:false,error:'تغيّرت المراجعة أثناء الانتقال؛ أعد فتح السجل بعد الحفظ.'});
+      // Insert-only and deterministic id: two concurrent requests cannot overwrite a final record.
+      await sbFetch(cfg,'eval_records?on_conflict=id',{method:'POST',prefer:'resolution=ignore-duplicates,return=representation',body:JSON.stringify({id,teacher_name:record.name,subject:record.subject,model_key:'teacher',stage:'final',workflow_status:'draft',verify_code:verifyCode,weighted_score:0,rating_band:'غير مقيم بعد',version:1,record_json:record,last_modified_by:session.name,last_modified_role:session.role})});
+      const saved=await getRow(id);
+      if(!saved||getRecordTeacher(saved)!==teacher||saved.record_json?.finalParentRecordId!==parent.id)return res.status(409).json({ok:false,error:'لم يتأكد إنشاء سجل نهائي مستقل.'});
+      await writeAuditLog(cfg,{recordId:id,recordName:record.name,action:'start_final_record',summary:'إنشاء سجل نهائي مستقل مرتبط بأرشيف واعد؛ دون نسخ الدرجات أو التوقيعات.',actorName:session.name,actorRole:session.role});
+      return res.status(200).json({ok:true,record:saved.record_json});
+    }
     // 4. جلب جميع السجلات وإعدادات المدرسة
     if (action === 'pull_all') {
       const [recordsRows, settingsRows, auditRows] = await Promise.all([
@@ -573,14 +609,30 @@ export default async function handler(req, res) {
         assertTeacherScope(scope,incoming.waedTeacherId);
         if(existing){assertTeacherScope(scope,getRecordTeacher(existing));if(getRecordTeacher(existing)!==String(incoming.waedTeacherId||''))return res.status(403).json({ok:false,error:'لا يجوز تغيير هوية سجل معلم محفوظ.'});}
       }
-      if (existing && existing.workflow_status === 'approved' && !isPrincipal) {
+      if (existing && existing.workflow_status === 'approved' && (!isPrincipal||existing.stage==='final')) {
         return res.status(403).json({
           ok: false,
           error: 'هذا السجل معتمد نهائيًا ومقفل ضد التعديل. فقط مدير المدرسة يمكنه إعادة فتحه.'
         });
       }
 
+      if(existing&&getRecordTeacher(existing)&&getRecordTeacher(existing)!==String(incoming.waedTeacherId||''))return res.status(409).json({ok:false,error:'هوية السجل المرتبط ثابتة.'});
+      if(existing&&await parentIsArchived(existing))return res.status(409).json({ok:false,error:'المراجعة النصف سنوية مؤرشفة؛ عدّل سجل التقييم النهائي المستقل.'});
+      if(existing&&String(existing.stage||'midyear')!==String(incoming.stage||'midyear'))return res.status(409).json({ok:false,error:'لا يجوز تحويل السجل المحفوظ إلى مرحلة أخرى.'});
+      if(!existing&&incoming.stage==='final')return res.status(409).json({ok:false,error:'أنشئ التقييم النهائي من المراجعة المحفوظة وأرشيف واعد.'});
       const cleanedJson = stripHeavyBase64(incoming);
+      if(existing?.stage==='final'){
+        for(const key of ['finalParentRecordId','finalArchiveId','finalWaedEvaluationId','finalArchivedAt'])cleanedJson[key]=existing.record_json?.[key];
+        cleanedJson.midyearBaselines=existing.record_json?.midyearBaselines||{};
+        if(cleanedJson.finalArchiveId){
+          const archive=await readFinalWaed(getRecordTeacher(existing),academicYear());
+          if(archive.archiveId!==cleanedJson.finalArchiveId||archive.finalEvaluationId!==cleanedJson.finalWaedEvaluationId)return res.status(409).json({ok:false,error:'تغيّر مصدر الأرشيف؛ لم يُحفظ السجل.'});
+          const authoritative=Object.fromEntries(Object.entries(archive.attachments).map(([key,files])=>[key,files.filter(f=>f.includedInFinal)]));
+          const evidenceKey=files=>JSON.stringify((files||[]).map(f=>[f.evidenceId,f.name,f.origin]));
+          for(const key of Object.keys(cleanedJson.aiAnalyses||{}))if(evidenceKey(cleanedJson.attachments?.[key])!==evidenceKey(authoritative[key]))delete cleanedJson.aiAnalyses[key];
+          cleanedJson.attachments=authoritative;cleanedJson.unmatchedEvidence=archive.unmatched.filter(f=>f.includedInFinal);
+        }
+      }
       // Never relabel a previously identified year's record on ordinary upsert.
       const priorYear=normalizeYear(existing?.record_json?.academicYear);
       const requestedYear=normalizeYear(cleanedJson.academicYear);
@@ -672,6 +724,8 @@ export default async function handler(req, res) {
       }
 
       if(scope)assertTeacherScope(scope,getRecordTeacher(existing));
+      if(await parentIsArchived(existing))return res.status(409).json({ok:false,error:'المراجعة مؤرشفة ولا يمكن إعادة فتحها من سجل النهائي.'});
+      if(existing.stage==='final'&&existing.record_json?.finalArchiveId&&existing.workflow_status==='approved')return res.status(409).json({ok:false,error:'التقييم النهائي المؤرشف معتمد؛ لا يُعاد فتحه من هذا الإجراء.'});
       // إنفاذ صلاحيات الاعتماد وإعادة الفتح لمدير المدرسة فقط
       if (['approved', 'returned'].includes(targetStatus) && !isPrincipal) {
         return res.status(403).json({ ok: false, error: 'صلاحية الاعتماد النهائي أو إعادة السجل للمراجعة مقتصرة على مدير المدرسة فقط.' });
@@ -680,6 +734,8 @@ export default async function handler(req, res) {
         return res.status(403).json({ ok: false, error: 'فقط مدير المدرسة يمكنه إعادة فتح سجل معتمد نهائيًا.' });
       }
 
+      if(existing.stage==='final'&&existing.record_json?.finalArchiveId&&(targetStatus==='approved'&&existing.workflow_status!=='submitted'||targetStatus==='submitted'&&!['returned','draft'].includes(existing.workflow_status)))return res.status(409).json({ok:false,error:'حالة التقييم النهائي لا تسمح بالإجراء.'});
+      if(existing.stage==='final'&&existing.record_json?.finalArchiveId&&['submitted','approved'].includes(targetStatus)&&computeServerWeightedScore(existing.record_json).rated!==11)return res.status(409).json({ok:false,error:'أكمل المعايير الأحد عشر قبل الإرسال أو الاعتماد.'});
       const nowIso = new Date().toISOString();
       const hijriNow = getHijriDateString();
       const verifyCode = existing.verify_code || generateVerifyCode();
@@ -765,12 +821,13 @@ export default async function handler(req, res) {
 
       const existingRows = await sbFetch(
         cfg,
-        `eval_records?id=eq.${encodeURIComponent(recordId)}&select=id,teacher_name,workflow_status,record_json&limit=1`
+        `eval_records?id=eq.${encodeURIComponent(recordId)}&select=id,stage,teacher_name,workflow_status,record_json&limit=1`
       );
       const existing = Array.isArray(existingRows) ? existingRows[0] : null;
       if (!existing) return res.status(200).json({ ok: true, deleted: true });
 
       if(scope)assertTeacherScope(scope,getRecordTeacher(existing));
+      if(await parentIsArchived(existing)||existing.stage==='final'&&existing.record_json?.finalArchiveId)return res.status(409).json({ok:false,error:'السجل مرتبط بأرشيف دورة الأداء ولا يحذف من هذا الإجراء.'});
       if (!isPrincipal && existing.workflow_status !== 'draft') {
         return res.status(403).json({ ok: false, error: 'لا يُسمح للوكيل بحذف سجل مرسل أو معتمد؛ هذه الصلاحية لمدير المدرسة فقط.' });
       }
