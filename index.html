@@ -1869,13 +1869,13 @@
       const rec=state.currentTeacher,b=validMidyearBaseline(rec),year=academicYearKey(state.schoolMeta.academicYear),status=document.getElementById('midyearBaselineStatus');
       if(!status)return;
       status.textContent=b?'خط أساس محفوظ للعام '+reportNumber(year)+' بتاريخ '+baselineDate(b)+'.':year?'لم يحفظ خط أساس لهذا المعلم في العام '+reportNumber(year)+'.':'تحقق من العام الدراسي أولًا.';
-      document.getElementById('captureMidyearButton').disabled=!!b||!year||rec.stage==='final'||rec.workflowStatus==='approved';
+      document.getElementById('captureMidyearButton').disabled=!!b||!year||rec.stage==='final'||rec.workflowStatus==='approved'||isLocalArchived(rec);
       document.getElementById('showMidyearButton').disabled=!b;
     }
     function captureMidyearBaseline(){
       const rec=reportEditorRecord;
       if(rec!==state.currentTeacher||activeAnalysis){showToast('أعد فتح التقرير بعد انتهاء التحليل.','warn');return;}
-      if(rec.stage==='final'||rec.workflowStatus==='approved'){showToast('لا يُنشأ خط الأساس من سجل نهائي أو معتمد.','warn');return;}
+      if(rec.stage==='final'||rec.workflowStatus==='approved'||isLocalArchived(rec)){showToast('لا يُنشأ خط الأساس من سجل نهائي أو معتمد.','warn');return;}
       if(validMidyearBaseline(rec)){showToast('خط الأساس محفوظ ولا يستبدل تلقائيًا.','warn');return;}
       const draft=reportEditorValues(),saved=reportIdentity(rec);
       if(Object.keys(draft).some(k=>draft[k]!==saved[k])){showToast('احفظ بيانات التقرير أولًا.','warn');return;}
