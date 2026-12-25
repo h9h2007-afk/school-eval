@@ -321,7 +321,7 @@
 
   <div id="reportModal" class="report-overlay hidden" role="dialog" aria-modal="true" aria-label="معاينة تقرير الأداء">
     <div class="report-controls"><div><strong>معاينة التقرير</strong><div class="text-xs text-slate-600">A4 · طباعة أو حفظ PDF</div></div>
-      <select id="reportMode" aria-label="نوع التقرير" onchange="renderReport()"><option value="summary">ملخص تنفيذي</option><option value="detailed">تقرير تفصيلي للشواهد</option><option value="development">خطة التطوير الفردية</option></select>
+      <select id="reportMode" aria-label="نوع التقرير" onchange="renderReport()"><option value="summary">ملخص تنفيذي</option><option value="detailed">التقرير الشامل للمراجعة النصف سنوية</option><option value="development">خطة التطوير الفردية</option></select>
       <div class="flex flex-wrap gap-2"><button type="button" onclick="printPreparedReport()" class="primary-button">طباعة / حفظ PDF</button><button type="button" onclick="closeModal('reportModal')" class="secondary-button">إغلاق</button></div>
     </div>
     <details id="reportSignatureEditor" class="signature-editor">
@@ -1561,7 +1561,7 @@
       const all=rows.every(r=>r.adv?.score!=null);
       const weighted=all?rows.reduce((n,r)=>n+r.adv.score*r.c.weight/100,0):null;
       const confidence=all?Math.round(rows.reduce((n,r)=>n+r.adv.confidence*r.c.weight/100,0)):null;
-      const title=mode==='development'?'خطة التطوير الفردية للأداء الوظيفي':mode==='detailed'?'تقرير الأداء الوظيفي والشواهد التفصيلي':'تقرير الأداء الوظيفي | ملخص تنفيذي';
+    const title=mode==='development'?'خطة التطوير الفردية للأداء الوظيفي':mode==='detailed'?'التقرير الشامل للمراجعة النصف سنوية':'الملخص التنفيذي للأداء الوظيفي';
       const date=new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura',{day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Riyadh'}).format(new Date());
       const frac=(a,b)=>'<span dir="ltr"><bdi dir="ltr">'+reportNumber(a)+'</bdi> / <bdi dir="ltr">'+reportNumber(b)+'</bdi></span>';const officialScore=official.rated===11?frac(official.score.toFixed(2),5):'غير مكتمل';
       const num=n=>reportNumber(n),h=escapeHtml;
@@ -1573,6 +1573,7 @@
       const covered=rows.filter(r=>r.files.length>0).length;
       const chart='<h2 class="report-heading">تغطية الشواهد والدرجات الاسترشادية</h2><div class="report-note">العناصر التي لها شاهد واحد على الأقل: '+frac(covered,rows.length)+'؛ التغطية لا تقيس جودة الشاهد ولا تحدد الدرجة.</div><div>'+rows.map(r=>{const s=r.adv?.score??null,p=s==null?0:Math.max(0,Math.min(100,Number(s)*20));return '<div style="display:flex;align-items:center;gap:8px;margin:5px 0;break-inside:avoid"><span style="width:40%">'+h(r.c.title)+'</span><span style="flex:1;border:1px solid #26745a;height:10px"><span style="display:block;background:#26745a;print-color-adjust:exact;-webkit-print-color-adjust:exact;height:100%;width:'+p+'%"></span></span><span style="width:65px">'+(s==null?'غير متاح':frac(s,5))+'</span></div>';}).join('')+'</div>';
       return '<div class="report-topline"></div><div class="report-head"><div class="report-school">المملكة العربية السعودية<br>وزارة التعليم<br>'+h(meta.educationOffice||'')+'<br>'+h(meta.schoolName||'')+'<br>العام الدراسي '+h(formatArabic(meta.academicYear||''))+'</div>'+reportLogo()+'</div><h1 class="report-title">'+h(title)+'</h1><p class="report-sub">إدارة الأداء الوظيفي لشاغلي الوظائف التعليمية · نموذج متابعة مدرسي</p>'+metaHtml+
+        (mode==='detailed'?'<div class="report-note">يعرض التقرير بيانات السجل الحالية؛ لا يحتفظ بلقطة مستقلة للمراجعة النصف سنوية ولا يرحّلها تلقائياً إلى التقييم النهائي.</div>':'')+
       '<div class="report-kpis"><div class="report-kpi"><small>الدرجة الرسمية</small><strong>'+officialScore+'</strong></div><div class="report-kpi"><small>المعايير المقيمة</small><strong>'+frac(official.rated,11)+'</strong></div><div class="report-kpi"><small>الشواهد المقروءة بصريًا</small><strong>'+frac(totalVisual,totalFiles)+'</strong></div><div class="report-kpi"><small>الدرجة الاسترشادية الموزونة</small><strong>'+(weighted===null?'غير مكتملة':frac(weighted.toFixed(2),5))+'</strong>'+(confidence===null?'':'<small>مؤشر الثقة '+num(confidence)+'٪</small>')+'</div></div>'+
       (mode==='summary'||mode==='detailed'?chart:'')+'<h2 class="report-heading">نتائج المعايير الوزارية</h2>'+table+'<div class="report-note">الدرجة الاسترشادية ومؤشر الثقة يعكسان سند الملاحظات المستخرجة من الشواهد، ولا يُعدان تقييمًا معتمدًا أو احتمالًا لصحة الدرجة. المعايير غير المقيمة لا تُحسب صفرًا. الشواهد غير المصنفة: '+num(unmatched)+'.</div>'+
       (mode==='detailed'?'<h2 class="report-heading report-section-new">مبررات الدرجات والشواهد الداعمة</h2>'+details+development:mode==='development'?development:'')+
