@@ -326,6 +326,8 @@
         <label>صفة المقوّم<select id="reportEvaluatorRole"><option>وكيل شؤون الطلاب</option><option>وكيل الشؤون التعليمية</option><option>المشرف التربوي</option><option>المقوّم</option><option>مدير المدرسة</option></select></label>
         <label>اسم المقوّم<input id="reportEvaluatorName" autocomplete="off" placeholder="الاسم الكامل للمقوّم"></label>
         <label>اسم مدير المدرسة<input id="reportPrincipalName" autocomplete="off" placeholder="الاسم الكامل لمدير المدرسة"></label>
+        <label>ملاحظات المعلم واحتياجاته<textarea id="reportTeacherFeedback" maxlength="2000" rows="3"></textarea></label>
+      <label>توجيهات المقيم<textarea id="reportEvaluatorFeedback" maxlength="2000" rows="3"></textarea></label>
       </div>
       <button type="button" class="secondary-button mt-3" onclick="saveReportIdentity()">حفظ بيانات التقرير</button>
       <p class="text-xs text-slate-600 mt-3">يمكن لصاحب التوقيع الرسم مباشرة أو إرفاق صورة توقيعه بإذنه. توقيع المعلم يفيد الاطلاع، ولا يعني الموافقة على الدرجة. إرفاق توقيع المدير لا يغير حالة الاعتماد الرسمي في السحابة.</p>
@@ -1526,11 +1528,11 @@
     function reportIdentity(rec,override={}){
       const info=rec.reportIdentity||{},user=state.cloud?.user||{};
       const role=REPORT_ROLES.includes(info.evaluatorRole)?info.evaluatorRole:user.role==='student_vp'?'وكيل شؤون الطلاب':user.role==='vice_principal'?'وكيل الشؤون التعليمية':user.role==='principal'?'مدير المدرسة':'المقوّم';
-      return {name:String(override.name||rec.name||'').trim(),subject:String(override.subject||rec.subject||'').trim(),evaluatorRole:role,evaluatorName:String(info.evaluatorName??user.name??'').trim(),principalName:String(info.principalName??'بندر بن هشام المسند').trim()};
+      return {teacherFeedback:String(info.teacherFeedback||'').trim(),evaluatorFeedback:String(info.evaluatorFeedback||'').trim(),name:String(override.name||rec.name||'').trim(),subject:String(override.subject||rec.subject||'').trim(),evaluatorRole:role,evaluatorName:String(info.evaluatorName??user.name??'').trim(),principalName:String(info.principalName??'بندر بن هشام المسند').trim()};
     }
     function reportFingerprint(rec,identity){
       const rows=reportRows(rec).map(r=>[r.c.id,r.sc||null,r.files.map(f=>[f.name||'',f.sourceUrl||'']),r.adv?.score??null,r.adv?.confidence??null,r.adv?.reason||'',r.a?.at||'']);
-      const raw=JSON.stringify([rec.id,identity.name,identity.subject,identity.evaluatorRole,identity.evaluatorName,identity.principalName,rows,(rec.unmatchedEvidence||[]).map(f=>[f.name||'',f.sourceUrl||''])]);
+      const raw=JSON.stringify([rec.id,identity.name,identity.subject,identity.evaluatorRole,identity.evaluatorName,identity.principalName,...(identity.teacherFeedback||identity.evaluatorFeedback?[[identity.teacherFeedback,identity.evaluatorFeedback]]:[]),rows,(rec.unmatchedEvidence||[]).map(f=>[f.name||'',f.sourceUrl||''])]);
       let hash=2166136261;for(let i=0;i<raw.length;i++){hash^=raw.charCodeAt(i);hash=Math.imul(hash,16777619);}return (hash>>>0).toString(16);
     }
     function reportSigner(key,identity){return key==='teacher'?identity.name:key==='evaluator'?identity.evaluatorName:identity.principalName;}
@@ -1568,7 +1570,7 @@
       '<div class="report-kpis"><div class="report-kpi"><small>الدرجة الرسمية</small><strong>'+officialScore+'</strong></div><div class="report-kpi"><small>المعايير المقيمة</small><strong>'+num(official.rated)+' / ١١</strong></div><div class="report-kpi"><small>الشواهد المقروءة بصريًا</small><strong>'+num(totalVisual)+' / '+num(totalFiles)+'</strong></div><div class="report-kpi"><small>الدرجة الاسترشادية الموزونة</small><strong>'+(weighted===null?'غير مكتملة':num(weighted.toFixed(2))+' / ٥')+'</strong>'+(confidence===null?'':'<small>مؤشر الثقة '+num(confidence)+'٪</small>')+'</div></div>'+
       (mode==='summary'?chart:'')+'<h2 class="report-heading">نتائج المعايير الوزارية</h2>'+table+'<div class="report-note">الدرجة الاسترشادية ومؤشر الثقة يعكسان سند الملاحظات المستخرجة من الشواهد، ولا يُعدان تقييمًا معتمدًا أو احتمالًا لصحة الدرجة. المعايير غير المقيمة لا تُحسب صفرًا. الشواهد غير المصنفة: '+num(unmatched)+'.</div>'+
       (mode==='detailed'?'<h2 class="report-heading report-section-new">مبررات الدرجات والشواهد الداعمة</h2>'+details+development:mode==='development'?development:'')+
-      buildReportSignatures(rec,identity)+'<div class="report-footer">تقرير مدرسي للمراجعة · '+h(meta.schoolName||'')+' · '+h(formatArabic(meta.academicYear||''))+'</div>';
+      (mode==='detailed'?'<h2 class="report-heading">التغذية الراجعة</h2><div class="report-detail"><strong>ملاحظات المعلم واحتياجاته</strong><div style="white-space:pre-wrap;overflow-wrap:anywhere">'+h(identity.teacherFeedback||'لم تُسجل')+'</div><strong>توجيهات المقيم</strong><div style="white-space:pre-wrap;overflow-wrap:anywhere">'+h(identity.evaluatorFeedback||'لم تُسجل')+'</div></div>':'')+buildReportSignatures(rec,identity)+'<div class="report-footer">تقرير مدرسي للمراجعة · '+h(meta.schoolName||'')+' · '+h(formatArabic(meta.academicYear||''))+'</div>';
     }
     function renderReport(){
       const paper=document.getElementById('reportPaper');if(!paper)return;
@@ -1579,10 +1581,10 @@
     let reportEditorRecord=null;
     function initReportEditor(){
       reportEditorRecord=state.currentTeacher;const i=reportIdentity(reportEditorRecord);
-      for(const [id,k] of [['reportTeacherName','name'],['reportEvaluatorRole','evaluatorRole'],['reportEvaluatorName','evaluatorName'],['reportPrincipalName','principalName']])document.getElementById(id).value=i[k];
+      for(const [id,k] of [['reportTeacherName','name'],['reportEvaluatorRole','evaluatorRole'],['reportEvaluatorName','evaluatorName'],['reportPrincipalName','principalName'],['reportTeacherFeedback','teacherFeedback'],['reportEvaluatorFeedback','evaluatorFeedback']])document.getElementById(id).value=i[k];
       renderSignatureCards();
     }
-    function reportEditorValues(){return {name:document.getElementById('reportTeacherName').value.trim(),evaluatorRole:document.getElementById('reportEvaluatorRole').value,evaluatorName:document.getElementById('reportEvaluatorName').value.trim(),principalName:document.getElementById('reportPrincipalName').value.trim()};}
+    function reportEditorValues(){return {name:document.getElementById('reportTeacherName').value.trim(),evaluatorRole:document.getElementById('reportEvaluatorRole').value,evaluatorName:document.getElementById('reportEvaluatorName').value.trim(),principalName:document.getElementById('reportPrincipalName').value.trim(),teacherFeedback:document.getElementById('reportTeacherFeedback').value.trim(),evaluatorFeedback:document.getElementById('reportEvaluatorFeedback').value.trim()};}
     function persistReportChange(rec,changes){
       if(!rec||rec!==state.currentTeacher||rec!==reportEditorRecord){showToast('تغير السجل؛ أعد فتح التقرير.','warn');return false;}
       const old={};for(const key of Object.keys(changes)){old[key]=rec[key];rec[key]=changes[key];}
@@ -1593,7 +1595,7 @@
     function saveReportIdentity(quiet=false){
       const rec=reportEditorRecord,v=reportEditorValues();
       if(!v.name){showToast('أدخل اسم المعلم أولًا.','warn');return false;}
-      if(!persistReportChange(rec,{name:v.name,reportIdentity:{evaluatorRole:v.evaluatorRole,evaluatorName:v.evaluatorName,principalName:v.principalName}}))return false;
+      if(!persistReportChange(rec,{name:v.name,reportIdentity:{evaluatorRole:v.evaluatorRole,evaluatorName:v.evaluatorName,principalName:v.principalName,teacherFeedback:v.teacherFeedback,evaluatorFeedback:v.evaluatorFeedback}}))return false;
       const field=document.getElementById('teacherNameInput');if(field)field.value=v.name;
       renderReport();if(!quiet){renderSignatureCards();showToast('تم حفظ بيانات التقرير محليًا.','success');}return true;
     }
