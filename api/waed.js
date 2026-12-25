@@ -5,6 +5,8 @@
  */
 
 import leadershipScope from '../lib/leadership-scope.cjs';
+import continuity from '../lib/final-continuity.cjs';
+const {validateFinalResponse}=continuity;
 const { verifyRequestSession, readRoster, teacherScopeIds, assertTeacherScope, academicYear, fileGrant, verifyFileGrant }=leadershipScope;
 const REQUEST_TIMEOUT_MS = 25000;
 const MAX_PROXY_FILE_BYTES = 4.1 * 1024 * 1024;
@@ -158,11 +160,11 @@ export default async function handler(req, res) {
     }
   }
 
-  if (action === 'list_teachers' || action === 'get_teacher_evidence') {
+  if (action === 'list_teachers' || action === 'get_teacher_evidence' || action==='get_teacher_final_evidence') {
     let allowed=null;
     try{if(!principal)allowed=teacherScopeIds(await readRoster(),session.role)}catch(e){return res.status(e.status||503).json({ok:false,proxyReached:true,error:e.message})}
     const forwardPayload = { action, academicYear:academicYear() };
-    if (action === 'get_teacher_evidence') {
+    if (action === 'get_teacher_evidence' || action==='get_teacher_final_evidence') {
       const tid = String(body.teacherId || body.teacher_id || '').trim();
       if (!tid) {
         return res.status(400).json({ proxyReached: true, error: 'معرّف المعلم (teacherId) مطلوب.' });
@@ -209,6 +211,7 @@ export default async function handler(req, res) {
         data.academicYear=academicYear();
       }else{
         if(String(data?.teacher?.id||'')!==forwardPayload.teacherId||!Array.isArray(data.items))return res.status(502).json({ok:false,error:'هوية استجابة الشواهد غير مطابقة.'});
+        if(action==='get_teacher_final_evidence'){try{validateFinalResponse(data,forwardPayload.teacherId,forwardPayload.academicYear)}catch(e){return res.status(e.status||502).json({ok:false,error:e.message})}}
         for(const item of data.items)for(const f of (Array.isArray(item.files)?item.files:[])){
           const url=f.signedUrl||f.sourceUrl||f.url;
           if(url)f.fileGrant=fileGrant(url,forwardPayload.teacherId,session.role);
