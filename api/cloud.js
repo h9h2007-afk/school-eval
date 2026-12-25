@@ -18,15 +18,28 @@ import continuity from '../lib/final-continuity.cjs';
 const {finalId,readFinalWaed,makeFinalRecord}=continuity;
 const { ROLE_LABELS, roleCodes, readRoster, teacherScopeIds, assertTeacherScope, getRecordTeacher, leadershipDataset, normalizeYear, academicYear, verifyRequestSession }=leadershipScope;
 
-const CLOUD_VERSION = 'phase2-v1';
+const CLOUD_VERSION = 'phase2-v2';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 ساعة عمل
 
 
 
 const VALID_WORKFLOW_STATUSES = ['draft', 'submitted', 'approved', 'returned'];
 
+// Vercel may store the project origin or the Data REST API URL copied from
+// Supabase. sbFetch appends the API prefix itself, so normalize both forms.
+// Reject unrelated paths/query strings rather than sending credentials to them.
+function normalizeSupabaseUrl(raw) {
+  try {
+    const url = new URL(String(raw || '').trim());
+    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) return '';
+    const path = url.pathname.replace(/\/+$/, '');
+    if (path && !/^(?:\/rest\/v1)+$/.test(path)) return '';
+    return url.origin;
+  } catch (_) { return ''; }
+}
+
 function getEnvConfig() {
-  const supabaseUrl = (process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
+  const supabaseUrl = normalizeSupabaseUrl(process.env.SUPABASE_URL);
   const serviceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
   const principalCode = (process.env.PRINCIPAL_CODE || '').trim();
   const vicePrincipalCode = (process.env.VICE_PRINCIPAL_CODE || '').trim();
