@@ -139,6 +139,37 @@ function stripHeavyBase64(recordObj) {
   return cloned;
 }
 
+// Snapshots are additive. Keep the first captured year on cloud even when
+// an older client uploads a record without the new field.
+function mergeMidyearBaselines(previous, incoming, record) {
+  const account = String(record?.waedTeacherId || '');
+  const recordId = String(record?.id || '');
+  const weights = {c_duties:10,c_plc:10,c_parents:10,c_strategies:10,c_improve_results:10,c_lesson_plan:10,c_tech:10,c_environment:5,c_classroom_mgmt:5,c_analysis:10,c_assessment:10};
+  const score = x => Number.isInteger(x) && x >= 1 && x <= 5 ? x : null;
+  const str = (x, max=2000)=>typeof x==='string'?x.slice(0,max):'';
+  const sanitize = (year, b)=>{
+    if(!/^1[345]\d{2}$/.test(year)||!b||b.schema!==1||b.year!==year||b.recordId!==recordId||b.teacherId!==account||
+      typeof b.capturedAt!=='string'||!Number.isFinite(Date.parse(b.capturedAt))||!Array.isArray(b.rows)||b.rows.length!==Object.keys(weights).length)return null;
+    if(!Object.keys(weights).every((id,i)=>b.rows[i]?.id===id&&b.rows[i]?.weight===weights[id]))return null;
+    return {schema:1,year,recordId,teacherId:account,capturedAt:new Date(b.capturedAt).toISOString(),
+      name:str(b.name,240),subject:str(b.subject,240),rows:b.rows.map(r=>({
+        id:r.id,weight:r.weight,score:score(r.score),advisoryScore:score(r.advisoryScore),
+        confidence:score(r.advisoryScore)!==null&&Number.isFinite(r.confidence)?Math.min(100,Math.max(0,r.confidence)):null,
+        evidenceCount:Number.isSafeInteger(r.evidenceCount)&&r.evidenceCount>=0?r.evidenceCount:0,
+        evidenceNames:Array.isArray(r.evidenceNames)?r.evidenceNames.slice(0,200).map(n=>str(n,240)):[],reason:str(r.reason)
+      })),notes:{teacher:str(b.notes?.teacher),evaluator:str(b.notes?.evaluator),support:str(b.notes?.support)}};
+  };
+  const merged={};
+  for(const source of [incoming,previous]) {
+    if(!source||typeof source!=='object'||Array.isArray(source))continue;
+    for(const [year,b] of Object.entries(source)) {
+      const valid=sanitize(year,b);
+      if(valid)merged[year]=valid;
+    }
+  }
+  return merged;
+}
+
 function computeServerWeightedScore(rec) {
   const scores = rec?.scores || {};
   const modelKey = rec?.modelKey || 'teacher';
@@ -538,6 +569,7 @@ export default async function handler(req, res) {
       }
 
       const cleanedJson = stripHeavyBase64(incoming);
+      cleanedJson.midyearBaselines = mergeMidyearBaselines(existing?.record_json?.midyearBaselines, cleanedJson.midyearBaselines, cleanedJson);
       const nextStatus = existing?.workflow_status || 'draft';
       const safeStatus = VALID_WORKFLOW_STATUSES.includes(nextStatus) ? nextStatus : 'draft';
       const verifyCode = existing?.verify_code || cleanedJson.verifyCode || generateVerifyCode();

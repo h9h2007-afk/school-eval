@@ -125,7 +125,7 @@
     .report-kpi strong{font-size:17px;color:#1D2739;font-weight:800;line-height:1.3}
     .report-heading{font-size:15px;font-weight:800;margin:17px 0 8px;padding-right:8px;border-right:3px solid var(--green);line-height:1.45}
     .report-table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:10.5px;line-height:1.45}
-    .report-table th{background:#1D2739;color:#fff;text-align:right;padding:7px 6px;font-weight:700}
+    .report-table th{overflow-wrap:anywhere;white-space:normal!important;background:#1D2739;color:#fff;text-align:right;padding:7px 6px;font-weight:700}
     .report-table td{border-bottom:1px solid #dfe7ed;padding:7px 6px;vertical-align:middle;overflow-wrap:anywhere}
     .report-table tbody tr:nth-child(even){background:#f5f8fb}
     .report-table .num{text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -180,7 +180,7 @@
       html,body{margin:0!important;padding:0!important;background:white!important;color:#1D2739!important;font-size:11pt}
       body>*:not(#reportModal){display:none!important}
       #reportModal,#reportModal.hidden{display:block!important;position:static!important;background:white!important;overflow:visible!important;padding:0!important;backdrop-filter:none!important}
-      .report-controls,.signature-editor{display:none!important}
+      .report-controls,.signature-editor,#midyearBaselinePanel{display:none!important}
       .report-paper{box-shadow:none!important;width:100%!important;min-height:0!important;margin:0!important;padding:0!important;font-size:10pt!important}
       .report-paper *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
       .report-kpis{grid-template-columns:repeat(4,minmax(0,1fr))!important}
@@ -321,9 +321,15 @@
 
   <div id="reportModal" class="report-overlay hidden" role="dialog" aria-modal="true" aria-label="معاينة تقرير الأداء">
     <div class="report-controls"><div><strong>معاينة التقرير</strong><div class="text-xs text-slate-600">A4 · طباعة أو حفظ PDF</div></div>
-      <select id="reportMode" aria-label="نوع التقرير" onchange="renderReport()"><option value="summary">ملخص تنفيذي</option><option value="detailed">التقرير الشامل للمراجعة النصف سنوية</option><option value="development">خطة التطوير الفردية</option></select>
+      <select id="reportMode" aria-label="نوع التقرير" onchange="renderReport()"><option value="summary">ملخص تنفيذي</option><option value="detailed">التقرير الشامل للمراجعة النصف سنوية</option><option value="development">خطة التطوير الفردية</option><option value="comparison">مقارنة المراجعة بالتقييم النهائي</option></select>
       <div class="flex flex-wrap gap-2"><button type="button" onclick="printPreparedReport()" class="primary-button">طباعة / حفظ PDF</button><button type="button" onclick="closeModal('reportModal')" class="secondary-button">إغلاق</button></div>
     </div>
+    <section id="midyearBaselinePanel" class="signature-editor" aria-label="خط أساس المراجعة النصف سنوية">
+      <strong>المراجعة النصف سنوية والتقييم النهائي</strong>
+      <p id="midyearBaselineStatus" class="text-sm text-slate-600" role="status"></p>
+      <div class="flex flex-wrap gap-2 mt-2"><button id="captureMidyearButton" type="button" class="secondary-button" onclick="captureMidyearBaseline()">حفظ خط الأساس للمراجعة النصف سنوية</button><button id="showMidyearButton" type="button" class="secondary-button" onclick="showMidyearComparison()">عرض المقارنة</button></div>
+      <p class="text-xs text-slate-600 mt-2">حفظ خط الأساس محليًا لا يعتمد التقييم ولا يغيّر درجاته. يُرفع مع السجل عند المزامنة الصريحة، ولا يتطلب إعادة رفع الشواهد.</p>
+    </section>
     <details id="reportSignatureEditor" class="signature-editor">
       <summary>بيانات التقرير والتوقيعات والاعتماد</summary>
       <div class="signature-fields">
@@ -333,7 +339,7 @@
         <label>اسم مدير المدرسة<input id="reportPrincipalName" autocomplete="off" placeholder="الاسم الكامل لمدير المدرسة"></label>
         <label>ملاحظات المعلم واحتياجاته<textarea id="reportTeacherFeedback" maxlength="2000" rows="3"></textarea></label>
       <label>توجيهات المقيم (نقاط القوة وفرص التحسين والتوصيات)<textarea id="reportEvaluatorFeedback" maxlength="2000" rows="3" placeholder="دوّن نقاط القوة وفرص التحسين والتوصيات استناداً إلى الشواهد"></textarea></label>
-        <label>إجراءات الدعم المدرسي<textarea id="reportSchoolSupport" maxlength="2000" rows="3"></textarea></label></label>
+        <label>إجراءات الدعم المدرسي<textarea id="reportSchoolSupport" maxlength="2000" rows="3"></textarea></label>
       </div>
       <button type="button" class="secondary-button mt-3" onclick="saveReportIdentity()">حفظ بيانات التقرير</button>
       <p class="text-xs text-slate-600 mt-3">يمكن لصاحب التوقيع الرسم مباشرة أو إرفاق صورة توقيعه بإذنه. توقيع المعلم يفيد الاطلاع، ولا يعني الموافقة على الدرجة. إرفاق توقيع المدير لا يغير حالة الاعتماد الرسمي في السحابة.</p>
@@ -374,7 +380,8 @@
         unmatchedEvidence: [],
         aiAnalyses: {},
         reportIdentity: {},
-        reportSignatures: {}
+        reportSignatures: {},
+        midyearBaselines: {}
       };
     }
 
@@ -816,7 +823,7 @@
       let total = 0, rated = 0, strengths = 0, gaps = 0;
       for (const c of TEACHER_CRITERIA) {
         const sc = Number(rec?.scores?.[c.id] || 0);
-        if (sc >= 1 && sc <= 5) {
+        if (Number.isInteger(sc) && sc >= 1 && sc <= 5) {
           total += (sc * c.weight) / 100;
           rated++;
           if (sc >= 4) strengths++;
@@ -1161,7 +1168,12 @@
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data?.ok) throw new Error(data?.error || 'تعذر سحب السجلات السحابية');
-        if (Array.isArray(data.records)) state.roster = data.records;
+        if (Array.isArray(data.records)) {
+          state.roster = data.records.map(incoming=>{
+            const local=[state.currentTeacher,...state.roster].find(r=>r.id===incoming.id&&String(r.waedTeacherId||'')===String(incoming.waedTeacherId||''));
+            return local?{...incoming,midyearBaselines:{...(local.midyearBaselines||{}),...(incoming.midyearBaselines||{})}}:incoming;
+          });
+        }
         if (data.schoolMeta) state.schoolMeta = { ...state.schoolMeta, ...data.schoolMeta };
         persistLocal();
         syncTopSummary();
@@ -1186,6 +1198,11 @@
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data?.ok) throw new Error(data?.error || 'تعذر رفع السجل إلى السحابة');
+        if(data.record?.id===state.currentTeacher.id&&data.record.midyearBaselines){
+          state.currentTeacher.midyearBaselines=data.record.midyearBaselines;
+          const local=state.roster.find(r=>r.id===state.currentTeacher.id);if(local)local.midyearBaselines=data.record.midyearBaselines;
+          persistLocal();
+        }
         if (statusEl) statusEl.textContent = `تم رفع السجل (رمز التحقق: ${data.verifyCode || '—'}).`;
         showToast('تم رفع السجل إلى السحابة.', 'success');
       } catch (e) {
@@ -1357,9 +1374,22 @@
       showToast(`تم نقل «${item.name}» إلى العنصر المحدد.`, 'success');
     }
 
+    const REPORT_DEVELOPMENT_GUIDANCE={
+      c_duties:['مراجعة سجل الواجبات والمواعيد وتوثيق إجراء تحسين واحد أسبوعيًا.','مقارنة أسلوب تنظيم الواجبات مع زميل وتبادل نموذج متابعة.','قراءة دليل المسؤوليات الوظيفية والتخطيط الأسبوعي.','سجل الالتزام بالمهام ومواعيد تنفيذها وملاحظات المقوّم.'],
+      c_plc:['المشاركة في مجتمع تعلم مهني مرتبط بتحدٍ فعلي وتوثيق أثر التطبيق.','عرض ممارسة على زميل وتلقي ملاحظة قابلة للتنفيذ.','اختيار مادة تدريبية في مجتمعات التعلم المهنية.','محاضر المشاركة ومخرج مهني مطبق وتقييم أثره.'],
+      c_parents:['تنظيم تواصل مناسب لا يتضمن بيانات غير لازمة، وتوثيق الإجراء والمتابعة.','تبادل نماذج تواصل مع زميل ومراجعتها مع المقوّم.','مراجعة الأساليب المهنية للتواصل مع الأسرة.','عينات تواصل مأذونة، استجابات، وإجراءات متابعة قابلة للرصد.'],
+      c_strategies:['تجريب استراتيجيتين مناسبتين لأهداف التعلم ومقارنة استجابات المتعلمين.','زيارة تبادلية ومناقشة أثر الاستراتيجية في التعلم.','مادة تدريبية حول التعليم المتمايز واستراتيجيات التعلم.','نماذج خطط تعلم وأدلة مشاركة وفهم قبل التدخل وبعده.'],
+      c_improve_results:['تشخيص مهارة متعثرة، تنفيذ تدخل مناسب وقياس التغير من اختبارين متكافئين.','مراجعة الخطة العلاجية مع فريق المادة أو المقوّم.','قراءة أو تدريب في التدخلات التعليمية وقياس أثرها.','نسبة تحقق الهدف في القياس القبلي والبعدي من عينة قابلة للمقارنة.'],
+      c_lesson_plan:['تطوير خطة درس مرتبطة بأهداف قابلة للقياس وتقويم بنائي ومراعاة الفروق.','مراجعة خطتين مع زميل وتطبيق الملاحظات.','التعلم الذاتي في تصميم التعلم والتخطيط العكسي.','خطط مؤرخة، ملاحظات التنفيذ، ونتائج التقويم المرتبطة بالأهداف.'],
+      c_tech:['اختيار وسيلة رقمية تحقق هدفًا تعليميًا محددًا وتوثيق أثرها.','عرض تجربة توظيف الوسيلة على زميل وتبادل تحسينات.','تدريب قصير حول التقنية التعليمية الآمنة والمناسبة.','نماذج أنشطة رقمية وأدلة تحقق الهدف وتغذية راجعة.'],
+      c_environment:['تحديد عائق في بيئة التعلم وتطبيق تهيئة داعمة تراعي احتياجات المتعلمين.','مراجعة البيئة مع زميل أو المقوّم وتوثيق التحسين.','قراءة في البيئات التعليمية الداعمة والشاملة.','قائمة ملاحظة قبل وبعد التهيئة ومؤشر المشاركة.'],
+      c_classroom_mgmt:['تطبيق روتين صفي واضح ومتابعة الانضباط ووقت التعلم.','زيارة تبادلية ومراجعة استراتيجية إدارة صفية.','مادة تدريبية في إدارة الصف وتعزيز السلوك الإيجابي.','سجل ملاحظة روتين الصف والانضباط ووقت التعلم الفعلي.'],
+      c_analysis:['تحليل نتائج أداة تقويم، وتصنيف الاحتياجات، واتخاذ قرار تعليمي موثق.','مراجعة قراءة النتائج مع فريق المادة.','التعلم الذاتي في تحليل البيانات التعليمية.','جدول تحليل مجهّل، قرار علاجي، ومتابعة تحقق التحسن.'],
+      c_assessment:['تنويع أدوات التقويم وربطها بالأهداف وتحليل النتائج لتعديل التدريس.','مراجعة أداة تقويم ومعايير تصحيحها مع زميل.','تدريب في التقويم البنائي وتصميم أدوات القياس.','أدوات تقويم متنوعة ونتائجها وملاحظات التحسين.']
+    };
     function buildGuidelineExcellencePlan(rec = state.currentTeacher) {
       return TEACHER_CRITERIA.map((c, idx) => {
-        const score = Number(rec?.scores?.[c.id] || 0);
+        const score = validSuggestion(Number(rec?.scores?.[c.id]))||0;
         const evCount = (rec?.attachments?.[c.id] || []).length;
         const targetLevel = score ? Math.min(5,score+1) : null;
         const priority = !score ? 'بانتظار التقييم' : score<=2 ? 'دعم وتطوير' : 'متابعة دورية';
@@ -1538,7 +1568,7 @@
     }
     function reportFingerprint(rec,identity){
       const rows=reportRows(rec).map(r=>[r.c.id,r.sc||null,r.files.map(f=>[f.name||'',f.sourceUrl||'']),r.adv?.score??null,r.adv?.confidence??null,r.adv?.reason||'',r.a?.at||'']);
-      const raw=JSON.stringify([rec.id,identity.name,identity.subject,identity.evaluatorRole,identity.evaluatorName,identity.principalName,...(identity.schoolSupport?[[identity.teacherFeedback,identity.evaluatorFeedback,identity.schoolSupport]]:identity.teacherFeedback||identity.evaluatorFeedback?[[identity.teacherFeedback,identity.evaluatorFeedback]]:[]),rows,(rec.unmatchedEvidence||[]).map(f=>[f.name||'',f.sourceUrl||''])]);
+      const raw=JSON.stringify([rec.id,identity.name,identity.subject,identity.evaluatorRole,identity.evaluatorName,identity.principalName,...(rec.stage==='final'?['final']:[]),...(identity.schoolSupport?[[identity.teacherFeedback,identity.evaluatorFeedback,identity.schoolSupport]]:identity.teacherFeedback||identity.evaluatorFeedback?[[identity.teacherFeedback,identity.evaluatorFeedback]]:[]),rows,(rec.unmatchedEvidence||[]).map(f=>[f.name||'',f.sourceUrl||''])]);
       let hash=2166136261;for(let i=0;i<raw.length;i++){hash^=raw.charCodeAt(i);hash=Math.imul(hash,16777619);}return (hash>>>0).toString(16);
     }
     function reportSigner(key,identity){return key==='teacher'?identity.name:key==='evaluator'?identity.evaluatorName:identity.principalName;}
@@ -1554,6 +1584,76 @@
         return '<section class="report-sign-card"><small>'+escapeHtml(role)+'</small><strong>'+escapeHtml(name||'لم يحدد الاسم')+'</strong><div class="report-ink">'+(sig?'<img src="'+escapeHtml(sig.image)+'" alt="توقيع '+escapeHtml(role)+'">':'')+'</div><small>'+escapeHtml(status)+'</small>'+(key==='teacher'?'<small>إقرار بالاطلاع فقط</small>':'')+'</section>';
       }).join('')+'</div><div class="report-note">تخص التوقيعات نسخة بيانات التقييم الحالية، ولا يُعد إرفاقها اعتمادًا سحابيًا رسميًا أو توقيعًا رقميًا موثقًا.</div>';
     }
+
+    // A deliberately small, year-scoped snapshot: no copied file bodies, temporary URLs,
+    // signature images or AI requests. The current teacher record remains the source of new evidence.
+    function academicYearKey(value){
+      const year=String(value||'').replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).match(/\b(1[34-5]\d{2})\b/);
+      return year?year[1]:'';
+    }
+    function validMidyearBaseline(rec,meta=state.schoolMeta){
+      const year=academicYearKey(meta?.academicYear),b=year?rec?.midyearBaselines?.[year]:null;
+      return b&&b.schema===1&&b.year===year&&b.recordId===String(rec.id)&&b.teacherId===String(rec.waedTeacherId||'')&&typeof b.capturedAt==='string'&&Number.isFinite(Date.parse(b.capturedAt))&&Array.isArray(b.rows)&&b.rows.length===TEACHER_CRITERIA.length&&TEACHER_CRITERIA.every((c,i)=>{const r=b.rows[i];return r?.id===c.id&&r.weight===c.weight&&(r.score===null||validSuggestion(r.score)!==null)&&(r.advisoryScore===null||validSuggestion(r.advisoryScore)!==null)&&Number.isSafeInteger(r.evidenceCount)&&r.evidenceCount>=0;})?b:null;
+    }
+    function createMidyearBaseline(rec,meta=state.schoolMeta,now=new Date()){
+      const year=academicYearKey(meta?.academicYear);
+      if(!year||!String(rec?.id||'')||!String(rec?.name||'').trim())return null;
+      const rows=reportRows(rec);
+      if(!rows.some(r=>r.sc!==null||r.files.length))return null;
+      const identity=reportIdentity(rec);
+      return {schema:1,year,recordId:String(rec.id),teacherId:String(rec.waedTeacherId||''),name:identity.name,subject:identity.subject,capturedAt:now.toISOString(),
+        rows:rows.map(r=>({id:r.c.id,weight:r.c.weight,score:r.sc,advisoryScore:r.adv?.score??null,confidence:r.adv?.score!=null?r.adv.confidence:null,evidenceCount:r.files.length,
+          evidenceNames:r.files.map(f=>String(f?.name||'شاهد').slice(0,240)).slice(0,200),
+          reason:String(r.adv?.reason||'').slice(0,2000)})),
+        notes:{teacher:identity.teacherFeedback,evaluator:identity.evaluatorFeedback,support:identity.schoolSupport}};
+    }
+    function baselineDate(b){
+      return new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura',{dateStyle:'long',timeZone:'Asia/Riyadh'}).format(new Date(b.capturedAt));
+    }
+    function baselineWeighted(rows,getScore){
+      const scores=rows.map(getScore);
+      return scores.every(x=>validSuggestion(x)!==null)?scores.reduce((sum,x,i)=>sum+x*rows[i].weight/100,0):null;
+    }
+    function buildMidyearComparisonMarkup(rec,meta,rows,frac,h){
+      const b=validMidyearBaseline(rec,meta);
+      if(!b)return '<div class="report-note">لا يوجد خط أساس محفوظ لهذا المعلم في العام الدراسي الحالي. احفظ المراجعة النصف سنوية أولًا؛ لن تُفترض درجات أو فروق.</div>';
+      const before=baselineWeighted(b.rows,r=>r.score),after=baselineWeighted(rows.map(r=>({weight:r.c.weight,score:r.sc})),r=>r.score);
+      const beforeAd=baselineWeighted(b.rows,r=>r.advisoryScore),afterAd=baselineWeighted(rows.map(r=>({weight:r.c.weight,score:r.adv?.score??null})),r=>r.score);
+      const digit=v=>reportNumber(v),score=v=>validSuggestion(v)!==null?frac(v,5):'غير مقيم',weighted=v=>v===null?'غير مكتمل':frac(v.toFixed(2),5);
+      const delta=(a,z)=>a===null||z===null?'—':'<bdi dir="ltr">'+(z-a>0?'+':'')+digit((Math.round((z-a)*100)/100).toString())+'</bdi>';
+      const isFinal=rec.stage==='final';
+      const evidenceBefore=b.rows.filter(r=>r.evidenceCount>0).length,evidenceAfter=rows.filter(r=>r.files.length>0).length;
+      const currentLabel=isFinal?'التقييم النهائي (حالة السجل الحالية)':'السجل الحالي (متابعة قبل التقييم النهائي)';
+      const tableRows=rows.map((r,i)=>{const prev=b.rows[i],a=validSuggestion(prev.score),z=r.sc;return '<tr><td>'+h(r.c.title)+'</td><td class="num">'+score(a)+'</td><td class="num">'+score(z)+'</td><td class="num">'+delta(a,z)+'</td><td class="num">'+digit(prev.evidenceCount)+'</td><td class="num">'+digit(r.files.length)+'</td></tr>';}).join('');
+      const notes=b.notes||{};
+      return '<div class="report-note">خط أساس محفوظ بتاريخ '+h(baselineDate(b))+'، العام '+h(digit(b.year))+'، للمعلم '+h(b.name||'')+'. '+h(currentLabel)+'. هذه مقارنة للتطوير ولا تمثل اعتمادًا نهائيًا.</div>'+
+      '<div class="report-kpis"><div class="report-kpi"><small>الرسمي عند المراجعة</small><strong>'+weighted(before)+'</strong></div><div class="report-kpi"><small>الرسمي الحالي</small><strong>'+weighted(after)+'</strong></div><div class="report-kpi"><small>التغير الموزون</small><strong>'+delta(before,after)+'</strong></div><div class="report-kpi"><small>تغطية الشواهد (خط الأساس ← الحالي)</small><strong>'+frac(evidenceBefore,rows.length)+' ← '+frac(evidenceAfter,rows.length)+'</strong></div></div>'+
+      '<h2 class="report-heading">مقارنة عناصر الأداء</h2><table class="report-table"><thead><tr><th style="width:34%">المعيار</th><th class="num">نصف سنوي</th><th class="num">حالي</th><th class="num">فرق</th><th class="num">شواهد سابقة</th><th class="num">شواهد حالية</th></tr></thead><tbody>'+tableRows+'</tbody></table>'+
+      '<div class="report-note">الفرق لا يظهر عندما تكون إحدى الدرجتين غير محددة. عدد الشواهد تاريخي وحالي، وليس عدد الملفات الجديدة. الاسترشادي الموزون: '+weighted(beforeAd)+' عند المراجعة، '+weighted(afterAd)+' حاليًا؛ ليس درجة رسمية.</div>'+
+      '<h2 class="report-heading">متابعة التغذية الراجعة وخطة التحسين</h2><div class="report-detail"><strong>عند المراجعة النصف سنوية</strong><p style="white-space:pre-wrap">'+h(notes.evaluator||'لم تُسجل توجيهات')+'</p><strong>دعم المدرسة</strong><p style="white-space:pre-wrap">'+h(notes.support||'لم يُسجل')+'</p><strong>ملاحظات المعلم</strong><p style="white-space:pre-wrap">'+h(notes.teacher||'لم تُسجل')+'</p><strong>المتابعة الحالية</strong><p style="white-space:pre-wrap">'+h(reportIdentity(rec).evaluatorFeedback||'تحتاج مراجعة المقوّم')+'</p></div>';
+    }
+    function renderMidyearControls(){
+      const rec=state.currentTeacher,b=validMidyearBaseline(rec),year=academicYearKey(state.schoolMeta.academicYear),status=document.getElementById('midyearBaselineStatus');
+      if(!status)return;
+      status.textContent=b?'خط أساس محفوظ للعام '+reportNumber(year)+' بتاريخ '+baselineDate(b)+'.':year?'لم يحفظ خط أساس لهذا المعلم في العام '+reportNumber(year)+'.':'تحقق من العام الدراسي أولًا.';
+      document.getElementById('captureMidyearButton').disabled=!!b||!year||rec.stage==='final'||rec.workflowStatus==='approved';
+      document.getElementById('showMidyearButton').disabled=!b;
+    }
+    function captureMidyearBaseline(){
+      const rec=reportEditorRecord;
+      if(rec!==state.currentTeacher||activeAnalysis){showToast('أعد فتح التقرير بعد انتهاء التحليل.','warn');return;}
+      if(rec.stage==='final'||rec.workflowStatus==='approved'){showToast('لا يُنشأ خط الأساس من سجل نهائي أو معتمد.','warn');return;}
+      if(validMidyearBaseline(rec)){showToast('خط الأساس محفوظ ولا يستبدل تلقائيًا.','warn');return;}
+      const draft=reportEditorValues(),saved=reportIdentity(rec);
+      if(Object.keys(draft).some(k=>draft[k]!==saved[k])){showToast('احفظ بيانات التقرير أولًا.','warn');return;}
+      const b=createMidyearBaseline(rec);
+      if(!b){showToast('يلزم اسم المعلم والعام ودرجة أو شاهد واحد على الأقل.','warn');return;}
+      if(!window.confirm('حفظ لقطة ثابتة للمراجعة النصف سنوية لهذا العام؟ لا يؤثر ذلك في الدرجات، ولا يستبدل اللقطة تلقائيًا.'))return;
+      if(persistReportChange(rec,{midyearBaselines:{...(rec.midyearBaselines||{}),[b.year]:b}})){renderMidyearControls();renderReport();showToast('تم حفظ خط الأساس محليًا.','success');}
+    }
+    function showMidyearComparison(){
+      document.getElementById('reportMode').value='comparison';renderReport();
+    }
     function buildReportMarkup(rec,mode='summary',meta=state.schoolMeta,identity={}){
       identity=reportIdentity(rec,identity);
       const rows=reportRows(rec),official=computeSummary(rec);
@@ -1561,29 +1661,41 @@
       const all=rows.every(r=>r.adv?.score!=null);
       const weighted=all?rows.reduce((n,r)=>n+r.adv.score*r.c.weight/100,0):null;
       const confidence=all?Math.round(rows.reduce((n,r)=>n+r.adv.confidence*r.c.weight/100,0)):null;
-    const title=mode==='development'?'خطة التطوير الفردية للأداء الوظيفي':mode==='detailed'?'التقرير الشامل للمراجعة النصف سنوية':'الملخص التنفيذي للأداء الوظيفي';
+    const title=mode==='comparison'?'مقارنة المراجعة النصف سنوية بالتقييم النهائي':mode==='development'?'خطة التطوير الفردية للأداء الوظيفي':mode==='detailed'?'التقرير الشامل للمراجعة النصف سنوية':'الملخص التنفيذي للأداء الوظيفي';
       const date=new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura',{day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Riyadh'}).format(new Date());
       const frac=(a,b)=>'<span dir="ltr"><bdi dir="ltr">'+reportNumber(a)+'</bdi> / <bdi dir="ltr">'+reportNumber(b)+'</bdi></span>';const officialScore=official.rated===11?frac(official.score.toFixed(2),5):'غير مكتمل';
       const num=n=>reportNumber(n),h=escapeHtml;
       const metaHtml='<div class="report-meta"><div class="report-identity-name"><span>اسم المعلم</span><strong>'+h(identity.name||rec.name||'غير محدد')+'</strong></div><div><span>التخصص</span><strong>'+h(identity.subject||rec.subject||'غير محدد')+'</strong></div><div><span>تاريخ التقرير</span><strong>'+h(date)+'</strong></div><div><span>المقوّم</span><strong>'+h(identity.evaluatorName||'غير محدد')+' — '+h(identity.evaluatorRole)+'</strong></div></div>';
-      const table='<table class="report-table"><colgroup><col style="width:40%"><col style="width:10%"><col style="width:13%"><col style="width:12%"><col style="width:13%"><col style="width:12%"></colgroup><thead><tr><th>المعيار الوزاري</th><th class="num">الوزن</th><th class="num">الشواهد</th><th class="num">رسمي</th><th class="num">استرشادي</th><th class="num">الثقة</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+h(r.c.title)+'</td><td class="num">'+num(r.c.weight)+'٪</td><td class="num">'+num(r.files.length)+'</td><td class="num">'+(r.sc?frac(r.sc,5):'—')+'</td><td class="num">'+(r.adv?.score?'<span class="report-pill '+(r.adv.kind==='supported'?'':'provisional')+'">'+num(r.adv.score)+'/٥</span>':'—')+'</td><td class="num">'+(r.adv?.score?num(r.adv.confidence)+'٪<div class="report-confidence"><i style="width:'+Math.max(0,Math.min(100,r.adv.confidence))+'%"></i></div>':'—')+'</td></tr>').join('')+'</tbody></table>';
+      const baseline=validMidyearBaseline(rec,meta);
+      const table='<table class="report-table"><colgroup><col style="width:40%"><col style="width:10%"><col style="width:13%"><col style="width:12%"><col style="width:13%"><col style="width:12%"></colgroup><thead><tr><th>المعيار الوزاري</th><th class="num">الوزن</th><th class="num">الشواهد</th><th class="num">رسمي</th><th class="num">استرشادي</th><th class="num">الثقة</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+h(r.c.title)+'</td><td class="num">'+num(r.c.weight)+'٪</td><td class="num">'+num(r.files.length)+'</td><td class="num">'+(r.sc?frac(r.sc,5):'—')+'</td><td class="num">'+(r.adv?.score?'<span class="report-pill '+(r.adv.kind==='supported'?'':'provisional')+'">'+frac(r.adv.score,5)+'</span>':'—')+'</td><td class="num">'+(r.adv?.score?num(r.adv.confidence)+'٪<div class="report-confidence"><i style="width:'+Math.max(0,Math.min(100,r.adv.confidence))+'%"></i></div>':'—')+'</td></tr>').join('')+'</tbody></table>';
       const details=rows.map((r,i)=>'<article class="report-detail '+((r.adv?.reason||'').length>500||r.files.length>8?'long':'')+'"><h3>'+num(i+1)+'. '+h(r.c.title)+'</h3><p><strong>الدرجة الرسمية:</strong> '+(r.sc?frac(r.sc,5):'غير مقيم')+' · <strong>الاسترشادية:</strong> '+(r.adv?.score?frac(r.adv.score,5)+' ('+num(r.adv.confidence)+'٪؛ '+(r.adv.kind==='supported'?'مدعومة':'أولية')+')':'تحتاج تحققًا')+'</p><p>'+h(r.adv?.reason||'تحتاج الشواهد مراجعة المقوّم قبل تحديد المستوى.')+'</p>'+(r.adv?.checks?.length?'<p><strong>فحوص الشواهد للاستئناس:</strong></p><ul>'+r.adv.checks.map(k=>'<li>'+h(k.requirement||'')+' — '+h(r.a?.results?.[k.file-1]?.name||'شاهد')+'؛ «'+h(k.quote||'')+'»</li>').join('')+'</ul>':'')+(Array.isArray(r.adv?.missing)&&r.adv.missing.length?'<p><strong>متطلبات لم يجد لها التحليل سنداً:</strong> تحتاج مراجعة المقيم؛ عدم العثور على سند لا يعني غياب الممارسة.</p><ul>'+r.adv.missing.map(x=>'<li>'+h(x)+'</li>').join('')+'</ul>':'')+'<div class="evidence-list"><strong>الشواهد ('+num(r.files.length)+'):</strong> '+(r.files.length?r.files.map(f=>{let u;try{u=new URL(String(f?.sourceUrl||''));}catch(_){}const name=h(f?.name||'شاهد');return u&&u.protocol==='https:'?'<a href="'+h(u.href)+'" target="_blank" rel="noopener noreferrer">'+name+'</a>':name;}).join(' · '):'لا توجد شواهد')+'</div></article>').join('');
       const plan=buildGuidelineExcellencePlan(rec);
-      const development='<h2 class="report-heading '+(mode==='detailed'?'report-section-new':'')+'">خطة تطوير SMART وفق <bdi dir="ltr">70-20-10</bdi></h2><div class="report-note">مقترحات للمناقشة مع المعلم والمقيّم وليست اعتماداً تلقائياً. يحدد الطرفان بداية المدة والموارد والمسؤولية قبل التنفيذ.</div>'+plan.map(p=>{const rated=Number.isFinite(p.score)&&p.score>=1&&p.score<=5;const title=h(p.title);if(!rated)return '<article class="report-detail"><h3>'+title+'</h3><p>لم يُستكمل التقييم الرسمي لهذا العنصر؛ يحدد الهدف والأنشطة والمؤشر بعد التقييم ومراجعة الشواهد.</p></article>';const target=num(p.targetLevel),score=num(p.score);const goal=p.score>=5?'المحافظة على المستوى '+frac(p.score,5):'رفع المستوى من '+frac(p.score,5)+' إلى '+frac(p.targetLevel,5);return '<article class="report-detail"><h3>'+title+'</h3><p><strong>الهدف المقترح:</strong> '+goal+' خلال 12 أسبوعاً من تاريخ الاتفاق، وفق مراجعة المقيّم للشواهد.</p><p><strong>الممارسة 70%:</strong> تطبيق متطلب المستوى المستهدف في العمل وتوثيق مخرج كل أسبوعين. '+h(p.requirement||'')+'</p><p><strong>التعلم من الآخرين 20%:</strong> مراجعتان للمخرجات مع زميل أو المقيّم وتوثيق التغذية الراجعة.</p><p><strong>التعلم المنظم 10%:</strong> اختيار تدريب مرتبط بالعنصر وتوثيق تطبيق فكرة منه في العمل.</p><p><strong>المؤشر والمتابعة:</strong> مراجعة ثلاثة شواهد مرتبطة على الأقل وتقدير المستوى في نهاية الأسابيع الاثني عشر. تعدل الأنشطة والمدة حسب الحاجة والموارد</p><p><strong>المسؤوليات المقترحة:</strong> ينفذ المعلم ويوثق؛ يراجع المقيم الشواهد ويحدد المستوى؛ تدعم المدرسة الموارد. تتفق الأطراف على الأدوار قبل التنفيذ.</p><p><strong>شواهد الإنجاز المقترحة:</strong> نماذج عمل مؤرخة، وتغذية راجعة، وسجل متابعة للأنشطة؛ يحدد المقيم ملاءمتها.</p><p><strong>مؤشر الأثر المقترح:</strong> يقارن المقيم المستوى الرسمي عند المراجعة بخط الأساس بعد فحص الشواهد، دون تعديل آلي للدرجة.</p></article>';}).join('');
+      const focus=plan.filter(p=>p.score>=1&&p.score<=5).sort((a,b)=>a.score-b.score||b.weight-a.weight||a.order-b.order).slice(0,3);
+      const focusIds=new Set(focus.map(p=>p.id));
+      const followup=plan.filter(p=>!focusIds.has(p.id));
+      const followupMarkup=followup.length?'<h3 class="report-heading">متابعة بقية المعايير</h3><table class="report-table"><thead><tr><th style="width:50%">المعيار</th><th>حالة المتابعة</th></tr></thead><tbody>'+followup.map(p=>'<tr><td>'+h(p.title)+'</td><td>'+(p.score?'مقيمة '+frac(p.score,5)+'؛ متابعة دورية وتوثيق التطور':'بانتظار استكمال التقييم')+'</td></tr>').join('')+'</tbody></table>':'';
+
+      const development='<h2 class="report-heading">خطة تطوير SMART وفق <bdi dir="ltr">70-20-10</bdi></h2><div class="report-note">مقترحات للمناقشة مع المعلم والمقيّم وليست اعتماداً تلقائياً. يحدد الطرفان بداية المدة والموارد والمسؤولية قبل التنفيذ. تقترح الخطة ثلاثة عناصر ذات أولوية بناءً على الدرجات والأوزان، مع متابعة بقية المعايير.</div>'+(focus.length?focus.map(p=>{const rated=Number.isFinite(p.score)&&p.score>=1&&p.score<=5;const title=h(p.title);if(!rated)return '<article class="report-detail"><h3>'+title+'</h3><p>لم يُستكمل التقييم الرسمي لهذا العنصر؛ يحدد الهدف والأنشطة والمؤشر بعد التقييم ومراجعة الشواهد.</p></article>';const guidance=REPORT_DEVELOPMENT_GUIDANCE[p.id]||[];const goal=p.score>=5?'المحافظة على المستوى '+frac(p.score,5):'رفع المستوى من '+frac(p.score,5)+' إلى '+frac(p.targetLevel,5);return '<article class="report-detail"><h3>'+title+'</h3><p><strong>الهدف المقترح:</strong> '+goal+' خلال 12 أسبوعاً من تاريخ الاتفاق، وفق مراجعة المقيّم للشواهد.</p><p><strong>الممارسة 70%:</strong> '+h(guidance[0])+' '+h(p.requirement||'')+'</p><p><strong>التعلم من الآخرين 20%:</strong> '+h(guidance[1])+'</p><p><strong>التعلم المنظم 10%:</strong> '+h(guidance[2])+'</p><p><strong>المؤشر والمتابعة:</strong> مراجعة ثلاثة شواهد مرتبطة على الأقل وتقدير المستوى في نهاية الأسابيع الاثني عشر. تعدل الأنشطة والمدة حسب الحاجة والموارد</p><p><strong>المسؤوليات المقترحة:</strong> ينفذ المعلم ويوثق؛ يراجع المقيم الشواهد ويحدد المستوى؛ تدعم المدرسة الموارد. تتفق الأطراف على الأدوار قبل التنفيذ.</p><p><strong>شواهد الإنجاز المقترحة:</strong> '+h(guidance[3])+' يحدد المقيم ملاءمة الشواهد.</p><p><strong>مؤشر الأثر المقترح:</strong> يقارن المقيم المستوى الرسمي عند المراجعة بخط الأساس بعد فحص الشواهد، دون تعديل آلي للدرجة.</p></article>';}).join(''):'<div class="report-note">لا توجد درجات رسمية كافية لاختيار أولويات الخطة. تُستكمل بعد مراجعة المقوّم.</div>')+followupMarkup;
+      const strengths=rows.filter(r=>r.sc>=4),priorities=rows.filter(r=>r.sc!=null&&r.sc<=2),notRated=rows.filter(r=>r.sc==null);
+      const feedbackList=(items,empty)=>items.length?'<ul>'+items.map(r=>'<li>'+h(r.c.title)+(r.sc?' — '+frac(r.sc,5):'')+'</li>').join('')+'</ul>':'<p>'+h(empty)+'</p>';
+      const feedbackIndicators='<div class="report-detail"><strong>نقاط القوة وفق الدرجات المقيمة</strong>'+feedbackList(strengths,'لم تسجل عناصر بمستوى ٤ أو ٥ بعد.')+'<strong>أولويات التحسين وفق الدرجات المقيمة</strong>'+feedbackList(priorities,'لا توجد عناصر مقيمة بمستوى ١ أو ٢.')+'<strong>عناصر تحتاج استكمال التقييم (لا تعد ضعفًا)</strong>'+feedbackList(notRated,'جميع العناصر مقيمة.')+'</div><div class="report-note">هذه المؤشرات مشتقة من الدرجات التي أدخلها المقوّم؛ توجيهات التحسين والدعم تعتمد على مراجعته للشواهد ولا تُولد درجات جديدة.</div>';
       const covered=rows.filter(r=>r.files.length>0).length;
       const chart='<h2 class="report-heading">تغطية الشواهد والدرجات الاسترشادية</h2><div class="report-note">العناصر التي لها شاهد واحد على الأقل: '+frac(covered,rows.length)+'؛ التغطية لا تقيس جودة الشاهد ولا تحدد الدرجة.</div><div>'+rows.map(r=>{const s=r.adv?.score??null,p=s==null?0:Math.max(0,Math.min(100,Number(s)*20));return '<div style="display:flex;align-items:center;gap:8px;margin:5px 0;break-inside:avoid"><span style="width:40%">'+h(r.c.title)+'</span><span style="flex:1;border:1px solid #26745a;height:10px"><span style="display:block;background:#26745a;print-color-adjust:exact;-webkit-print-color-adjust:exact;height:100%;width:'+p+'%"></span></span><span style="width:65px">'+(s==null?'غير متاح':frac(s,5))+'</span></div>';}).join('')+'</div>';
       return '<div class="report-topline"></div><div class="report-head"><div class="report-school">المملكة العربية السعودية<br>وزارة التعليم<br>'+h(meta.educationOffice||'')+'<br>'+h(meta.schoolName||'')+'<br>العام الدراسي '+h(formatArabic(meta.academicYear||''))+'</div>'+reportLogo()+'</div><h1 class="report-title">'+h(title)+'</h1><p class="report-sub">إدارة الأداء الوظيفي لشاغلي الوظائف التعليمية · نموذج متابعة مدرسي</p>'+metaHtml+
-        (mode==='detailed'?'<div class="report-note">يعرض التقرير بيانات السجل الحالية؛ لا يحتفظ بلقطة مستقلة للمراجعة النصف سنوية ولا يرحّلها تلقائياً إلى التقييم النهائي.</div>':'')+
+        (mode==='detailed'?'<div class="report-note">يعرض التقرير بيانات السجل الحالية. '+(baseline?'تم حفظ خط أساس مستقل لهذا العام؛ يمكن الاطلاع عليه في تقرير المقارنة.':'لم يُحفظ خط أساس مستقل بعد؛ احفظه عند اكتمال المراجعة.')+'</div>':'')+
+      (mode==='comparison'?buildMidyearComparisonMarkup(rec,meta,rows,frac,h)+ '<div class="report-note">التوقيعات التالية تخص بيانات السجل الحالي فقط، وليست اعتمادًا للخط الأساس أو للمقارنة.</div>'+buildReportSignatures(rec,identity):
+      (
       '<div class="report-kpis"><div class="report-kpi"><small>الدرجة الرسمية</small><strong>'+officialScore+'</strong></div><div class="report-kpi"><small>المعايير المقيمة</small><strong>'+frac(official.rated,11)+'</strong></div><div class="report-kpi"><small>الشواهد المقروءة بصريًا</small><strong>'+frac(totalVisual,totalFiles)+'</strong></div><div class="report-kpi"><small>الدرجة الاسترشادية الموزونة</small><strong>'+(weighted===null?'غير مكتملة':frac(weighted.toFixed(2),5))+'</strong>'+(confidence===null?'':'<small>مؤشر الثقة '+num(confidence)+'٪</small>')+'</div></div>'+
       (mode==='summary'||mode==='detailed'?chart:'')+'<h2 class="report-heading">نتائج المعايير الوزارية</h2>'+table+'<div class="report-note">الدرجة الاسترشادية ومؤشر الثقة يعكسان سند الملاحظات المستخرجة من الشواهد، ولا يُعدان تقييمًا معتمدًا أو احتمالًا لصحة الدرجة. المعايير غير المقيمة لا تُحسب صفرًا. الشواهد غير المصنفة: '+num(unmatched)+'.</div>'+
-      (mode==='detailed'?'<h2 class="report-heading report-section-new">مبررات الدرجات والشواهد الداعمة</h2>'+details+development:mode==='development'?development:'')+
-      (mode==='detailed'?'<h2 class="report-heading">التغذية الراجعة</h2><div class="report-detail"><strong>ملاحظات المعلم واحتياجاته</strong><div style="white-space:pre-wrap;overflow-wrap:anywhere">'+h(identity.teacherFeedback||'لم تُسجل')+'</div><strong>توجيهات المقيم (نقاط القوة وفرص التحسين والتوصيات)</strong><div style="white-space:pre-wrap;overflow-wrap:anywhere">'+h(identity.evaluatorFeedback||'لم تُسجل')+'</div><strong>دعم المدرسة المطلوب</strong><div style="white-space:pre-wrap;overflow-wrap:anywhere">'+h(identity.schoolSupport||'لم يُسجل')+'</div></div>':'')+buildReportSignatures(rec,identity)+'<div class="report-footer">تقرير مدرسي للمراجعة · '+h(meta.schoolName||'')+' · '+h(formatArabic(meta.academicYear||''))+'</div>';
+      (mode==='detailed'?'<h2 class="report-heading">مبررات الدرجات والشواهد الداعمة</h2>'+details+development:mode==='development'?development:'')+
+      (mode==='detailed'?'<h2 class="report-heading">التغذية الراجعة</h2>'+feedbackIndicators+'<div class="report-detail"><strong>ملاحظات المعلم واحتياجاته</strong><div style="white-space:pre-wrap;overflow-wrap:anywhere">'+h(identity.teacherFeedback||'لم تُسجل')+'</div><strong>توجيهات المقيم (نقاط القوة وفرص التحسين والتوصيات)</strong><div style="white-space:pre-wrap;overflow-wrap:anywhere">'+h(identity.evaluatorFeedback||'لم تُسجل')+'</div><strong>دعم المدرسة المطلوب</strong><div style="white-space:pre-wrap;overflow-wrap:anywhere">'+h(identity.schoolSupport||'لم يُسجل')+'</div></div>':'')+buildReportSignatures(rec,identity)))+'<div class="report-footer">تقرير مدرسي للمراجعة · '+h(meta.schoolName||'')+' · '+h(formatArabic(meta.academicYear||''))+'</div>';
     }
     function renderReport(){
       const paper=document.getElementById('reportPaper');if(!paper)return;
       const mode=document.getElementById('reportMode')?.value||'summary';
       const identity={name:document.getElementById('teacherNameInput')?.value?.trim(),subject:document.getElementById('teacherSubjectInput')?.value?.trim()};
       paper.innerHTML=buildReportMarkup(state.currentTeacher,mode,state.schoolMeta,identity);
+      renderMidyearControls();
     }
     let reportEditorRecord=null;
     function initReportEditor(){
