@@ -14,6 +14,8 @@ with sync_playwright() as p:
             r.fulfill(status=200,content_type='text/html; charset=utf-8',body=(ROOT/'index.html').read_text())
         elif r.request.url==URL+'api/gemini':
             body=r.request.post_data_json
+            if body.get('action')=='rubric_diagnostics':
+                r.fulfill(status=200,content_type='application/json',body='{"ok":true}');return
             requests.append(body)
             parts=body['contents'][0]['parts']
             result={'summary':summary,'score':3,'reason':'ملاحظة موثقة'} if any('inlineData' in part for part in parts) else {'checks':[],'practice':None,'reason':'تدقيق اصطناعي'}

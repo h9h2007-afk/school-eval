@@ -786,7 +786,7 @@
     // rubric with exact Arabic keywords. The verifier checks provenance and
     // completeness: each condition cites an actual, positive visual observation.
     // The human evaluator, not the model, owns the official score.
-    const SEMANTIC_RUBRIC_VERSION=2;
+    const SEMANTIC_RUBRIC_VERSION=3;
     function semanticSourceKey(results){
       const raw=JSON.stringify((results||[]).map(r=>[r?.name,r?.ok===true,r?.visual===true,String(r?.summary||'')]));
       let hash=2166136261;
@@ -919,12 +919,66 @@
       if(proposal===null&&checks.some(k=>k.level===3))proposal=3;
       return {version:2,sourceKey:semanticSourceKey(results),proposal,reason:raw.reason.trim().slice(0,1500),checks};
     }
-    function materializeSemanticAssessment(c,raw,results){return materializeSemanticAssessmentV2(c,raw,results);}
+    // v3 separates source binding from rubric strength. A real read report
+    // may include both observed work and a proposed next step. That mixed
+    // clause is not fabricated evidence, but must not count as a fully
+    // verified implementation/outcome. Preserve it for human discussion.
+    function validateSemanticCitationV3(c,k,results){
+      const level=Number(k?.level),index=Number(k?.index);
+      const req=SCORE_REQUIREMENTS[c.id]?.[level]?.[index-1];
+      if(![3,4,5].includes(level)||!Number.isInteger(index)||!req||k?.supported===false)return null;
+      const citation=Number.isInteger(Number(k?.passage))?semanticPassages(results,2).find(p=>p.passage===Number(k.passage)):null;
+      const file=citation?.file??Number(k?.file),row=results[file-1];
+      if(!Number.isInteger(file)||file<1||row?.visual!==true||row.ok!==true||(citation&&k.file!=null&&Number(k.file)!==file))return null;
+      const requested=normalizeQuote(k?.quote);
+      let quote=citation?citation.text:requested;
+      if(citation&&requested&&citation.text.includes(requested))quote=requested;
+      else if(citation&&requested&&!normalizeArabic(citation.text).includes(normalizeArabic(requested)))return null;
+      if(!citation&&quote&&!semanticPositiveSegmentsV2(row.summary).some(p=>p.includes(quote))){
+        const actual=semanticPassages(results,2).find(p=>p.file===file&&normalizeArabic(quote).length>=15&&normalizeArabic(p.text).includes(normalizeArabic(quote)));
+        if(actual)quote=actual.text;
+      }
+      if(quote.length<15||quote.length>650||!semanticPositiveSegmentsV2(row.summary).some(p=>p.includes(quote))||SEMANTIC_NEGATION.test(quote))return null;
+      // Unrelated attendance certificates cannot be turned into duty grades.
+      if(c.id==='c_duties'&&/(?:شهادة|دورة تدريبية|التطوير المهني|رسم بياني|درجات اختبار)/.test(quote)&&!DISCUSSION_PRACTICES.c_duties.test(quote))return null;
+      const expected=expectedSemanticProof(c,level,index);
+      const aliases={plan:'plan',planning:'plan',documented_plan:'plan','خطة':'plan',practice:'practice',implementation:'practice',direct:'practice',documented_practice:'practice','تنفيذ':'practice','ممارسة':'practice',outcome:'outcome',measured:'outcome',measured_result:'outcome','أثر':'outcome','نتيجة':'outcome'};
+      const kind=aliases[String(k?.kind||'').trim().toLowerCase()]||'unknown';
+      const explanation=normalizeQuote(k?.explanation||k?.reason)||'ربط Gemini المقطع بهذا الشرط؛ يحتاج المقوّم للتأكد من مدى دلالته.';
+      // Never certify an execution or outcome from a proposed plan alone.
+      const future=/(?:لم ينفذ|غير منفذ|سوف|سيتم|يعتزم|مزمع|مقترح|يخطط)/.test(quote);
+      const observed=/(?:نفذ|طبق|قدم|أجرى|استخدم|وظف|شارك|حضر|أنجز|تم تنفيذ|تم تطبيق|تحليل نتائج (?:اختبار|المتعلمين|الطلاب)|توزيع الدرجات|المؤشرات الإحصائية|سجل حضور|قياس قبلي وبعدي|ملاحظة صفية|سجل تنفيذ|نتائج فعلية|ممارسة موثقة)/.test(quote);
+      const planned=/(?:خطة توزيع|خطة مقترحة|وثيقة تخطيط|تصور مقترح|جدول مخطط)/.test(quote);
+      if(!expected.includes('plan')&&(kind==='plan'||future||planned)&&!observed)return null;
+      // A real document with mixed planning and observed actions can be used
+      // for a tentative estimate, not full rubric credit, even if the model's
+      // proof-type classification is ambiguous. The exact citation is retained.
+      const confirmed=expected.includes(kind)&&!(future&&!expected.includes('plan'))&&!(planned&&!expected.includes('plan'))&&k?.typed!==false&&k?.reviewOnly!==true;
+      const reviewOnly=!confirmed;
+      return {level,index,supported:true,file,quote,kind,typed:confirmed,reviewOnly,
+        explanation:explanation.slice(0,600),requirement:req};
+    }
+    function materializeSemanticAssessmentV3(c,raw,results){
+      if(!raw||String(raw.criterionId||'').trim()!==c.id||!Array.isArray(raw.checks))return null;
+      const converted=String(raw.proposal??'0').trim().match(/^([345])(?:\s*\/\s*5)?$/);
+      let proposal=converted?Number(converted[1]):null;
+      const checks=raw.checks.slice(0,60).map(k=>validateSemanticCitationV3(c,k,results)).filter(Boolean);
+      // A returned row is not a transport failure even if its citations need
+      // review. Preserve evidence, the actual AI explanation and rejection count;
+      // only an omitted or malformed criterion is eligible for network retry.
+      const count=Math.max(raw.checks.length,Math.min(60,Number(raw.returnedChecks)||0));
+      const unverified=!checks.length&&(count>0||proposal!==null||raw.responseState==='unverified');
+      if(proposal===null&&checks.some(k=>k.level===3))proposal=3;
+      const reason=String(raw.reason||'رد Gemini لا يتضمن مبررًا مفصلًا؛ يحتاج مراجعة.').trim().slice(0,1500);
+      return {version:3,sourceKey:semanticSourceKey(results),proposal,reason,checks,returnedChecks:count,
+        responseState:unverified?'unverified':checks.length?'grounded':'no_evidence'};
+    }
+    function materializeSemanticAssessment(c,raw,results){return materializeSemanticAssessmentV3(c,raw,results);}
     function currentSemanticAssessment(a,c){
       const s=a?.semanticAssessment,results=a?.results;
-      if(![1,2].includes(s?.version)||!Array.isArray(results)||s.sourceKey!==semanticSourceKey(results))return null;
-      const raw={criterionId:c.id,proposal:s.proposal,reason:s.reason,checks:s.checks};
-      return s.version===1?materializeSemanticAssessmentV1(c,raw,results):materializeSemanticAssessmentV2(c,raw,results);
+      if(![1,2,3].includes(s?.version)||!Array.isArray(results)||s.sourceKey!==semanticSourceKey(results))return null;
+      const raw={criterionId:c.id,proposal:s.proposal,reason:s.reason,checks:s.checks,returnedChecks:s.returnedChecks,responseState:s.responseState};
+      return s.version===1?materializeSemanticAssessmentV1(c,raw,results):s.version===2?materializeSemanticAssessmentV2(c,raw,results):materializeSemanticAssessmentV3(c,raw,results);
     }
     function semanticRubricAdvisory(a,c){
       const s=currentSemanticAssessment(a,c);if(!s)return null;
@@ -937,7 +991,7 @@
           const k=s.checks.find(k=>k.level===level&&k.index===i+1&&!used.has(k.file+'|'+normalizeQuote(k.quote)));
           if(k){checks.push(k);seen.add(i);used.add(k.file+'|'+normalizeQuote(k.quote));}
         }
-        return {level,checks,complete:reqs.length>0&&checks.length===reqs.length&&(s.version===1||checks.every(k=>k.typed===true)),missing:reqs.filter((_,i)=>!seen.has(i)),total:reqs.length};
+        return {level,checks,complete:reqs.length>0&&checks.length===reqs.length&&(s.version===1||checks.every(k=>k.typed===true)),missing:reqs.filter((_,i)=>!seen.has(i)||(s.version===3&&!checks.some(k=>k.index===i+1&&k.typed===true))),total:reqs.length};
       });
       let supported=null;
       for(const l of levels){if(!l.complete)break;supported=l;}
@@ -954,11 +1008,12 @@
         proposal.level===4&&proposal.checks.length>=2&&levels[0].checks.length>=1||
         proposal.level===5&&proposal.complete&&levels[1].complete);
       if(!choice&&proposal&&proposal.checks.length&&(lowerComplete||crediblePartial)){choice=proposal;kind='provisional';}
+      if(!choice&&s.version===3&&levels[0].checks.length){choice=levels[0];kind='provisional';}
       const focus=choice||levels[0],files=new Set(focus.checks.map(k=>k.file)).size;
       const visual=results.filter(r=>r.ok===true&&r.visual===true).length;
       const confidence=focus.total?Math.round(Math.min(files<=1?60:90,90*focus.checks.length/focus.total*visual/results.length)):null;
-      const reason=(kind==='supported'?'استوفى التقدير الاسترشادي شروط المستوى حسب القراءة الموثقة؛ يراجع المقوّم أصالة الشواهد. ':kind==='provisional'?'اقتراح أولي من الأدلة المقروءة، وليس حكمًا رسميًا. ':'لم يثبت مستوى قابل للاقتراح من الشواهد المقروءة. ')+s.reason+(focus.missing.length?' • ما يحتاج تحققًا: '+focus.missing.join('، '):'');
-      return {score:choice?.level??null,kind,reason,confidence,checks:focus.checks,missing:focus.missing,practice:focus.checks[0]||null,semantic:true};
+      const reason=(s.version===3&&s.responseState==='unverified'?'وصل رد Gemini، لكن لم يطابق السند المقترح اقتباسًا إيجابيًا صالحًا؛ لا تُسجّل درجة جديدة. ':kind==='supported'?'استوفى التقدير الاسترشادي شروط المستوى حسب القراءة الموثقة؛ يراجع المقوّم أصالة الشواهد. ':kind==='provisional'?'اقتراح أولي من الأدلة المقروءة، وليس حكمًا رسميًا. ':'لم يثبت مستوى قابل للاقتراح من الشواهد المقروءة. ')+s.reason+(focus.missing.length?' • ما يحتاج تحققًا: '+focus.missing.join('، '):'');
+      return {score:choice?.level??null,kind,reason,confidence,checks:focus.checks,missing:focus.missing,practice:focus.checks[0]||null,semantic:true,responseState:s.responseState};
     }
     const RUBRIC_RESPONSE_SCHEMA={type:'object',properties:{assessments:{type:'array',items:{type:'object',properties:{
       criterionId:{type:'string'},proposal:{type:'integer'},reason:{type:'string'},checks:{type:'array',items:{type:'object',properties:{
@@ -988,7 +1043,7 @@
       if(!Array.isArray(raw.assessments)){const e=Error('استجابة التقدير الموحد غير مكتملة.');e.recoverable=true;throw e;}
       const map=new Map();
       for(const {c,results} of work){
-        const candidates=raw.assessments.filter(r=>r?.criterionId===c.id);
+        const candidates=raw.assessments.filter(r=>String(r?.criterionId||'').trim()===c.id);
         if(candidates.length!==1)continue;
         const val=materializeSemanticAssessment(c,candidates[0],results);
         if(val)map.set(c.id,{semanticAssessment:val});
@@ -1141,11 +1196,12 @@
     }
     function hasReportSignatures(rec){return Object.values(rec?.reportSignatures||{}).some(Boolean);}
     function frozenAdvisory(rec){return rec?.workflowStatus==='approved'||isLocalArchived(rec)||hasReportSignatures(rec);}
-    function useLegacyAdvisory(rec){return ![5,6,7,8].includes(rec?.advisoryPolicyVersion)&&frozenAdvisory(rec);}
+    function useLegacyAdvisory(rec){return ![5,6,7,8,9].includes(rec?.advisoryPolicyVersion)&&frozenAdvisory(rec);}
     function useVersionFive(rec){return rec?.advisoryPolicyVersion===5&&frozenAdvisory(rec);}
     function useVersionSix(rec){return rec?.advisoryPolicyVersion===6&&frozenAdvisory(rec);}
     function useVersionSeven(rec){return rec?.advisoryPolicyVersion===7&&frozenAdvisory(rec);}
-    function currentAdvisoryPolicy(rec){return useLegacyAdvisory(rec)?{}:useVersionFive(rec)?{advisoryPolicyVersion:5}:useVersionSix(rec)?{advisoryPolicyVersion:6}:useVersionSeven(rec)?{advisoryPolicyVersion:7}:{advisoryPolicyVersion:8};}
+    function useVersionEight(rec){return rec?.advisoryPolicyVersion===8&&frozenAdvisory(rec);}
+    function currentAdvisoryPolicy(rec){return useLegacyAdvisory(rec)?{}:useVersionFive(rec)?{advisoryPolicyVersion:5}:useVersionSix(rec)?{advisoryPolicyVersion:6}:useVersionSeven(rec)?{advisoryPolicyVersion:7}:useVersionEight(rec)?{advisoryPolicyVersion:8}:{advisoryPolicyVersion:9};}
     // A documented intervention can support separate rubric conditions through different
     // concrete facts within the same read report. A mere plan or unmeasured activity
     // cannot prove execution or improvement. This supplements the generic matcher
@@ -1210,10 +1266,10 @@
       if(useVersionSix(rec))return base;
       const next=semanticRubricAdvisory(a,c);
       if(next?.kind==='supported'&&next.score!=null&&(base?.score==null||next.score>=base.score))return next;
-      if(next?.kind==='none'&&base?.score==null)return next;
+      if(next?.kind==='none'&&base?.score==null&&next.responseState!=='unverified')return next;
       return base;
     }
-    function advisoryReadOnly(rec){return rec?.workflowStatus==='approved'||isLocalArchived(rec)||useLegacyAdvisory(rec)||useVersionFive(rec)||useVersionSix(rec)||useVersionSeven(rec)||hasReportSignatures(rec);}
+    function advisoryReadOnly(rec){return rec?.workflowStatus==='approved'||isLocalArchived(rec)||useLegacyAdvisory(rec)||useVersionFive(rec)||useVersionSix(rec)||useVersionSeven(rec)||useVersionEight(rec)||hasReportSignatures(rec);}
     function currentAnalysis(rec,c){
       const files=rec?.attachments?.[c.id]||[],a=rec?.aiAnalyses?.[c.id];
       if(!files.length||!a||a.totalEvidence!==files.length||!Array.isArray(a.results)||a.results.length!==files.length)return null;
@@ -1260,7 +1316,7 @@
       const confirmed=recordAdvisory(rec,a,c);
       if(confirmed?.score!=null)return null;
       const semantic=semanticRubricAdvisory(a,c);
-      if(semantic)return semantic.kind==='provisional'&&semantic.score!=null?semantic:null;
+      if(semantic&&semantic.responseState!=='unverified')return semantic.kind==='provisional'&&semantic.score!=null?semantic:null;
       const p=a.auditInput?.proposal;
       if(p?.score===3&&typeof p.reason==='string'&&p.reason.trim()&&validDiscussionPassage(c,p,a,confirmed)){
         return {score:3,kind:'provisional',reason:p.reason,practice:{file:p.file,quote:p.quote},missing:confirmed?.missing||[],confidence:confirmed?.confidence};
@@ -1281,7 +1337,7 @@
       if(adv?.score!=null)return {label:adv.score+'/5',note:adv.kind==='supported'?'مدعومة • '+adv.confidence+'%':'أولية • تحتاج اعتماد المقوّم',cls:adv.kind==='supported'?'advisory-good':'advisory-provisional'};
       if(!files.length)return {label:'—',note:'لا شواهد',cls:'advisory-wait'};
       if(!a)return {label:'—',note:activeAnalysis?.teacher===rec?'بانتظار التحليل':'لم يُحلل بعد',cls:'advisory-wait'};
-      return {label:'—',note:currentSemanticAssessment(a,c)?'تم التقدير • يحتاج سندًا إضافيًا':a.semanticFailure?.sourceKey===semanticSourceKey(a.results)?'تمت القراءة • تعذر التقدير':a.results?.some(x=>x.ok)?'تمت القراءة • بانتظار التقدير':'تعذر قراءة الشواهد',cls:'advisory-wait'};
+      return {label:'—',note:currentSemanticAssessment(a,c)?.responseState==='unverified'?'وصل الرد • السند يحتاج مراجعة':currentSemanticAssessment(a,c)?'تم التقدير • يحتاج سندًا إضافيًا':a.semanticFailure?.sourceKey===semanticSourceKey(a.results)?'تمت القراءة • تعذر التقدير':a.results?.some(x=>x.ok)?'تمت القراءة • بانتظار التقدير':'تعذر قراءة الشواهد',cls:'advisory-wait'};
     }
     function auditedScore(a,c){return advisory(a,c)?.score??null;}
     function pendingSemanticWork(r,criteria=TEACHER_CRITERIA){
@@ -1302,6 +1358,18 @@
         success++;
       }
       persistLocal();
+      const counts={requested:work.length,received:success,omitted:failed,supported:0,provisional:0,unverified:0,noEvidence:0};
+      for(const {c,a} of work){
+        const assessment=currentSemanticAssessment(a,c);
+        if(assessment?.version!==SEMANTIC_RUBRIC_VERSION)continue;
+        const estimate=displayAdvisory(r,a,c);
+        if(assessment.responseState==='unverified')counts.unverified++;
+        else if(estimate?.score!=null&&estimate.kind==='supported')counts.supported++;
+        else if(estimate?.score!=null&&estimate.kind==='provisional')counts.provisional++;
+        else counts.noEvidence++;
+      }
+      // Authenticated count-only telemetry, not another model request.
+      if(typeof navigator!=='undefined')void fetch('/api/gemini',{method:'POST',headers:analysisAuthHeaders(),body:JSON.stringify({action:'rubric_diagnostics',counts})}).catch(()=>{});
       return {success,failed,requestCount:map.requestCount||1};
     }
     async function reAuditScores(){
@@ -2428,10 +2496,11 @@
                   ${adv?.score&&adv.kind==='supported'?`<span class="font-bold">مؤشر سند التحليل: ${adv.confidence}%</span>`:''}
                 </div>
                 ${adv?.score&&adv.kind==='supported'?`<div class="h-2 bg-slate-200 rounded mb-2"><div class="h-2 rounded ${adv.confidence>=70?'bg-emerald-500':'bg-amber-500'}" style="width:${adv.confidence}%"></div></div>`:''}
+                ${currentSemanticAssessment(ai,c)?.responseState==='unverified'?`<div class="bg-amber-50 border border-amber-300 rounded px-2 py-1 mb-2">وصلت استجابة Gemini، لكن السند المقترح يحتاج مراجعة بشرية. لا حاجة لإعادة طلب التقدير لمجرد هذا التنبيه.</div>`:''}
                 ${ai.semanticFailure?.sourceKey===semanticSourceKey(ai.results)?`<div class="bg-amber-50 border border-amber-300 rounded px-2 py-1 mb-2">تعذر التقدير: ${escapeHtml(ai.semanticFailure.message)}. لا يلزم إعادة قراءة الملفات؛ استكمل التقدير الموحد فقط.</div>`:''}
                 <div class="font-bold">مبرر الاقتراح: ${escapeHtml(adv?.reason||'لا تتوافر ملاحظات كافية لتحديد مستوى استرشادي؛ لا تُسجل درجة صفر أو درجة منخفضة تلقائيًا.')}</div>
                 ${adv?.practice?`<div class="mt-1 text-slate-700">الممارسة الموثقة • ${escapeHtml(ai.results?.[adv.practice.file-1]?.name||'الشاهد')}: «${escapeHtml(adv.practice.quote)}»</div>`:''}
-                ${adv?.checks?.length?`<div class="mt-2 border-t pt-2 font-semibold">متطلبات المستوى المدعومة</div>${adv.checks.map(k=>`<div class="mt-1">• ${escapeHtml(k.requirement)} — ${escapeHtml(ai.results?.[k.file-1]?.name||'الشاهد')}<div class="text-slate-600">«${escapeHtml(k.quote)}»</div>${k.explanation?`<div class="text-slate-700">${escapeHtml(k.explanation)}</div>`:''}</div>`).join('')}`:''}
+                ${adv?.checks?.length?`<div class="mt-2 border-t pt-2 font-semibold">${adv.kind==='supported'?'متطلبات المستوى المدعومة':'الأدلة المستند إليها التقدير الأولي'}</div>${adv.checks.map(k=>`<div class="mt-1">• ${escapeHtml(k.requirement)} — ${escapeHtml(ai.results?.[k.file-1]?.name||'الشاهد')}<div class="text-slate-600">«${escapeHtml(k.quote)}»</div>${k.explanation?`<div class="text-slate-700">${escapeHtml(k.explanation)}</div>`:''}</div>`).join('')}`:''}
                 <details class="mt-2"><summary class="cursor-pointer font-bold text-indigo-900">عرض تفاصيل قراءة الشواهد</summary><div class="mt-2 whitespace-pre-wrap">${escapeHtml(ai.summary.split('\n\nمبرر الدرجة الاسترشادية:')[0])}</div></details>
               </div>
             ` : ''}
@@ -2455,7 +2524,7 @@
             <span>الدرجة الاسترشادية الموزونة: ${aiWeighted} ${aiConfidence!==null?' • مؤشر السند الموزون: '+aiConfidence+'%':''} • للمناقشة فقط، مستقلة عن التقييم الرسمي.</span>
           </div>
           ${activeAnalysis?'<div class="w-full"><p id="analysisProgress" role="status" class="mb-1"></p><div class="h-2 rounded bg-slate-700"><div id="analysisBar" class="h-2 rounded bg-emerald-400" style="width:0%"></div></div></div>':''}
-          <div class="advisory-overview w-full"><div class="advisory-overview-title"><strong>الدرجات الاسترشادية التلقائية</strong><span>تم تحليل ${analyzedLevels.length} من 11 • درجة مدعومة ${aiLevels.length} من 11 • أولية ${provisionalLevels.length} • تقدير موحد ${synthesizedLevels.length}/${analyzedLevels.length}</span></div><div class="advisory-grid">${TEACHER_CRITERIA.map(c=>{const x=autoAdvisoryState(r,c);return `<div class="advisory-cell ${x.cls}"><small>${escapeHtml(c.title)}</small><strong>${x.label}</strong><small>${x.note}</small></div>`;}).join('')}</div><p>${(useLegacyAdvisory(r)||useVersionFive(r)||useVersionSix(r)||useVersionSeven(r))?'تم حفظ منهجية الاسترشاد السابقة لهذا التقرير الموقّع أو المعتمد؛ لا يعاد احتسابه حفاظًا على النسخة السابقة.':'التقدير الدلالي المتقدم يراجع معنى الشواهد مع وصف الدليل، ويميّز وثيقة الخطة عن التنفيذ والأثر. يُحفظ لكل معيار، ويستكمل فقط ما ينقص. الدرجة الأولية اقتراح للمناقشة وتظهر مع سندها وما ينقصها؛ لا تدخل في المجموع. الشرطة تعني أن لا درجة قابلة للاقتراح، لا أن الأداء صفر. الدرجات الرسمية مستقلة. للقراءات السابقة اضغط «التقدير الموحد من التحليل المحفوظ» مرة واحدة؛ لا يُعاد إرسال الملفات.'}</p></div>
+          <div class="advisory-overview w-full"><div class="advisory-overview-title"><strong>الدرجات الاسترشادية التلقائية</strong><span>تم تحليل ${analyzedLevels.length} من 11 • درجة مدعومة ${aiLevels.length} من 11 • أولية ${provisionalLevels.length} • تقدير موحد ${synthesizedLevels.length}/${analyzedLevels.length}</span></div><div class="advisory-grid">${TEACHER_CRITERIA.map(c=>{const x=autoAdvisoryState(r,c);return `<div class="advisory-cell ${x.cls}"><small>${escapeHtml(c.title)}</small><strong>${x.label}</strong><small>${x.note}</small></div>`;}).join('')}</div><p>${(useLegacyAdvisory(r)||useVersionFive(r)||useVersionSix(r)||useVersionSeven(r)||useVersionEight(r))?'تم حفظ منهجية الاسترشاد السابقة لهذا التقرير الموقّع أو المعتمد؛ لا يعاد احتسابه حفاظًا على النسخة السابقة.':'التقدير الدلالي المتقدم يراجع معنى الشواهد مع وصف الدليل، ويميّز وثيقة الخطة عن التنفيذ والأثر. يُحفظ لكل معيار، ويستكمل فقط ما ينقص. الدرجة الأولية اقتراح للمناقشة وتظهر مع سندها وما ينقصها؛ لا تدخل في المجموع. الشرطة تعني أن لا درجة قابلة للاقتراح، لا أن الأداء صفر. الدرجات الرسمية مستقلة. للقراءات السابقة اضغط «التقدير الموحد من التحليل المحفوظ» مرة واحدة؛ لا يُعاد إرسال الملفات.'}</p></div>
           <div class="w-full text-slate-200">مؤشر سند التحليل = 90 × نسبة الشروط المدعومة × نسبة القراءة البصرية، بحد أقصى 60 عند الاعتماد على شاهد واحد. ليس احتمال صحة الدرجة. لا تتحول الدرجات الأولية إلى تقييم رسمي.</div><div class="font-bold">🧾 ورقة التحقق البصري (A4): العناصر المحللة ذكيًا ${analyzedLevels.length} من ${TEACHER_CRITERIA.length}</div>
           <div class="text-emerald-300">إجمالي الشواهد المصنّفة: ${Object.values(r.attachments || {}).reduce((acc, arr) => acc + (Array.isArray(arr) ? arr.length : 0), 0)} • بانتظار التصنيف: ${unmatchedList.length}</div>
         </div>

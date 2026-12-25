@@ -18,11 +18,15 @@ fixtures={
 }
 with sync_playwright() as p:
     browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox'])
-    ctx=browser.new_context(locale='ar-SA');requests=[];errors=[]
+    ctx=browser.new_context(locale='ar-SA');requests=[];errors=[];telemetry=[]
     def route(r):
         if r.request.url==URL:r.fulfill(status=200,content_type='text/html; charset=utf-8',body=html)
         elif r.request.url==URL+'api/gemini':
-            data=r.request.post_data_json;requests.append(data);parts=data['contents'][0]['parts']
+            data=r.request.post_data_json
+            if data.get('action')=='rubric_diagnostics':
+                telemetry.append(data['counts'])
+                r.fulfill(status=200,content_type='application/json',body='{"ok":true}');return
+            requests.append(data);parts=data['contents'][0]['parts']
             assert r.request.headers['authorization']=='Bearer synthetic-role'
             if any('inlineData' in part for part in parts):
                 criteria='c_plc' if 'التفاعل مع المجتمع المهني' in parts[0]['text'] else 'c_tech'
@@ -35,7 +39,10 @@ with sync_playwright() as p:
             for it in work:
                 key=it['criterionId']
                 checks=[] if key=='c_duties' else [{'level':3,'index':i+1,'file':f['file'],'supported':True,'kind':'plan' if key=='c_lesson_plan' or key=='c_improve_results' and i==1 else 'practice','quote':f['observation'],'explanation':'الممارسة المثبتة ترتبط بالشرط مباشرة.'} for i,f in enumerate(it['files'])]
-                if key=='c_lesson_plan' and len(it['files'])==2:
+                if key=='c_assessment' and len(it['files'])==1 and 'مقترحة' in it['files'][0]['observation']:
+                    checks=[{'level':3,'index':1,'passage':1,'kind':'practice','explanation':'تحليل نتائج اختبار فعلي'},{'level':3,'index':2,'passage':1,'kind':'outcome','explanation':'نتائج الاختبار مرتبطة بالتقويم'}]
+                    assessments.append({'criterionId':key,'proposal':3,'reason':'الاختبار مثبت والتنوع يحتاج شواهد أخرى.','checks':checks})
+                elif key=='c_lesson_plan' and len(it['files'])==2:
                     checks=[{'level':3,'index':3,'passage':1,'kind':'plan','explanation':'توزيع المحتوى على الأسابيع الدراسية يثبت تغطية المنهج'}]
                     assessments.append({'criterionId':key,'proposal':0,'reason':'تغطية المحتوى مثبتة، ولم تثبت أهداف الدروس أو مراعاة الفروق.','checks':checks})
                 else:
@@ -55,6 +62,8 @@ with sync_playwright() as p:
     page.get_by_role('button',name='استكمال التحليل الناقص').click()
     page.wait_for_function("activeAnalysis===null && Object.values(state.currentTeacher.aiAnalyses).every(a=>a.semanticAssessment)")
     assert len(requests)==1
+    page.wait_for_timeout(200)
+    assert telemetry[0]['requested']==10 and telemetry[0]['received']==10 and telemetry[0]['supported']==9 and telemetry[0]['noEvidence']==1,telemetry
     head=page.locator('.advisory-overview-title').inner_text()
     assert 'درجة مدعومة 9 من 11' in head and 'تقدير موحد 10/10' in head,head
     assert page.evaluate("Object.values(state.currentTeacher.scores).every(v=>v===4)")
@@ -75,12 +84,23 @@ with sync_playwright() as p:
     r.attachments.c_lesson_plan=rows.map((_,i)=>({name:'خطة اصطناعية '+i}));r.aiAnalyses.c_lesson_plan={totalEvidence:2,results:rows.map((summary,i)=>({name:'خطة اصطناعية '+i,summary,visual:true,ok:true})),summary:'قراءتان محفوظتان'};
     state.currentTeacher=r;renderActiveTab();}""")
     page.get_by_role('button',name='التقدير الموحد من التحليل المحفوظ').click()
-    page.wait_for_function("activeAnalysis===null && state.currentTeacher.aiAnalyses.c_lesson_plan?.semanticAssessment?.version===2")
+    page.wait_for_function("activeAnalysis===null && state.currentTeacher.aiAnalyses.c_lesson_plan?.semanticAssessment?.version===3")
     assert 'أولية 1' in page.locator('.advisory-overview-title').inner_text()
     assert page.evaluate("state.currentTeacher.scores.c_lesson_plan===4")
     assert page.evaluate("displayAdvisory(state.currentTeacher,currentAnalysis(state.currentTeacher,TEACHER_CRITERIA.find(c=>c.id==='c_lesson_plan')),TEACHER_CRITERIA.find(c=>c.id==='c_lesson_plan')).missing.length===2")
     assert len(requests)==5
+    page.evaluate("""()=>{const r=newBlankTeacherRecord();r.id='mixed';r.name='معلم تجريبي';r.scores.c_assessment=4;
+    const summary='يوضح المحتوى تقريرًا لتحليل نتائج اختبار مادة العلوم متضمنًا توزيع الدرجات، المؤشرات الإحصائية، وخطة علاجية للطلاب، بالإضافة إلى آلية تنفيذ ومتابعة مقترحة. ولا يثبت المحتوى استخدام أدوات تقويم أخرى.';
+    r.attachments.c_assessment=[{name:'تقرير اصطناعي'}];r.aiAnalyses.c_assessment={totalEvidence:1,results:[{name:'تقرير اصطناعي',summary,visual:true,ok:true}],summary};state.currentTeacher=r;renderActiveTab();}""")
+    page.get_by_role('button',name='التقدير الموحد من التحليل المحفوظ').click()
+    page.wait_for_function("activeAnalysis===null && state.currentTeacher.aiAnalyses.c_assessment.semanticAssessment?.responseState==='grounded'")
+    assert 'أولية 1' in page.locator('.advisory-overview-title').inner_text()
+    assert page.evaluate("!state.currentTeacher.aiAnalyses.c_assessment.semanticFailure")
+    assert len(requests)==6
+    page.wait_for_timeout(200)
+    assert telemetry[-1]['provisional']==1 and telemetry[-1]['received']==1
     browser.close()
+    print('PASS mixed real report and proposed follow-up: provisional estimate, no retry loop, count-only actual-result telemetry')
     print('PASS curriculum-distribution reading yields an explicitly partial level-3 estimate without inventing objectives or differentiation')
     print('PASS new readings: two file reads and one joint synthesis, no per-criterion audit')
     print('PASS actual UI: ten cached criteria synthesized together once; nine supported, irrelevant certificate withheld, no files uploaded, reload no model requests, official grades unchanged')

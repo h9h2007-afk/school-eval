@@ -13,7 +13,7 @@ import leadershipScope from '../lib/leadership-scope.cjs';
 const {verifyRequestSession,safeEqual}=leadershipScope;
 
 export const maxDuration = 60;
-const PROXY_VERSION = 'evidence-quality-v8';
+const PROXY_VERSION = 'evidence-quality-v9';
 
 // ذاكرة مؤقتة داخل الحاوية لتخطي النماذج التي استنفدت حصتها اليومية (429 Daily) فورًا
 const dailyQuotaCooldown = new Map();
@@ -145,6 +145,18 @@ export default async function handler(req, res) {
         error: { message: 'صيغة الطلب المرسل للخادم غير صالحة (JSON).' }
       });
     }
+  }
+
+  if(geminiBody.action==='rubric_diagnostics'){
+    const allowed=['requested','received','omitted','supported','provisional','unverified','noEvidence'];
+    const counts=Object.create(null);
+    for(const key of allowed){
+      const n=geminiBody.counts?.[key];
+      if(!Number.isInteger(n)||n<0||n>11)return res.status(400).json({ok:false,error:'Invalid aggregate counts'});
+      counts[key]=n;
+    }
+    console.info(JSON.stringify({event:'rubric_client',...counts}));
+    return res.status(200).json({ok:true,recorded:true});
   }
 
   if (!Array.isArray(geminiBody.contents) || !geminiBody.contents.length) {

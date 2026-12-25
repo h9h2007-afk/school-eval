@@ -42,7 +42,7 @@ test('negative, filename, unrelated certificate, fabricated excerpt and duplicat
   ctx.raw={criterionId:'c_duties',proposal:3,reason:'اقتراح',checks:[
     {level:3,index:1,file:1,quote:'حضر المعلم دورة التطوير المهني.',explanation:'تفسير غير مرتبط بالممارسات الوظيفية',supported:true},
     {level:3,index:2,file:2,quote:'التزام المعلم بالمواعيد.',explanation:'استنتاج غير مثبت في الشاهد',supported:true}]};
-  assert.equal(run("materializeSemanticAssessment(TEACHER_CRITERIA[0],raw,state.currentTeacher.aiAnalyses.c_duties.results)"),null);
+  assert.equal(run("materializeSemanticAssessment(TEACHER_CRITERIA[0],raw,state.currentTeacher.aiAnalyses.c_duties.results).responseState"),"unverified");
   setup({c_plc:['شارك المعلم في لقاء مهني مع زملائه وتبادل الخبرات.']});
   ctx.raw={criterionId:'c_plc',proposal:3,reason:'مشاركة مباشرة',checks:[1,2].map(index=>({level:3,index,file:1,passage:1,supported:true,explanation:'ذات المقطع لا يثبت شرطين مستقلين'}))};
   run("state.currentTeacher.aiAnalyses.c_plc.semanticAssessment=materializeSemanticAssessment(TEACHER_CRITERIA[1],raw,state.currentTeacher.aiAnalyses.c_plc.results)");
@@ -79,7 +79,7 @@ test('curriculum distribution document is valid partial planning proof even with
 test('plan cannot be substituted for evidence of actual duty execution or measured outcomes',()=>{
   setup({c_duties:['وثيقة خطة توزيع المهام المدرسية خلال الفصل.']});
   ctx.raw={criterionId:'c_duties',proposal:3,reason:'خطة فقط',checks:[{level:3,index:1,passage:1,kind:'plan',explanation:'الوثيقة تخطيط فقط'}]};
-  assert.equal(run("materializeSemanticAssessment(TEACHER_CRITERIA[0],raw,state.currentTeacher.aiAnalyses.c_duties.results)"),null);
+  assert.equal(run("materializeSemanticAssessment(TEACHER_CRITERIA[0],raw,state.currentTeacher.aiAnalyses.c_duties.results).responseState"),"unverified");
 });
 test('partial provider response retries only missing criteria within three-request budget',async()=>{
   const data={c_plc:fixtures.c_plc,c_tech:fixtures.c_tech,c_parents:fixtures.c_parents};
@@ -93,7 +93,7 @@ test('partial provider response retries only missing criteria within three-reque
   assert.equal(calls.length,3);
   assert.deepEqual(calls[0],['c_plc','c_parents','c_tech']);
   assert.deepEqual(calls.slice(1).flat(),['c_parents','c_tech']);
-  assert.equal(run("TEACHER_CRITERIA.filter(c=>currentSemanticAssessment(state.currentTeacher.aiAnalyses[c.id],c)?.version===2).length"),3);
+  assert.equal(run("TEACHER_CRITERIA.filter(c=>currentSemanticAssessment(state.currentTeacher.aiAnalyses[c.id],c)?.version===3).length"),3);
 });
 test('signed policy v7 keeps the original v1 assessment and signature after v2 is introduced',()=>{
   setup({c_plc:fixtures.c_plc});
@@ -104,4 +104,22 @@ test('signed policy v7 keeps the original v1 assessment and signature after v2 i
   run(`state.currentTeacher.reportSignatures.teacher={signer:state.currentTeacher.name,image:'data:image/png;base64,AA==',fingerprint:'${fingerprint}'}`);
   assert(run("!!signatureCurrent(state.currentTeacher,'teacher',reportIdentity(state.currentTeacher))"));
   assert.equal(run("currentAdvisoryPolicy(state.currentTeacher).advisoryPolicyVersion"),7);
+});
+test('actual assessment report with proposed next steps is retained as partial proof, not a failed response',()=>{
+  const summary='يوضح المحتوى تقريرًا لتحليل نتائج اختبار مادة العلوم متضمنًا توزيع الدرجات، المؤشرات الإحصائية، وخطة علاجية وتنشيطية للطلاب، بالإضافة إلى آلية تنفيذ ومتابعة مقترحة. ولا يثبت المحتوى استخدام أدوات تقويم متعددة أخرى غير الاختبار.';
+  setup({c_assessment:[summary]});
+  ctx.raw={criterionId:'c_assessment',proposal:3,reason:'الاختبار وتحليل النتائج يثبتان استخدام أداة للتقويم؛ تنوع الأدوات لم يثبت.',checks:[
+    {level:3,index:1,passage:1,kind:'practice',explanation:'يوثق التقرير اختبارًا وتحليل درجات فعلية'},
+    {level:3,index:2,passage:1,kind:'outcome',explanation:'تحليل الدرجات من الاختبار'}]};
+  run("state.currentTeacher.aiAnalyses.c_assessment.semanticAssessment=materializeSemanticAssessment(TEACHER_CRITERIA.find(c=>c.id==='c_assessment'),raw,state.currentTeacher.aiAnalyses.c_assessment.results)");
+  assert.equal(run("currentSemanticAssessment(state.currentTeacher.aiAnalyses.c_assessment,TEACHER_CRITERIA.find(c=>c.id==='c_assessment')).responseState"),'grounded');
+  const result=JSON.parse(run("JSON.stringify(displayAdvisory(state.currentTeacher,currentAnalysis(state.currentTeacher,TEACHER_CRITERIA.find(c=>c.id==='c_assessment')),TEACHER_CRITERIA.find(c=>c.id==='c_assessment')))"));
+  assert.equal(result.score,3);assert.equal(result.kind,'provisional');assert.equal(run("state.currentTeacher.scores.c_assessment"),4);
+});
+test('a valid returned row with incorrect references is recorded as unverified without retries or fabricated score',async()=>{
+  setup({c_plc:fixtures.c_plc});const fake={assessments:[{criterionId:'c_plc',proposal:4,reason:'مقترح غير موثق',checks:[{level:3,index:1,passage:999,kind:'practice',explanation:'مرجع غير موجود'}]}]};let calls=mock(fake);
+  await run('reAuditScores()');
+  assert.equal(calls.length,1);assert.equal(run("state.currentTeacher.aiAnalyses.c_plc.semanticAssessment.responseState"),'unverified');
+  await run('reAuditScores()');assert.equal(calls.length,1);
+  assert.equal(run("state.currentTeacher.scores.c_plc"),4);
 });
