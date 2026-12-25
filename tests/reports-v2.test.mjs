@@ -139,3 +139,26 @@ test('complete locally supported cached readings refresh advisory without paid r
   assert.equal(run("JSON.stringify(missingEvidenceIndexes(state.currentTeacher,fixtureTech))"),'[1]');
   assert.equal(run("missingAnalysisCriteria(state.currentTeacher,false).some(c=>c.id==='c_tech')"),false);
 });
+test('signed or approved legacy record retains the existing advisory and signature fingerprint',()=>{
+  setup();
+  run(`state.currentTeacher.attachments.c_tech=[{name:'سجل 1'},{name:'سجل 2'}];
+    state.currentTeacher.aiAnalyses.c_tech={auditVersion:4,totalEvidence:2,results:[
+      {name:'سجل 1',summary:'استخدم المعلم المحاكاة الرقمية في حصص متعددة.',ok:true,visual:true},
+      {name:'سجل 2',summary:'وظف المعلم محاكاة رقمية لتوضيح المفهوم العلمي.',ok:true,visual:true}
+    ],auditInput:{checks:[]}};
+    state.currentTeacher.workflowStatus='approved';`);
+  assert.equal(run("liveAdvisory(state.currentTeacher,TEACHER_CRITERIA.find(c=>c.id==='c_tech')).score"),null);
+  const oldFingerprint=run("reportFingerprint(state.currentTeacher,reportIdentity(state.currentTeacher))");
+  run(`state.currentTeacher.reportSignatures.teacher={signer:state.currentTeacher.name,image:'data:image/png;base64,AA==',fingerprint:'${oldFingerprint}'};state.currentTeacher.workflowStatus='draft'`);
+  assert.equal(run('useLegacyAdvisory(state.currentTeacher)'),true);
+  assert.equal(run('reportFingerprint(state.currentTeacher,reportIdentity(state.currentTeacher))'),oldFingerprint);
+  assert(run("!!signatureCurrent(state.currentTeacher,'teacher',reportIdentity(state.currentTeacher))"));
+  assert(run('advisoryReadOnly(state.currentTeacher)'));
+  run("state.currentTeacher.reportSignatures={};state.currentTeacher.advisoryPolicyVersion=5");
+  assert.equal(run("liveAdvisory(state.currentTeacher,TEACHER_CRITERIA.find(c=>c.id==='c_tech')).score"),3);
+  const newFingerprint=run("reportFingerprint(state.currentTeacher,reportIdentity(state.currentTeacher))");
+  assert.notEqual(newFingerprint,oldFingerprint);
+  run(`state.currentTeacher.reportSignatures.teacher={signer:state.currentTeacher.name,image:'data:image/png;base64,AA==',fingerprint:'${newFingerprint}'};state.currentTeacher.workflowStatus='approved'`);
+  assert.equal(run('reportFingerprint(state.currentTeacher,reportIdentity(state.currentTeacher))'),newFingerprint);
+  assert(run("!!signatureCurrent(state.currentTeacher,'teacher',reportIdentity(state.currentTeacher))"));
+});
