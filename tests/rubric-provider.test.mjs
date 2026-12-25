@@ -25,3 +25,16 @@ test('rubric synthesis uses a stronger existing Gemini model, falls back on unsu
     assert(!logs.join('').includes('synthetic private'));assert(!logs.join('').includes(env.GEMINI_API_KEY));
   }finally{console.info=oldInfo;globalThis.fetch=oldFetch;for(const[k,v]of Object.entries(previous)){if(v===undefined)delete process.env[k];else process.env[k]=v}}
 });
+test('count-only rubric client diagnostics never invoke Gemini',async()=>{
+  const env={CLOUD_SESSION_SECRET:'synthetic-secret',PRINCIPAL_CODE:'fake-principal',VICE_PRINCIPAL_CODE:'fake-vp',STUDENT_VP_CODE:'fake-student',FIRST_GRADE_VP_CODE:'fake-first',SCHOOL_CODE:'fake-school',GEMINI_API_KEY:'fake-api-key'};
+  const previous=Object.fromEntries(Object.keys(env).map(k=>[k,process.env[k]]));Object.assign(process.env,env);
+  const oldFetch=globalThis.fetch,oldInfo=console.info;let logs=[];
+  globalThis.fetch=()=>{throw Error('provider must not be used')};console.info=x=>logs.push(x);
+  const body=Buffer.from(JSON.stringify({role:'principal',exp:Date.now()+60000})).toString('base64url');
+  const token=body+'.'+crypto.createHmac('sha256',env.CLOUD_SESSION_SECRET).update(body).digest('base64url');
+  try{
+    let status,payload;const response={setHeader(){},status(n){status=n;return this},json(x){payload=x;return x},end(){}};
+    await handler({method:'POST',headers:{authorization:'Bearer '+token},body:{action:'rubric_diagnostics',counts:{requested:10,received:10,omitted:0,supported:3,provisional:5,unverified:1,noEvidence:1,private:'never log this'}}},response);
+    assert.equal(status,200);assert.equal(JSON.parse(logs[0]).event,'rubric_client');assert(!logs.join('').includes('never log this'));
+  }finally{console.info=oldInfo;globalThis.fetch=oldFetch;for(const[k,v]of Object.entries(previous)){if(v===undefined)delete process.env[k];else process.env[k]=v}}
+});
