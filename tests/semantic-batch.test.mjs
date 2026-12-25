@@ -26,7 +26,7 @@ function setup(data=fixtures){
   `.replace('const rec=','var rec='));
 }
 function response(data=fixtures){
-  return {assessments:Object.entries(data).map(([criterionId,summaries])=>({criterionId,proposal:3,reason:'ممارسات موثقة في الملاحظات، والتحقق النهائي بيد المقوّم.',checks:summaries.map((quote,i)=>({level:3,index:i+1,file:i+1,supported:true,quote,explanation:'يوثق الاقتباس الممارسة المعنية بالشرط مباشرة.'}))}))};
+  return {assessments:Object.entries(data).map(([criterionId,summaries])=>({criterionId,proposal:3,reason:'ممارسات موثقة في الملاحظات، والتحقق النهائي بيد المقوّم.',checks:summaries.map((quote,i)=>({level:3,index:i+1,file:i+1,supported:true,kind:criterionId==='c_lesson_plan'||criterionId==='c_improve_results'&&i===1?'plan':'practice',quote,explanation:'يوثق الاقتباس الممارسة المعنية بالشرط مباشرة.'}))}))};
 }
 function mock(raw,fail=false){const calls=[];ctx.fetch=async(url,options)=>{calls.push({url,data:JSON.parse(options.body),headers:options.headers});return fail?new Response(JSON.stringify({error:'unavailable'}),{status:429}):new Response(JSON.stringify({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(raw)}]}}]}),{status:200});};return calls;}
 test('one cached synthesis evaluates all 11 semantic criteria without per-file uploads or official changes',async()=>{
@@ -51,14 +51,14 @@ test('negative, filename, unrelated certificate, fabricated excerpt and duplicat
 });
 test('numbered source citations resolve actual text despite harmless diacritics; reject fabricated quote',()=>{
   setup({c_plc:fixtures.c_plc});
-  ctx.raw={criterionId:'c_plc',proposal:3,reason:'مشاركة حقيقية وتبادل معرفة.',checks:[{level:3,index:1,file:1,passage:1,supported:true,explanation:'يدل السجل على تكرار اللقاءات'},{level:3,index:2,file:2,passage:2,supported:true,explanation:'يثبت نقل المعرفة بين الزملاء'}]};
+  ctx.raw={criterionId:'c_plc',proposal:3,reason:'مشاركة حقيقية وتبادل معرفة.',checks:[{level:3,index:1,file:1,passage:1,supported:true,kind:'practice',explanation:'يدل السجل على تكرار اللقاءات'},{level:3,index:2,file:2,passage:2,supported:true,kind:'practice',explanation:'يثبت نقل المعرفة بين الزملاء'}]};
   run("state.currentTeacher.aiAnalyses.c_plc.semanticAssessment=materializeSemanticAssessment(TEACHER_CRITERIA[1],raw,state.currentTeacher.aiAnalyses.c_plc.results)");
   assert.equal(run("liveAdvisory(state.currentTeacher,TEACHER_CRITERIA[1]).score"),3);
   run("state.currentTeacher.aiAnalyses.c_plc.results[0].summary='ملخص جديد'");assert.equal(run("currentSemanticAssessment(state.currentTeacher.aiAnalyses.c_plc,TEACHER_CRITERIA[1])"),null);
 });
 test('provider failure preserves all cached readings and official score; no fake completed status',async()=>{
-  setup({c_plc:fixtures.c_plc});const before=run('JSON.stringify(state.currentTeacher)');const calls=mock({},true);
-  await run('reAuditScores()');assert.equal(calls.length,1);assert.equal(run('JSON.stringify(state.currentTeacher)'),before);
+  setup({c_plc:fixtures.c_plc});const before=run('JSON.stringify([state.currentTeacher.scores,state.currentTeacher.aiAnalyses.c_plc.results])');const calls=mock({},true);
+  await run('reAuditScores()');assert.equal(calls.length,1);assert.equal(run('JSON.stringify([state.currentTeacher.scores,state.currentTeacher.aiAnalyses.c_plc.results])'),before);assert(run("state.currentTeacher.aiAnalyses.c_plc.semanticFailure.message.includes('Gemini')"));
 });
 test('old signed policy 6 remains unchanged even if a new semantic result is available',()=>{
   setup({c_plc:fixtures.c_plc});run("state.currentTeacher.advisoryPolicyVersion=6;state.currentTeacher.workflowStatus='approved'");
@@ -66,4 +66,42 @@ test('old signed policy 6 remains unchanged even if a new semantic result is ava
   ctx.raw=response({c_plc:fixtures.c_plc}).assessments[0];
   run("state.currentTeacher.aiAnalyses.c_plc.semanticAssessment=materializeSemanticAssessment(TEACHER_CRITERIA[1],raw,state.currentTeacher.aiAnalyses.c_plc.results)");
   assert.equal(run("reportFingerprint(state.currentTeacher,reportIdentity(state.currentTeacher))"),before);
+});
+test('curriculum distribution document is valid partial planning proof even without action vocabulary',()=>{
+  const summary='يثبت الشاهد وجود خطة توزيع منهج لمادة العلوم تتضمن توزيع المحتوى على الأسابيع الدراسية، ولكنه لا يثبت وجود أهداف واضحة ومحددة تراعي الفروق الفردية داخل خطط الدروس التفصيلية.';
+  setup({c_lesson_plan:[summary]});
+  ctx.raw={criterionId:'c_lesson_plan',proposal:0,reason:'يثبت توزيع المحتوى الزمني، ولا يثبت أهداف الدرس أو مراعاة الفروق.',checks:[{level:3,index:3,passage:1,kind:'plan',explanation:'وثيقة التوزيع تثبت تغطية المحتوى على أسابيع الفصل الدراسي.'}]};
+  run("state.currentTeacher.aiAnalyses.c_lesson_plan.semanticAssessment=materializeSemanticAssessment(TEACHER_CRITERIA.find(c=>c.id==='c_lesson_plan'),raw,state.currentTeacher.aiAnalyses.c_lesson_plan.results)");
+  const result=JSON.parse(run("JSON.stringify(displayAdvisory(state.currentTeacher,currentAnalysis(state.currentTeacher,TEACHER_CRITERIA.find(c=>c.id==='c_lesson_plan')),TEACHER_CRITERIA.find(c=>c.id==='c_lesson_plan')))"));
+  assert.equal(result.score,3);assert.equal(result.kind,'provisional');assert.equal(result.checks.length,1);assert.equal(result.missing.length,2);assert.equal(run("state.currentTeacher.scores.c_lesson_plan"),4);
+  assert.equal(run("liveAdvisory(state.currentTeacher,TEACHER_CRITERIA.find(c=>c.id==='c_lesson_plan')).score"),null);
+});
+test('plan cannot be substituted for evidence of actual duty execution or measured outcomes',()=>{
+  setup({c_duties:['وثيقة خطة توزيع المهام المدرسية خلال الفصل.']});
+  ctx.raw={criterionId:'c_duties',proposal:3,reason:'خطة فقط',checks:[{level:3,index:1,passage:1,kind:'plan',explanation:'الوثيقة تخطيط فقط'}]};
+  assert.equal(run("materializeSemanticAssessment(TEACHER_CRITERIA[0],raw,state.currentTeacher.aiAnalyses.c_duties.results)"),null);
+});
+test('partial provider response retries only missing criteria within three-request budget',async()=>{
+  const data={c_plc:fixtures.c_plc,c_tech:fixtures.c_tech,c_parents:fixtures.c_parents};
+  setup(data);const calls=[];
+  ctx.fetch=async(url,opts)=>{const req=JSON.parse(opts.body);const items=JSON.parse(req.contents[0].parts[0].text.split('بيانات القراءة المحفوظة: ').pop());calls.push(items.map(i=>i.criterionId));
+    const choose=calls.length===1?items.slice(0,1):items;
+    const raw=response(Object.fromEntries(choose.map(i=>[i.criterionId,data[i.criterionId]])));
+    return new Response(JSON.stringify({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(raw)}]}}]}),{status:200});
+  };
+  await run('reAuditScores()');
+  assert.equal(calls.length,3);
+  assert.deepEqual(calls[0],['c_plc','c_parents','c_tech']);
+  assert.deepEqual(calls.slice(1).flat(),['c_parents','c_tech']);
+  assert.equal(run("TEACHER_CRITERIA.filter(c=>currentSemanticAssessment(state.currentTeacher.aiAnalyses[c.id],c)?.version===2).length"),3);
+});
+test('signed policy v7 keeps the original v1 assessment and signature after v2 is introduced',()=>{
+  setup({c_plc:fixtures.c_plc});
+  ctx.raw=response({c_plc:fixtures.c_plc}).assessments[0];
+  run("state.currentTeacher.aiAnalyses.c_plc.semanticAssessment=materializeSemanticAssessmentV1(TEACHER_CRITERIA[1],raw,state.currentTeacher.aiAnalyses.c_plc.results);state.currentTeacher.advisoryPolicyVersion=7");
+  assert.equal(run("liveAdvisory(state.currentTeacher,TEACHER_CRITERIA[1]).score"),3);
+  const fingerprint=run("reportFingerprint(state.currentTeacher,reportIdentity(state.currentTeacher))");
+  run(`state.currentTeacher.reportSignatures.teacher={signer:state.currentTeacher.name,image:'data:image/png;base64,AA==',fingerprint:'${fingerprint}'}`);
+  assert(run("!!signatureCurrent(state.currentTeacher,'teacher',reportIdentity(state.currentTeacher))"));
+  assert.equal(run("currentAdvisoryPolicy(state.currentTeacher).advisoryPolicyVersion"),7);
 });
