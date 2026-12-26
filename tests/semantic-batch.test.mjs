@@ -360,3 +360,27 @@ test('40 synthetic teachers × 11 criteria resume after provider outage without 
  assert.equal(run('JSON.stringify(state.roster.map(r=>[r.scores,r.attachments,Object.values(r.aiAnalyses).map(a=>a.results),r.workflowStatus]))'),frozen);
  await run('runBatchAdvisory(true)');assert.equal(calls,41);
 });
+test('cached peer visit with documented exchange merits 3 provisional; generic attendance and planned visit do not',()=>{
+ const direct='يوضح الشاهد قيام المعلم بزيارة تبادلية لزميل وتوثيق تبادل الملاحظات والتغذية الراجعة حول سير الحصة وأساليب التدريس. لا يثبت الشاهد تكرار هذه العملية بانتظام على مستوى أوسع أو المشاركة في مجتمعات تعلم مهنية مستمرة.';
+ const attendance='يثبت الشاهد حضور لقاء تعريفي لمنسوبي المدرسة في بداية العام الدراسي. لا يثبت ممارسات محددة تتعلق بتبادل المعرفة.';
+ setup({c_plc:[attendance,direct,'يوثق الشاهد حضور المعلم لقاء تعريفيا داخل المدرسة.','صورة غلاف في التعليم.']});
+ ctx.raw={criterionId:'c_plc',proposal:0,reason:'السند يحتاج مراجعة',checks:[],responseState:'unverified'};
+ run("var pc=TEACHER_CRITERIA.find(c=>c.id==='c_plc');var pa=currentAnalysis(state.currentTeacher,pc);pa.semanticAssessment=materializeSemanticAssessmentV4(pc,raw,pa.results)");
+ const original=run('JSON.stringify([state.currentTeacher.scores,state.currentTeacher.attachments,pa.results])');
+ assert.equal(run('displayAdvisory(state.currentTeacher,pa,pc).score'),null);
+ assert.equal(run('cachedReconciliationWork(state.currentTeacher).length'),1);
+ run('pa.semanticAssessment=cachedReconciliationWork(state.currentTeacher)[0].next');
+ const graded=JSON.parse(run('JSON.stringify(displayAdvisory(state.currentTeacher,pa,pc))'));
+ assert.equal(graded.score,3);assert.equal(graded.kind,'provisional');assert.deepEqual(graded.missing,['مشاركة منتظمة']);assert.equal(graded.checks[0].file,2);
+ assert.equal(run('pa.semanticAssessment.version'),7);assert.equal(run('liveAdvisory(state.currentTeacher,pc).score'),null);
+ assert.equal(run('JSON.stringify([state.currentTeacher.scores,state.currentTeacher.attachments,pa.results])'),original);
+ assert.equal(run('cachedReconciliationWork(state.currentTeacher).length'),0);
+ for(const summary of [attendance,'خطة مقترحة لقيام المعلم بزيارة تبادلية لزميل وتوثيق تبادل الملاحظات والتغذية الراجعة حول سير الحصة.','لا يثبت الشاهد قيام المعلم بزيارة تبادلية لزميل وتوثيق تبادل الملاحظات والتغذية الراجعة.','شهادة حضور دورة عن الزيارات التبادلية وتبادل الملاحظات والتغذية الراجعة.','يوضح الشاهد قيام المعلم بزيارة تبادلية لزميل فقط.']){
+  setup({c_plc:[summary]});run("pa=currentAnalysis(state.currentTeacher,pc);pa.semanticAssessment=materializeSemanticAssessmentV4(pc,raw,pa.results)");
+  assert.equal(run('cachedReconciliationWork(state.currentTeacher).length'),0);
+  assert.equal(run('displayAdvisory(state.currentTeacher,pa,pc).score'),null);
+ }
+ setup({c_plc:[direct]});run("pa=currentAnalysis(state.currentTeacher,pc);pa.semanticAssessment=materializeSemanticAssessmentV4(pc,raw,pa.results);state.currentTeacher.workflowStatus='approved'");
+ assert.equal(run('cachedReconciliationWork(state.currentTeacher).length'),0);
+ assert.equal(run('displayAdvisory(state.currentTeacher,pa,pc).score'),null);
+});

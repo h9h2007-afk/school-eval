@@ -382,7 +382,7 @@
   <script src="/review-ui.js"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.32-manual-specialties';
+    const BUILD_VERSION = 'v2.33-cached-peer-observation';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -1092,21 +1092,43 @@
       const checks=c.id==='c_assessment'?base.checks.filter(assessmentHigherProof):base.checks;
       return {...base,version:6,checks,responseState:checks.length?'grounded':'unverified'};
     }
+    // V7: recover a narrowly grounded peer-observation practice, not regularity.
+    // Earlier semantic versions remain immutable for signed and archived reports.
+    function peerObservationBaseline(c,results){
+      if(c.id!=='c_plc')return null;
+      const p=semanticPassages(results,2).find(p=>{
+        const q=normalizeArabic(p.text);
+        return !/(?:مقترح|سوف|سيتم|يعتزم|يخطط|لم ينفذ|لم يقم|غير منفذ|لا يوجد|نموذج فارغ|خطة|ينبغي|يجب|يفترض|مثال|افتراضي|مجرد حضور)/.test(q)
+          && /(?:قيام المعلم بزياره تبادليه|قام المعلم بزياره تبادليه|نفذ المعلم زياره تبادليه|اجرى المعلم زياره تبادليه|زار المعلم زميلا|زار المعلم زميله)/.test(q)
+          && /(?:لزميل|مع زميل|زميلا|زميله|بين المعلمين)/.test(q)
+          && /(?:توثيق|وثق|وثقت|سجل|تسجيل|تقرير موثق)/.test(q)
+          && /(?:تبادل الملاحظات|ملاحظات متبادله|تبادل الخبرات|تبادل المعرفه)/.test(q)
+          && /(?:التغذيه الراجعه|اساليب التدريس|سير الحصه|ممارسات التدريس|تطوير التدريس)/.test(q);
+      });
+      return p?{level:3,index:2,file:p.file,quote:p.text,kind:'practice',typed:true,supported:true,explanation:'زيارة تبادلية منفذة موثقة مع زميل وتبادل للملاحظات المهنية؛ تثبت التعاون وتبادل المعرفة، ولا تثبت انتظام المشاركة.',requirement:SCORE_REQUIREMENTS.c_plc[3][1]}:null;
+    }
+    function materializeSemanticAssessmentV7(c,raw,results){
+      const proof=peerObservationBaseline(c,results);
+      if(!proof)return materializeSemanticAssessmentV4(c,raw,results);
+      return {version:7,sourceKey:semanticSourceKey(results),proposal:3,reason:proof.explanation,checks:[proof],returnedChecks:Math.min(60,Math.max(1,Number(raw?.returnedChecks)||0)),responseState:'grounded',providerReason:String(raw?.providerReason||raw?.reason||'').slice(0,1500)};
+    }
     function materializeSemanticAssessment(c,raw,results){
       const base=materializeSemanticAssessmentV4(c,raw,results);
+      if(base&&peerObservationBaseline(c,results)&&semanticRubricAdvisory({results,semanticAssessment:base},c)?.score==null)
+        return materializeSemanticAssessmentV7(c,raw,results);
       if(!base||!targetedBaselineEvidence(c,results).length)return base;
       const current=semanticRubricAdvisory({results,semanticAssessment:base},c);
       const invalidHigher=c.id==='c_assessment'&&base.checks.some(k=>!assessmentHigherProof(k));
       if(current?.score!=null&&!invalidHigher)return base;
       return materializeSemanticAssessmentV6(c,raw,results);
     }
-    function semanticCompleted(s){return [SEMANTIC_RUBRIC_VERSION,5,6].includes(s?.version);}
+    function semanticCompleted(s){return [SEMANTIC_RUBRIC_VERSION,5,6,7].includes(s?.version);}
 
     function currentSemanticAssessment(a,c){
       const s=a?.semanticAssessment,results=a?.results;
-      if(![1,2,3,4,5,6].includes(s?.version)||!Array.isArray(results)||s.sourceKey!==semanticSourceKey(results))return null;
+      if(![1,2,3,4,5,6,7].includes(s?.version)||!Array.isArray(results)||s.sourceKey!==semanticSourceKey(results))return null;
       const raw={criterionId:c.id,proposal:s.proposal,reason:s.reason,checks:s.checks,returnedChecks:s.returnedChecks,responseState:s.responseState,providerReason:s.providerReason};
-      return s.version===1?materializeSemanticAssessmentV1(c,raw,results):s.version===2?materializeSemanticAssessmentV2(c,raw,results):s.version===3?materializeSemanticAssessmentV3(c,raw,results):s.version===5?materializeSemanticAssessmentV5(c,raw,results):s.version===6?materializeSemanticAssessmentV6(c,raw,results):materializeSemanticAssessmentV4(c,raw,results);
+      return s.version===1?materializeSemanticAssessmentV1(c,raw,results):s.version===2?materializeSemanticAssessmentV2(c,raw,results):s.version===3?materializeSemanticAssessmentV3(c,raw,results):s.version===5?materializeSemanticAssessmentV5(c,raw,results):s.version===6?materializeSemanticAssessmentV6(c,raw,results):s.version===7?materializeSemanticAssessmentV7(c,raw,results):materializeSemanticAssessmentV4(c,raw,results);
     }
     function semanticRubricAdvisory(a,c){
       const s=currentSemanticAssessment(a,c);if(!s)return null;
@@ -2766,9 +2788,13 @@
       if(!state.roster.some(x=>x.id===r.id)&&state.currentTeacher===r)state.roster.unshift(r);
     }
     function cachedReconciliationWork(r){
-      if(advisoryReadOnly(r))return [];
+      if(advisoryReadOnly(r)||r.workflowStatus==='submitted')return [];
       return TEACHER_CRITERIA.flatMap(c=>{
         const a=currentAnalysis(r,c),old=currentSemanticAssessment(a,c);
+        if(a&&old?.version!==7&&peerObservationBaseline(c,a.results)&&displayAdvisory(r,a,c)?.score==null){
+          const next=materializeSemanticAssessmentV7(c,old||{},a.results);
+          if(next?.version===7&&semanticRubricAdvisory({...a,semanticAssessment:next},c)?.kind==='provisional')return [{c,a,next}];
+        }
         if(![4,5].includes(old?.version)||!targetedBaselineEvidence(c,a.results).length)return [];
         const invalidHigher=c.id==='c_assessment'&&old.checks.some(k=>!assessmentHigherProof(k));
         if(displayAdvisory(r,a,c)?.score!=null&&!invalidHigher)return [];
