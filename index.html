@@ -383,7 +383,7 @@
   <script src="/review-ui.js"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.41-openai-visual';
+    const BUILD_VERSION = 'v2.42-recover-witness-links';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -2464,10 +2464,26 @@
       const expires=Number(String(item?.fileGrant||'').split('.')[0]);
       return Number.isFinite(expires)&&expires>Date.now()+30000&&expires<=Date.now()+600000;
     }
+    // Legacy advisory-only cloud records omitted both the storage URL and file
+    // identifier. Recover a transient, scoped link only if the complete current
+    // criterion inventory matches the saved names and the requested title is
+    // unique on both sides. Never mutate the attachment or cached readings.
+    function legacyMidyearWitness(item,rec,files){
+      const owners=TEACHER_CRITERIA.filter(c=>(rec.attachments?.[c.id]||[]).includes(item));
+      if(owners.length!==1||!item.name||!rec.academicYear)return null;
+      const cid=owners[0].id,saved=rec.attachments[cid],current=files.filter(f=>matchWaedCriterionId(f)===cid);
+      const nameOf=f=>String(f?.title||f?.name||f?.fileName||f?.file_name||'').trim();
+      if(saved.length!==current.length||JSON.stringify(saved.map(nameOf).sort())!==JSON.stringify(current.map(nameOf).sort())||saved.filter(f=>nameOf(f)===item.name).length!==1)return null;
+      const matches=current.filter(f=>nameOf(f)===item.name&&waedMidyearObjectKey(getItemUrl(f)));
+      if(matches.length!==1)return null;
+      const f=matches[0],mime=String(f.mimeType||f.mime_type||'').toLowerCase(),size=Number(f.sizeBytes||f.size_bytes||0);
+      if(item.mimeType&&mime&&String(item.mimeType).toLowerCase()!==mime||item.sizeBytes&&size&&Number(item.sizeBytes)!==size)return null;
+      return f;
+    }
     async function refreshMidyearEvidence(item,rec,force=false){
       const teacherId=String(rec?.waedTeacherId||''),token=state.cloud.token;
       const object=waedMidyearObjectKey(getItemUrl(item)),id=String(item?.evidenceId||'');
-      if(!token||!teacherId||item?.teacherId&&String(item.teacherId)!==teacherId||!object&&!id)throw Error('سجّل الدخول بالحساب المخوّل وافتح سجل المعلم الصحيح.');
+      if(!token||!teacherId||!batchRecordInScope(rec)||item?.teacherId&&String(item.teacherId)!==teacherId)throw Error('سجّل الدخول بالحساب المخوّل وافتح سجل المعلم الصحيح.');
       let cached=midyearEvidenceLinkCache.get(rec);
       if(force||!cached||cached.token!==token||Date.now()-cached.at>90000){
         const pending=(async()=>{
@@ -2483,12 +2499,13 @@
       }
       const files=await cached.pending;
       if(state.currentTeacher!==rec||state.cloud.token!==token)throw Error('تغير السجل أو الحساب أثناء فتح الشاهد.');
-      const matches=files.filter(f=>{
+      const recovered=!object&&!id?legacyMidyearWitness(item,rec,files):null;
+      const matches=recovered?[recovered]:files.filter(f=>{
         const candidate=waedMidyearObjectKey(getItemUrl(f)),candidateId=String(f.evidenceId||f.id||'');
         return !!(candidate&&(object?candidate===object:id&&candidateId===id));
       });
       if(matches.length!==1)throw Error('لم يعد الملف مطابقًا للشاهد المحفوظ في واعد. لم يُحذف التحليل؛ راجع الملف الأصلي.');
-      const f=matches[0],fresh={...item,sourceUrl:getItemUrl(f),teacherId,fileGrant:f.fileGrant||''};
+      const f=matches[0],fresh={...item,sourceUrl:getItemUrl(f),evidenceId:String(f.evidenceId||f.id||f.evidence_id||item.evidenceId||''),teacherId,fileGrant:f.fileGrant||''};
       if(!validFileGrantTime(fresh))throw Error('تعذر الحصول على تصريح صالح لفتح الشاهد.');
       return fresh;
     }
