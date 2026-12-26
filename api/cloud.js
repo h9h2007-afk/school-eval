@@ -19,6 +19,7 @@ import advisorySync from '../lib/advisory-sync.cjs';
 import background from '../lib/advisory-background.cjs';
 import reviewReport from '../lib/review-report.cjs';
 import qrSvg from '../lib/qr.cjs';
+import draftSync from '../lib/draft-sync.cjs';
 const {finalId,readFinalWaed,makeFinalRecord}=continuity;
 const { ROLE_LABELS, roleCodes, readRoster, teacherScopeIds, assertTeacherScope, getRecordTeacher, leadershipDataset, normalizeYear, academicYear, verifyRequestSession }=leadershipScope;
 
@@ -548,7 +549,7 @@ export default async function handler(req, res) {
     // Deputies never receive or modify records outside their current verified assignment.
     // Principal remains able to reconcile legacy unlinked records.
     let scope=null;
-    if(!isPrincipal&&['pull_all','upsert_record','change_status','delete_record','list_audit_logs','start_final_record','sync_advisory','save_review_session','teacher_report_link','review_report_state'].includes(action))scope=teacherScopeIds(await readRoster(),session.role);
+    if(!isPrincipal&&['pull_all','upsert_record','change_status','delete_record','list_audit_logs','start_final_record','sync_advisory','save_review_session','teacher_report_link','review_report_state','sync_draft_scores'].includes(action))scope=teacherScopeIds(await readRoster(),session.role);
     const inScope=row=>!scope||scope.has(getRecordTeacher(row));
     const getRow=async id=>(await sbFetch(cfg,'eval_records?id=eq.'+encodeURIComponent(id)+'&select=*&limit=1'))?.[0]||null;
     async function parentIsArchived(row){
@@ -556,6 +557,25 @@ export default async function handler(req, res) {
       if(!teacher||!year||row.stage==='final')return false;
       const final=await getRow(finalId(teacher,year));
       return final?.record_json?.finalParentRecordId===row.id;
+    }
+    // Only existing editable teacher drafts: merge manual grades, never approve or re-read evidence.
+    if(action==='sync_draft_scores'){
+      const row=await getRow(String(body.recordId||''));
+      if(!row)return res.status(404).json({ok:false,error:'احفظ المسودة السحابية أولًا.'});
+      if(scope)assertTeacherScope(scope,getRecordTeacher(row));
+      const snapshot=await readRoster(),allowed=leadershipScope.scopedRoster(snapshot,session.role),teacher=allowed.find(t=>t.id===getRecordTeacher(row));
+      if(!teacher)return res.status(403).json({ok:false,error:'المعلم خارج نطاق الصلاحية.'});
+      if(await parentIsArchived(row))return res.status(409).json({ok:false,error:'السجل مؤرشف.'});
+      const result=draftSync.reconcile(row,body,teacher,snapshot.year);
+      let version=Number(row.version||1);
+      if(result.changed){
+        version++;result.next.version=version;
+        const rating=computeServerWeightedScore(result.next);
+        const saved=await sbFetch(cfg,'eval_records?id=eq.'+encodeURIComponent(row.id)+'&version=eq.'+row.version+'&workflow_status=eq.'+row.workflow_status,{method:'PATCH',prefer:'return=representation',body:JSON.stringify({version,record_json:result.next,subject:result.next.subject,weighted_score:rating.score,rating_band:rating.band,last_modified_by:session.name,last_modified_role:session.role})});
+        if(!Array.isArray(saved)||saved.length!==1)return res.status(409).json({ok:false,error:'تغيّرت نسخة السجل؛ أعد المزامنة.'});
+        await writeAuditLog(cfg,{recordId:row.id,recordName:row.teacher_name,action:'sync_draft_scores',summary:'مزامنة درجات المسودة والتخصص دون اعتماد',changes:result.changedIds.map(id=>({field:id,from:row.record_json?.scores?.[id]??null,to:result.next.scores[id]})),actorName:session.name,actorRole:session.role});
+      }
+      return res.status(200).json({ok:true,version,scores:result.next.scores,subject:result.next.subject,subjectSource:result.subjectSource,changed:result.changedIds.length,conflicts:result.conflicts,workflowStatus:row.workflow_status});
     }
     if(['save_review_session','teacher_report_link','review_report_state'].includes(action)){
       const row=await getRow(String(body.recordId||''));
@@ -731,7 +751,21 @@ export default async function handler(req, res) {
       const cleanedJson = stripHeavyBase64(incoming);
       cleanedJson.modelKey=String(incoming.modelKey||'teacher');
       cleanedJson.stage=['planning','midyear','final'].includes(incoming.stage)?incoming.stage:'midyear';
-      delete cleanedJson.reviewSession;delete cleanedJson.teacherRelease;
+      delete cleanedJson.reviewSession;delete cleanedJson.teacherRelease;delete cleanedJson.draftScoreSyncBase;delete cleanedJson.draftScoreSyncConflicts;
+      if(draftSync.canEdit(existing)){
+        const old=existing.record_json?.scores||{},next=cleanedJson.scores||{};
+        for(const [id,score] of Object.entries(old)){
+          if(!draftSync.valid(score))continue;
+          if(next[id]!==score&&Number(incoming.version)!==Number(existing.version)&&incoming.draftScoreSyncBase?.[id]!==score)
+            return res.status(409).json({ok:false,error:'تعارض درجات يدوية؛ استخدم مزامنة المسودات قبل الحفظ.'});
+          if(!draftSync.valid(next[id])){
+            if(Object.values(cleanedJson.reportSignatures||{}).some(Boolean))return res.status(409).json({ok:false,error:'درجات سحابية غير موجودة في النسخة الموقعة؛ حدّث السجل قبل التوقيع.'});
+            next[id]=score;
+          }
+        }
+        cleanedJson.scores=next;
+        if(!String(cleanedJson.subject||'').trim()||cleanedJson.subject==='غير محدد')cleanedJson.subject=existing.subject||existing.record_json?.subject||'';
+      }
       if(reviewReport.isMid(existing)&&reviewReport.valid(existing)&&reviewReport.digest(cleanedJson)===reviewReport.digest(existing.record_json))cleanedJson.reviewSession=existing.record_json.reviewSession;
       if(existing?.stage==='final'){
         for(const key of ['finalParentRecordId','finalArchiveId','finalWaedEvaluationId','finalArchivedAt'])cleanedJson[key]=existing.record_json?.[key];
@@ -778,7 +812,7 @@ export default async function handler(req, res) {
       const rowPayload = {
         id: String(incoming.id),
         teacher_name: String(incoming.name).trim(),
-        subject: String(incoming.subject || '').trim(),
+        subject: String(cleanedJson.subject || '').trim(),
         model_key: String(incoming.modelKey || 'teacher'),
         stage: ['planning', 'midyear', 'final'].includes(incoming.stage) ? incoming.stage : 'midyear',
         workflow_status: safeStatus,
