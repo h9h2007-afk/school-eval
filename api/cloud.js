@@ -645,9 +645,11 @@ export default async function handler(req, res) {
         const snapshot=await readRoster();assertTeacherScope(teacherScopeIds(snapshot,session.role),incoming.waedTeacherId);
         const prepared=durable.previewFor(record,job,snapshot);
         if(!prepared||!fallback.select(prepared,Object.keys(job.sources)))throw Object.assign(Error('لا توجد مقاطع آمنة كافية أو تجاوز ملخص الشواهد حد التجربة.'),{status:409});
-        if(preview){reviewed={digest:prepared.digest,text:prepared.preview,configured:fallback.configured()};return null;}
-        if(!fallback.verifyProof(body.fallbackProof,cfg.sessionSecret,session.role))throw Object.assign(Error('اختبر اتصال OpenAI ببيانات اصطناعية أولًا ضمن مدة التجربة.'),{status:409});
+        const mode=second?'second-opinion':'fallback';
+        if(preview){reviewed={digest:prepared.digest,text:prepared.preview,configured:fallback.configured(),reviewTicket:fallback.issueReviewTicket(cfg.sessionSecret,session.role,incoming.id,mode,prepared.digest)};return null;}
         if(prepared.digest!==body.fallbackDigest)throw Object.assign(Error('تغيرت القراءات أو التنقيح؛ اعرض المقاطع مجددًا قبل الموافقة.'),{status:409});
+        if(!fallback.configured())throw Object.assign(Error('اتصال OpenAI غير مهيأ أو انتهت مدة المفتاح المحدود.'),{status:409});
+        if(!fallback.verifyReviewTicket(body.reviewTicket,cfg.sessionSecret,session.role,incoming.id,mode,prepared.digest)&&!fallback.verifyProof(body.fallbackProof,cfg.sessionSecret,session.role))throw Object.assign(Error('انتهت صلاحية معاينة المقاطع؛ افتحها مجددًا ثم وافق على الإرسال.'),{status:409});
         return {...job,paidConsent:{digest:prepared.digest,keyTag:fallback.keyTag(cfg.sessionSecret),approvedAt:new Date().toISOString(),role:session.role},paidPending:second||[429,503,504].includes(job.lastStatus),...(job.state==='waiting'?{nextAt:new Date().toISOString()}:{}),updatedAt:new Date().toISOString()};
       };
       const publish=async job=>{

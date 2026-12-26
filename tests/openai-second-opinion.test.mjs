@@ -119,3 +119,47 @@ test('expired paid execution lease requires review without issuing a second paid
  const out=await durable.consume({message:{recordId:r.id,jobId:q.id},query:db.query,roster:async()=>snapshot,provider:async()=>{calls++},paidReady:()=>true,paidProvider:async()=>{calls++}});
  assert.equal(calls,0);assert.equal(out.state,'review');assert.equal(db.get().record_json.advisoryQueue.state,'review');
 });
+
+test('single OpenAI completion also covers an unfinished Gemini synthesis; no new reading required',()=>{
+ const r=fixture();delete r.aiAnalyses.c_duties.semanticAssessment;
+ assert(durable.pending(r).some(w=>w.c.id==='c_duties'));
+ assert(durable.secondWork(r).some(w=>w.c.id==='c_duties'));
+ assert(!durable.secondWork(r).some(w=>w.c.id==='c_plc'));
+});
+
+test('main teacher view pulls a valid cloud second opinion automatically even when its rubric policy version is lower',async()=>{
+ const local=fixture(),remote=structuredClone(local),c=criterion('c_strategies'),a=remote.aiAnalyses.c_strategies;
+ // Completed ungraded prior assessment can use a newer policy revision.
+ local.aiAnalyses.c_strategies.semanticAssessment={...local.aiAnalyses.c_strategies.semanticAssessment,version:8};
+ local.aiAnalyses.c_strategies.semanticFailure={sourceKey:sync.sourceKey(a.results),message:'old failure'};
+ a.semanticAssessment=engine.parseRubricReply([{c,results:a.results}],JSON.stringify({assessments:[result(c.id,a.results)]})).get(c.id).semanticAssessment;
+ a.openaiSecondOpinion={sourceKey:sync.sourceKey(a.results),at:new Date().toISOString(),outcome:'grade-supported'};
+ remote.advisoryQueue={state:'review',completed:4,newGrades:1,updatedAt:new Date().toISOString()};
+ const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8'),js=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(m=>m[1]).join('\n');
+ const ctx=vm.createContext({console,Intl,URL,Date,Response,Uint8Array,setTimeout,clearTimeout,window:{location:{origin:'https://fixture.invalid'},addEventListener(){}},document:{addEventListener(){},getElementById:()=>null,querySelector:()=>null},localStorage:{getItem(){return null},setItem(){}},fetch:()=>{throw Error('no network')}});
+ vm.runInContext(js,ctx);ctx.local=local;ctx.remote=remote;
+ vm.runInContext("state.cloud.token='synthetic';state.cloud.user={role:'principal'};state.cloud.scopeValidated=true;state.currentTeacher=local;state.roster=[structuredClone(local)];state.activeTab='eval';",Object.assign(ctx,{structuredClone}));
+ ctx.fetch=async()=>Response.json({ok:true,records:[remote]});
+ await vm.runInContext('refreshDurableQueue(true)',ctx);
+ const actual=vm.runInContext("autoAdvisoryState(state.currentTeacher,TEACHER_CRITERIA.find(c=>c.id==='c_strategies'))",ctx);
+ assert.equal(actual.label,'3/5');assert.equal(local.aiAnalyses.c_strategies.semanticFailure,undefined);
+ assert.deepEqual(local.scores,remote.scores);
+});
+
+test('one confirmation from the selected teacher page queues OpenAI without synthetic probe or second teacher selection',async()=>{
+ const r=fixture(),html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8'),js=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(m=>m[1]).join('\n');
+ const nodes=[],calls=[];
+ const make=tag=>{const e={tag,style:{},children:[],append(...c){this.children.push(...c)},setAttribute(){},remove(){this.removed=true}};nodes.push(e);return e;};
+ const body=make('body');
+ const ctx=vm.createContext({console,Intl,URL,Date,Response,Uint8Array,setTimeout,clearTimeout,window:{location:{origin:'https://fixture.invalid'},addEventListener(){},confirm(){throw Error('unexpected confirmation')}},document:{body,addEventListener(){},getElementById:()=>null,querySelector:()=>null,createElement:make,createTextNode:x=>x},localStorage:{getItem(){return null},setItem(){}},fetch:()=>{throw Error('no network')}});
+ vm.runInContext(js,ctx);ctx.fixture=r;
+ vm.runInContext("state.cloud.token='synthetic';state.cloud.user={role:'principal'};state.cloud.scopeValidated=true;state.currentTeacher=fixture;state.roster=[fixture];state.activeTab='eval';",ctx);
+ ctx.fetch=async(url,opts)=>{const b=JSON.parse(opts.body);calls.push(b);return Response.json(b.action==='preview_openai_advisory'?{ok:true,preview:{text:'synthetic redacted reading',digest:'digest',configured:true,reviewTicket:'ticket'},conflicts:[],aiAnalyses:r.aiAnalyses}:{ok:true,advisoryQueue:{state:'queued',expiresAt:new Date(Date.now()+60000).toISOString()},deliveryConfirmed:true,aiAnalyses:r.aiAnalyses})};
+ await vm.runInContext("previewOpenAITrial('second-opinion',state.currentTeacher)",ctx);
+ const checkbox=nodes.find(n=>n.type==='checkbox'),submit=nodes.find(n=>n.textContent==='استكمال التقدير الآن');
+ assert(submit.disabled);checkbox.checked=true;checkbox.onchange();assert.equal(submit.disabled,false);
+ await submit.onclick();
+ assert.deepEqual(calls.map(x=>x.action),['preview_openai_advisory','enqueue_advisory']);
+ assert.equal(calls[1].reviewTicket,'ticket');assert.equal(calls[1].record.id,r.id);
+ assert.equal(r.advisoryQueue.state,'queued');
+});
