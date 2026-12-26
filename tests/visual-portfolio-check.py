@@ -1,5 +1,5 @@
 """Offline Chromium: reports, actual PDF/image pages, no live records or AI."""
-import base64, io, json, os, subprocess, tempfile
+import base64, io, json, os, subprocess, tempfile, time
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 from reportlab.pdfgen import canvas
@@ -13,12 +13,22 @@ im=Image.new('RGB',(600,400),'#ddeee6');ImageDraw.Draw(im).rectangle((20,20,580,
 with sync_playwright() as p:
     browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox'])
     ctx=browser.new_context(viewport={'width':1280,'height':900},locale='ar-SA')
-    network=[];errors=[]
+    network=[];errors=[]; waed_calls=[]
+    teacher="00000000-0000-4000-8000-000000000001"; object_url="https://fixture.supabase.co/storage/v1/object/sign/teacher-review-evidence/review/fixture/file.pdf"
     def route(r):
         path=r.request.url.removeprefix(URL)
         if r.request.url==URL:r.fulfill(status=200,content_type='text/html; charset=utf-8',body=(ROOT/'index.html').read_bytes())
         elif r.request.url.startswith(URL) and path in ['vendor/pdfjs/pdf.min.mjs','vendor/pdfjs/pdf.worker.min.mjs','review-ui.js','review-ui.css']:
             r.fulfill(status=200,content_type='text/css' if path.endswith('.css') else 'application/javascript',body=(ROOT/path).read_bytes())
+        elif path=='api/waed':
+            body=r.request.post_data_json;waed_calls.append(body['action'])
+            assert body['teacherId']==teacher
+            assert r.request.headers.get('authorization')=='Bearer synthetic-role'
+            if body['action']=='get_teacher_evidence':
+                r.fulfill(status=200,content_type='application/json',body=json.dumps({'ok':True,'data':{'ok':True,'academicYear':'1448/1449هـ','teacher':{'id':teacher},'items':[{'criterionTitle':'أداء الواجبات الوظيفية','files':[{'name':'شاهد سحابي تجريبي','mimeType':'application/pdf','signedUrl':object_url+'?token=fresh','fileGrant':str(int(time.time()*1000)+580000)+'.new','evidenceId':'synthetic-ev'}]}]}}))
+            elif body['action']=='fetch_file':
+                assert body['url']==object_url+'?token=fresh';r.fulfill(status=200,content_type='application/pdf',body=base64.b64decode(pdf))
+            else:raise AssertionError(body)
         elif r.request.url.startswith('https://cdn.tailwindcss.com'):
             r.fulfill(status=200,content_type='application/javascript',body="document.head.insertAdjacentHTML('beforeend','<style>.hidden{display:none!important}.flex{display:flex}.flex-wrap{flex-wrap:wrap}.gap-2{gap:.5rem}</style>')")
         else:network.append(r.request.url);r.abort()
@@ -32,13 +42,18 @@ with sync_playwright() as p:
     assert q("()=>document.querySelectorAll('#reportPaper .report-overview-table tbody tr').length===11")
     page.select_option('#reportMode','detailed');assert q("()=>document.querySelectorAll('#reportPaper .report-reason').length===11")
     page.select_option('#reportMode','portfolio')
-    page.locator('#preparePortfolioButton').click()
+    # Selecting the portfolio is sufficient; no extra button click.
     page.wait_for_function("portfolioState&&!portfolioState.loading",timeout=45000)
     print(q("()=>({failed:portfolioState.failed,entries:Object.fromEntries(Object.entries(portfolioState.entries).map(([k,v])=>[k,{pages:v.pages.length,error:v.error}]))})"))
     assert q("()=>portfolioState.entries['c_duties:0'].pages.length===3&&portfolioState.entries['c_duties:1'].pages.length===1&&portfolioState.failed===1")
+    page.wait_for_function("[...document.querySelectorAll('#reportPaper .portfolio-image')].every(i=>i.complete&&i.naturalWidth>0)")
     assert q("()=>document.querySelectorAll('#reportPaper .portfolio-image').length===4&&[...document.querySelectorAll('.portfolio-pair')].every(x=>x.children.length<=2)")
     assert q("()=>document.querySelector('#reportPaper').textContent.includes('ليست ملفات شواهد')")
     assert q("()=>[...document.querySelectorAll('#reportPaper .portfolio-image')].every(i=>i.complete&&i.naturalWidth>0)")
+    # Two portrait panels next to one another in normal preview and print.
+    for media in ['screen','print']:
+        page.emulate_media(media=media)
+        assert q("()=>{const pair=document.querySelector('.portfolio-pair');const [a,b]=[...pair.children].map(x=>x.getBoundingClientRect());const box=pair.querySelector('img').getBoundingClientRect();return Math.abs(a.top-b.top)<3&&a.left>b.left&&box.height>box.width*1.3}")
     out=Path(tempfile.mkdtemp(prefix='reports-v3-pdf-'))
     page.emulate_media(media='print')
     for mode in ['portfolio','summary','detailed']:
@@ -55,5 +70,16 @@ with sync_playwright() as p:
     assert q("()=>portfolioState===null"),'leaving portfolio releases rendered pages'
     assert q("()=>JSON.stringify(state.currentTeacher)")==before,'report must not edit record'
     assert not any('example.invalid/private' in u or '/api/' in u for u in network),network
+    # Repeat the exact automatic entry point with a scoped Waed file whose grant expired.
+    page.emulate_media(media='screen')
+    page.evaluate("""([teacher,url])=>{closeModal('reportModal');const r=newBlankTeacherRecord();r.name='معلم سحابي تجريبي';r.id='fixture';r.waedTeacherId=teacher;r.academicYear='1448هـ';r.attachments.c_duties=[{name:'شاهد سحابي تجريبي',mimeType:'application/pdf',sourceUrl:url+'?token=old',evidenceId:'synthetic-ev',teacherId:teacher,fileGrant:'1.old'}];state.cloud.token='synthetic-role';state.cloud.user={name:'Synthetic',role:'student_vp'};state.cloud.scopeValidated=true;state.cloud.allowedTeacherIds=[teacher];state.currentTeacher=r;state.roster=[r];syncTopSummary();openReport();}""",[teacher,object_url])
+    linked_before=q("()=>JSON.stringify(state.currentTeacher)")
+    page.select_option('#reportMode','portfolio')
+    page.wait_for_function("portfolioState&&!portfolioState.loading",timeout=45000)
+    assert q("()=>portfolioState.failed===0&&portfolioState.entries['c_duties:0'].pages.length===3")
+    assert waed_calls==['get_teacher_evidence','fetch_file'],waed_calls
+    assert q("()=>JSON.stringify(state.currentTeacher)")==linked_before
+    page.evaluate("()=>closeModal('reportModal')")
+    assert q("()=>portfolioState===null&&!document.querySelector('#reportPaper img')")
     assert not errors,errors
     print('PDF output',out)
