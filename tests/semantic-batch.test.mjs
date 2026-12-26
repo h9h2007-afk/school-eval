@@ -190,3 +190,58 @@ test('cached observable parent communication and learner analysis still receive 
   assert.equal(run("state.currentTeacher.scores[id]"),4);
  }
 });
+
+function batchSetup(){
+  run(`state.cloud={...state.cloud,token:'role-session',user:{role:'evaluator'},scopeValidated:true,allowedTeacherIds:['a','b','c','d']};
+    batchFilter.stage='midyear';batchFilter.search='';batchFilter.onlyPending=false;
+    var makeBatchRec=(id,quotes,status='draft')=>{const r=newBlankTeacherRecord();r.id=id;r.waedTeacherId=id;r.name='Teacher '+id;r.workflowStatus=status;r.scores.c_plc=2;
+    r.attachments.c_plc=quotes.map((q,i)=>({name:'evidence '+i}));if(quotes.length)r.aiAnalyses.c_plc={totalEvidence:quotes.length,results:quotes.map((summary,i)=>({name:'evidence '+i,visual:true,ok:true,summary})),summary:'cached'};
+    return r;};
+    var ra=makeBatchRec('a',['شارك المعلم في لقاءات مهنية أسبوعية خلال عدة أسابيع.','قدم المعلم لزملائه طرقًا مجربة وتبادل الأدوات معهم.']);
+    var rb=makeBatchRec('b',['نظم المعلم أنشطة مهنية للزملاء في المدرسة.','قدم المعلم ورش نقل الخبرات لفريق المادة.','طور المعلم حلولًا مشتركة مع الزملاء وطبقها.']);
+    state.roster=[ra,rb,makeBatchRec('c',[]),makeBatchRec('d',['سجل معتمد'],'approved'),makeBatchRec('outside',['لا يرسل'])];state.currentTeacher=JSON.parse(JSON.stringify(ra));`);
+}
+test('batch uses only cached scoped editable records; separate teacher scores and no repeat requests',async()=>{
+  batchSetup();
+  const before=run('JSON.stringify(state.roster.map(r=>[r.scores,r.attachments,Object.values(r.aiAnalyses).map(a=>a.results)]))');
+  const calls=[];
+  ctx.fetch=async(url,opts)=>{const req=JSON.parse(opts.body);calls.push({url,req});
+    const items=JSON.parse(req.contents[0].parts[0].text.split('بيانات القراءة المحفوظة: ').pop());
+    assert.equal(items.length,1);assert.equal(req.contents[0].parts.length,1);assert(!req.contents[0].parts[0].inlineData);
+    assert.equal(items[0].criterionId,'c_plc');const level=calls.length===1?3:4;
+    const quotes=level===3?fixtures.c_plc:['نظم المعلم أنشطة مهنية للزملاء في المدرسة.','قدم المعلم ورش نقل الخبرات لفريق المادة.','طور المعلم حلولًا مشتركة مع الزملاء وطبقها.'];
+    const raw={assessments:[{criterionId:'c_plc',proposal:level,reason:'موثق',checks:quotes.map((quote,i)=>({level,index:i+1,file:i+1,quote,kind:'practice',explanation:'يوثق الشرط'}))}]};
+    return new Response(JSON.stringify({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(raw)}]}}]}));
+  };
+  assert.equal(run('batchViewRows().length'),4);
+  await run('runBatchAdvisory(true)');
+  assert.equal(calls.length,2);
+  assert.equal(run('batchRecordSummary(state.roster[0]).criteria[1].score'),3);
+  assert.equal(run('batchRecordSummary(state.roster[1]).criteria[1].score'),4);
+  assert.equal(run('batchRecordSummary(state.currentTeacher).criteria[1].score'),3);
+  assert.equal(run('JSON.stringify(state.roster.map(r=>[r.scores,r.attachments,Object.values(r.aiAnalyses).map(a=>a.results)]))'),before);
+  assert.equal(run('batchRun.success'),2);
+  await run('runBatchAdvisory(true)');assert.equal(calls.length,2);
+});
+test('batch stops at provider quota without altering next teacher',async()=>{
+  batchSetup();const calls=mock({},true);await run('runBatchAdvisory(true)');
+  assert.equal(calls.length,1);assert.equal(run('!!state.roster[1].aiAnalyses.c_plc.semanticAssessment'),false);
+  assert.equal(run('batchRecordSummary(state.roster[1]).pending'),1);
+  assert.equal(run('activeAnalysis'),null);
+});
+test('batch aborts on revoked session without committing responses',async()=>{
+  batchSetup();ctx.fetch=async()=>{run("state.cloud.token='changed'");return new Response(JSON.stringify({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(response({c_plc:fixtures.c_plc}))}]}}]}));};
+  await run('runBatchAdvisory(true)');assert.equal(run('!!state.currentTeacher.aiAnalyses.c_plc.semanticAssessment'),false);assert.equal(run('activeAnalysis'),null);
+});
+test('batch flags uniform grades without altering them and renders dashboard controls',()=>{
+  batchSetup();setup(fixtures);ctx.raw=response();run("for(const row of raw.assessments){const c=TEACHER_CRITERIA.find(x=>x.id===row.criterionId);const a=state.currentTeacher.aiAnalyses[c.id];a.semanticAssessment=materializeSemanticAssessment(c,row,a.results)}");
+  assert.equal(run('batchRecordSummary(state.currentTeacher).uniform'),true);
+  assert.equal(run('batchRecordSummary(state.currentTeacher).distribution[2]'),11);
+  assert.match(html,/استكمال التقدير الجماعي من القراءات المحفوظة/);
+});
+test('dashboard renders scoped teacher names and actionable controls',()=>{
+  batchSetup();const root={innerHTML:''};const prev=ctx.document.getElementById;
+  ctx.document.getElementById=id=>id==='tabContent'?root:null;
+  try{run("state.activeTab='batch';renderBatchDashboard()");assert.match(root.innerHTML,/Teacher a/);assert.doesNotMatch(root.innerHTML,/Teacher outside/);assert.match(root.innerHTML,/توزيع الدرجات الاسترشادية/);assert.match(root.innerHTML,/onclick="runBatchAdvisory\(\)" /);assert.match(root.innerHTML,/بانتظار التقدير/);}
+  finally{ctx.document.getElementById=prev;run("state.activeTab='eval'");}
+});
