@@ -245,3 +245,55 @@ test('dashboard renders scoped teacher names and actionable controls',()=>{
   try{run("state.activeTab='batch';renderBatchDashboard()");assert.match(root.innerHTML,/Teacher a/);assert.doesNotMatch(root.innerHTML,/Teacher outside/);assert.match(root.innerHTML,/توزيع الدرجات الاسترشادية/);assert.match(root.innerHTML,/onclick="runBatchAdvisory\(\)" /);assert.match(root.innerHTML,/بانتظار التقدير/);}
   finally{ctx.document.getElementById=prev;run("state.activeTab='eval'");}
 });
+
+const reconcileFixture={
+ c_parents:['يوثق التقرير التواصل المنتظم عند الحاجة من خلال إشعار ولي الأمر بدرجات الاختبارات والواجبات.','يثبت الشاهد إرسال الخطة الأسبوعية لولي الأمر بشكل واضح في بداية كل أسبوع.'],
+ c_assessment:['يوثق الشاهد استخدام أدوات تقويم متنوعة ومناسبة مثل سلالم التقدير وقوائم الرصد في حصص مادة دراسية.','أظهر التقرير استخدام أدوات تقويم عبر منصة تعليمية مع تقديم تغذية راجعة لتعزيز نواتج التعلم وتصحيح المفاهيم.']
+};
+test('reconcile missing baseline from two independent cached facts without adopting unsupported Gemini higher narrative',()=>{
+ for(const [id,quotes] of Object.entries(reconcileFixture)){
+  setup({[id]:quotes});ctx.id=id;ctx.raw={criterionId:id,proposal:4,reason:'ادعاء تحقق المستوى الرابع دون اقتباسات',checks:[]};
+  run("var rc=TEACHER_CRITERIA.find(c=>c.id===id);var aa=state.currentTeacher.aiAnalyses[id];aa.semanticAssessment=materializeSemanticAssessmentV4(rc,raw,aa.results)");
+  assert.equal(run("displayAdvisory(state.currentTeacher,aa,rc).score"),null);
+  assert.equal(run("cachedReconciliationWork(state.currentTeacher).length"),1);
+  const before=run("JSON.stringify([state.currentTeacher.scores,aa.results,state.currentTeacher.attachments])");
+  run("aa.semanticAssessment=cachedReconciliationWork(state.currentTeacher)[0].next");
+  assert.equal(run("currentSemanticAssessment(aa,rc).version"),5);
+  assert.equal(run("displayAdvisory(state.currentTeacher,aa,rc).score"),3);
+  assert.equal(run("displayAdvisory(state.currentTeacher,aa,rc).kind"),id==='c_parents'?'supported':'provisional');
+  assert.equal(run("displayAdvisory(state.currentTeacher,aa,rc).reason.includes('ادعاء تحقق المستوى الرابع')"),false);
+  assert.equal(run("currentSemanticAssessment(aa,rc).providerReason"),ctx.raw.reason);
+  assert.equal(run("pendingSemanticWork(state.currentTeacher).length"),0);
+  assert.equal(run("JSON.stringify([state.currentTeacher.scores,aa.results,state.currentTeacher.attachments])"),before);
+ }
+});
+test('reconciliation does not use future plans, negative findings, mere model claims, or unrelated evidence',()=>{
+ for(const [id,quotes] of Object.entries({
+ c_parents:['خطة تواصل منتظم عند الحاجة من خلال إشعار ولي الأمر بدرجات الاختبارات، دون تنفيذ مثبت.','لا يثبت الشاهد إرسال الخطة الأسبوعية لولي الأمر بشكل واضح في بداية كل أسبوع.'],
+ c_assessment:['سوف يتم استخدام أدوات تقويم متنوعة ومناسبة مثل سلالم التقدير وقوائم الرصد.','شهادة حضور دورة تدريبية عن أدوات التقويم.']
+ })){
+ setup({[id]:quotes});ctx.id=id;ctx.raw={criterionId:id,proposal:5,reason:'جميع الشروط متحققة',checks:[]};
+ run("var rc=TEACHER_CRITERIA.find(c=>c.id===id);var aa=state.currentTeacher.aiAnalyses[id];aa.semanticAssessment=materializeSemanticAssessment(rc,raw,aa.results)");
+ assert.equal(run("displayAdvisory(state.currentTeacher,aa,rc).score"),null);
+ assert.equal(run("cachedReconciliationWork(state.currentTeacher).length"),0);
+ }
+});
+test('explicit scoped local reconciliation skips frozen records and makes no network requests',()=>{
+ batchSetup();ctx.f=reconcileFixture;run(`for(const r of [state.roster[0],state.roster[1],state.roster[3],state.roster[4]]){
+  for(const [id,quotes] of Object.entries(f)){
+   const c=TEACHER_CRITERIA.find(c=>c.id===id);
+   r.attachments[id]=quotes.map((q,i)=>({name:'evidence '+i}));
+   const results=quotes.map((summary,i)=>({name:'evidence '+i,visual:true,ok:true,summary}));
+   r.aiAnalyses[id]={totalEvidence:results.length,results,semanticAssessment:materializeSemanticAssessmentV4(c,{criterionId:id,proposal:4,reason:'اقتراح أعلى',checks:[]},results)};
+  }
+ }state.currentTeacher=JSON.parse(JSON.stringify(state.roster[0]));`);
+ let calls=0;ctx.fetch=()=>{calls++;throw Error('no network permitted');};
+ const before=run("JSON.stringify([state.roster[3],state.roster[4],state.roster.map(r=>r.scores)])");
+ run('reconcileCachedBatch()');
+ assert.equal(calls,0);
+ assert.equal(run("state.roster[0].aiAnalyses.c_parents.semanticAssessment.version"),5);
+ assert.equal(run("state.roster[1].aiAnalyses.c_assessment.semanticAssessment.version"),5);
+ assert.equal(run("state.currentTeacher.aiAnalyses.c_parents.semanticAssessment.version"),5);
+ assert.equal(run("JSON.stringify([state.roster[3],state.roster[4],state.roster.map(r=>r.scores)])"),before);
+ run('reconcileCachedBatch()');assert.equal(calls,0);
+});
