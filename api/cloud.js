@@ -631,15 +631,15 @@ export default async function handler(req, res) {
       return res.status(200).json({ok:true,cancelled});
     }
     if(action==='sync_advisory'||action==='enqueue_advisory'||action==='preview_openai_advisory'){
-      const enqueue=action==='enqueue_advisory',preview=action==='preview_openai_advisory',paid=enqueue&&typeof body.fallbackDigest==='string';
+      const enqueue=action==='enqueue_advisory',preview=action==='preview_openai_advisory',paid=enqueue&&typeof body.fallbackDigest==='string',second=(preview||paid)&&body.fallbackMode==='second-opinion';
       if((enqueue||preview)&&process.env.VERCEL_ENV!=='production')return res.status(503).json({ok:false,error:'تعمل قائمة التقدير في الإنتاج فقط.'});
       const incoming=advisorySync.cleanPayload(body.record,{allowPending:enqueue||preview});
       // Only the authenticated server can register jobs; client JSON never sets job metadata.
       let reviewed=null;
       const admit=async record=>{
         if(!enqueue&&!preview)return null;
-        const job=durable.makeJob(record,session.role,incoming);
-        if(!job)return null;
+        const job=second?durable.makeSecondJob(record,session.role,incoming):durable.makeJob(record,session.role,incoming);
+        if(!job){if(second&&durable.active(record.advisoryQueue))throw Object.assign(Error('انتظر انتهاء المهمة الحالية قبل طلب رأي ثانٍ.'),{status:409});return null;}
         if(!paid&&!preview)return job;
         if(job.state==='running'||job.paidAttempted)throw Object.assign(Error('المهمة جارية أو سبق إجراء محاولة احتياطية؛ لم يتغير شيء.'),{status:409});
         const snapshot=await readRoster();assertTeacherScope(teacherScopeIds(snapshot,session.role),incoming.waedTeacherId);
@@ -648,7 +648,7 @@ export default async function handler(req, res) {
         if(preview){reviewed={digest:prepared.digest,text:prepared.preview,configured:fallback.configured()};return null;}
         if(!fallback.verifyProof(body.fallbackProof,cfg.sessionSecret,session.role))throw Object.assign(Error('اختبر اتصال OpenAI ببيانات اصطناعية أولًا ضمن مدة التجربة.'),{status:409});
         if(prepared.digest!==body.fallbackDigest)throw Object.assign(Error('تغيرت القراءات أو التنقيح؛ اعرض المقاطع مجددًا قبل الموافقة.'),{status:409});
-        return {...job,paidConsent:{digest:prepared.digest,keyTag:fallback.keyTag(cfg.sessionSecret),approvedAt:new Date().toISOString(),role:session.role},paidPending:[429,503,504].includes(job.lastStatus),...(job.state==='waiting'?{nextAt:new Date().toISOString()}:{}),updatedAt:new Date().toISOString()};
+        return {...job,paidConsent:{digest:prepared.digest,keyTag:fallback.keyTag(cfg.sessionSecret),approvedAt:new Date().toISOString(),role:session.role},paidPending:second||[429,503,504].includes(job.lastStatus),...(job.state==='waiting'?{nextAt:new Date().toISOString()}:{}),updatedAt:new Date().toISOString()};
       };
       const publish=async job=>{
         if(!job)return false;
@@ -877,6 +877,10 @@ export default async function handler(req, res) {
         const prior=existing.record_json||{};
         for(const [cid,a] of Object.entries(prior.aiAnalyses||{})){
           const current=cleanedJson.aiAnalyses?.[cid],oldVersion=a?.semanticAssessment?.version,newVersion=current?.semanticAssessment?.version;
+          if(a?.openaiSecondOpinion&&a.openaiSecondOpinion.sourceKey===advisorySync.sourceKey(a.results)&&advisorySync.fileKey(prior.attachments?.[cid])===advisorySync.fileKey(cleanedJson.attachments?.[cid])&&(!current?.results?.length||advisorySync.sourceKey(current.results)===a.openaiSecondOpinion.sourceKey)){
+            if(advisorySync.frozen(cleanedJson)&&JSON.stringify(current?.semanticAssessment)!==JSON.stringify(a.semanticAssessment))return res.status(409).json({ok:false,error:'الرأي الاسترشادي السحابي أحدث؛ اسحب السجل قبل التوقيع.'});
+            cleanedJson.aiAnalyses={...(cleanedJson.aiAnalyses||{}),[cid]:a};continue;
+          }
           // Keep the raw source of an explicitly queued criterion if a legacy
           // client saves the same files without their reading summaries.
           if(durable.active(prior.advisoryQueue)&&prior.advisoryQueue.sources?.[cid]&&a?.results?.length&&!current?.results?.length&&advisorySync.fileKey(prior.attachments?.[cid])===advisorySync.fileKey(cleanedJson.attachments?.[cid])){

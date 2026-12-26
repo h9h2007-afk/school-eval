@@ -23,6 +23,6 @@ export default new QueueClient().handleNodeCallback(async message=>{
  const cfg=getEnvConfig();
  if(!cfg.supabaseUrl||!cfg.serviceKey)throw Error('advisory queue storage unavailable');
  const result=await durable.consume({message,query:(path,options)=>sbFetch(cfg,path,options),roster:()=>scope.readRoster(),provider,paidProvider:async selected=>{const result=await fallback.callOpenAI(selected);console.info('openai-advisory',JSON.stringify({status:result.status,usage:result.usage||null}));return result;},paidReady:q=>fallback.configured()&&q.paidConsent?.keyTag===fallback.keyTag(cfg.sessionSecret)});
- console.info('advisory-queue',JSON.stringify({state:result.state||'skipped',completed:result.completed||0,retryAfter:result.retryAfter||0,provider:result.provider||null}));
+ console.info('advisory-queue',JSON.stringify({state:result.state||'skipped',completed:result.completed||0,newGrades:result.newGrades||0,retryAfter:result.retryAfter||0,provider:result.provider||null}));
  if(result.retryAfter)throw Object.assign(Error('advisory retry scheduled'),{retryAfter:result.retryAfter});
 },{visibilityTimeoutSeconds:120,retry:(error,metadata)=>metadata.deliveryCount>=9?{acknowledge:true}:{afterSeconds:Math.max(20,Math.min(3600,Number(error?.retryAfter)||180))}});
