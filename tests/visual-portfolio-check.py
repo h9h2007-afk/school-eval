@@ -17,7 +17,7 @@ with sync_playwright() as p:
     teacher="00000000-0000-4000-8000-000000000001"; object_url="https://fixture.supabase.co/storage/v1/object/sign/teacher-review-evidence/review/fixture/file.pdf"
     def route(r):
         path=r.request.url.removeprefix(URL)
-        if r.request.url==URL:r.fulfill(status=200,content_type='text/html; charset=utf-8',body=(ROOT/'index.html').read_bytes())
+        if r.request.url==URL:r.fulfill(status=200,content_type='text/html; charset=utf-8',body=(ROOT/'index.html').read_text().replace('PORTFOLIO_FILE_TIMEOUT_MS=45000','PORTFOLIO_FILE_TIMEOUT_MS=3500'))
         elif r.request.url.startswith(URL) and path in ['vendor/pdfjs/pdf.min.mjs','vendor/pdfjs/pdf.worker.min.mjs','review-ui.js','review-ui.css']:
             r.fulfill(status=200,content_type='text/css' if path.endswith('.css') else 'application/javascript',body=(ROOT/path).read_bytes())
         elif path=='api/waed':
@@ -81,5 +81,22 @@ with sync_playwright() as p:
     assert q("()=>JSON.stringify(state.currentTeacher)")==linked_before
     page.evaluate("()=>closeModal('reportModal')")
     assert q("()=>portfolioState===null&&!document.querySelector('#reportPaper img')")
+    # A hung first conversion must not block later files. Run real PDF/image
+    # processing for the healthy items and simulate a non-settling renderer for one.
+    page.evaluate("""([pdf,png])=>{state.cloud.token='';state.cloud.user=null;const r=newBlankTeacherRecord();r.id='hung-fixture';r.name='اختبار مهلة المعاينة';r.attachments.c_duties=[{name:'ملف بطيء',base64:pdf,mimeType:'application/pdf'},{name:'ملف تالٍ',base64:png,mimeType:'image/png'},{name:'ملف ثالث',base64:pdf,mimeType:'application/pdf'}];state.currentTeacher=r;state.roster=[r];syncTopSummary();openReport();window.__portfolioTestOriginal=renderPortfolioFile;window.__portfolioTestCalls=[];window.__portfolioTestStall=true;renderPortfolioFile=(item,...args)=>{window.__portfolioTestCalls.push(item.name);return item.name==='ملف بطيء'&&window.__portfolioTestStall?new Promise(()=>{}):window.__portfolioTestOriginal(item,...args);};}""",[pdf,png])
+    before=q("()=>JSON.stringify(state.currentTeacher)")
+    page.select_option('#reportMode','portfolio')
+    page.wait_for_function("portfolioState&&portfolioState.entries['c_duties:1']?.pages.length===1&&portfolioState.entries['c_duties:2']?.pages.length===3",timeout=15000)
+    # The next two files loaded despite the blocked first file.
+    page.wait_for_function("portfolioState&&!portfolioState.loading",timeout=15000)
+    assert q("()=>portfolioState.failed===1&&portfolioState.finished===3&&portfolioState.entries['c_duties:0'].error.includes('مهلة')")
+    assert q("()=>document.querySelector('#preparePortfolioButton').textContent.includes('المتعذر فقط')")
+    page.evaluate("()=>window.__portfolioTestStall=false")
+    page.locator('#preparePortfolioButton').click()
+    page.wait_for_function("portfolioState&&!portfolioState.loading",timeout=15000)
+    assert q("()=>portfolioState.failed===0&&portfolioState.finished===3&&portfolioState.entries['c_duties:0'].pages.length===3")
+    assert q("()=>window.__portfolioTestCalls.filter(x=>x==='ملف بطيء').length===2&&window.__portfolioTestCalls.filter(x=>x!=='ملف بطيء').length===2")
+    assert q("()=>JSON.stringify(state.currentTeacher)")==before
     assert not errors,errors
+    print('PASS hung first file timed out, later files rendered, retry only failed')
     print('PDF output',out)
