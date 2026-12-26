@@ -13,3 +13,13 @@ test('portfolio pairs pages by criterion and never exposes raw URL or bytes in H
 test('linked portfolio requires current validated teacher scope',()=>{setup();run("state.currentTeacher.waedTeacherId='linked';state.cloud.token='fixture';state.cloud.user={role:'student_vp'};state.cloud.scopeValidated=false;state.cloud.allowedTeacherIds=['linked']");assert.equal(run("portfolioAuthorized(state.currentTeacher)"),false);run("state.cloud.scopeValidated=true");assert.equal(run("portfolioAuthorized(state.currentTeacher)"),true);run("state.cloud.allowedTeacherIds=['other']");assert.equal(run("portfolioAuthorized(state.currentTeacher)"),false);});
 test('portfolio key compares exact attachment metadata and bytes without serializing them',()=>{setup();run("globalThis.snapshotKey=portfolioKey(state.currentTeacher)");assert.equal(run("samePortfolioKey(snapshotKey,state.currentTeacher)"),true);run("state.currentTeacher.attachments.c_duties[0].base64='other!'");assert.equal(run("samePortfolioKey(snapshotKey,state.currentTeacher)"),false);});
 test('a non-settling file is bounded and its controller is aborted',async()=>{ctx.AbortController=AbortController;const result=run("globalThis.controller=new AbortController();portfolioWithDeadline(()=>new Promise(()=>{}),controller,15)");await assert.rejects(result,/مهلة/);assert.equal(run("controller.signal.aborted"),true);});
+test('dominant rotated PDF text rotates in the readable direction; ambiguous and scanned content stay unchanged',()=>{
+ const vertical=(ang)=>({str:'Synthetic document text for orientation',transform:[Math.cos(ang),Math.sin(ang),-Math.sin(ang),Math.cos(ang),0,0]});
+ ctx.fixture=[vertical(Math.PI/2),vertical(Math.PI/2),vertical(Math.PI/2)];
+ assert.equal(run("portfolioTextRotation(fixture,[1,0,0,-1,0,842])"),90);
+ ctx.fixture=[vertical(-Math.PI/2),vertical(-Math.PI/2),vertical(-Math.PI/2)];
+ assert.equal(run("portfolioTextRotation(fixture,[1,0,0,-1,0,842])"),-90);
+ ctx.fixture=[vertical(0),vertical(Math.PI/2),vertical(Math.PI/2)];
+ assert.equal(run("portfolioTextRotation(fixture,[1,0,0,-1,0,842])"),0);
+ assert.equal(run("portfolioTextRotation([],[1,0,0,-1,0,842])"),0);
+});
