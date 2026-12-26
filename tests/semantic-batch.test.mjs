@@ -316,3 +316,22 @@ test('does not equate tracking once or feedback to students with ongoing trackin
  assert.equal(run("currentSemanticAssessment(aa,rc).checks.some(k=>k.level===4&&[2,3].includes(k.index))"),false);
  assert.equal(run("assessmentHigherProof({level:4,index:3,quote:'عدل المعلم طريقة التدريس بناء على نتائج التقويم الموثقة'})"),true);
 });
+test('cloud advisory automatic reconciliation syncs both stages and never sends official fields or file payloads',async()=>{
+ batchSetup();ctx.f=reconcileFixture;run(`for(const [i,r] of [state.roster[0],state.roster[1]].entries()){
+ r.stage=i?'final':'midyear';r.academicYear='1448هـ';
+ const id=i?'c_assessment':'c_parents',quotes=f[id],c=TEACHER_CRITERIA.find(c=>c.id===id);
+ r.attachments[id]=quotes.map((q,j)=>({name:'synthetic '+j,teacherId:r.waedTeacherId,evidenceId:'fixture '+j,base64:'PRIVATE_BYTES',sourceUrl:'https://example.invalid/private'}));
+ const results=quotes.map((summary,j)=>({name:'synthetic '+j,visual:true,ok:true,summary}));
+ r.aiAnalyses[id]={totalEvidence:results.length,results,semanticAssessment:materializeSemanticAssessmentV4(c,{criterionId:id,proposal:4,reason:'اقتراح أعلى',checks:[]},results)};
+ }state.currentTeacher=JSON.parse(JSON.stringify(state.roster[0]));`);
+ const calls=[];
+ ctx.fetch=async(url,opt)=>{const body=JSON.parse(opt.body);calls.push(body);assert.equal(url,'/api/cloud');if(body.action==='pull_all')return Response.json({ok:true,scopeTeacherIds:['a','b','c','d'],records:[]});
+ assert.equal(body.action,'sync_advisory');assert(!('scores' in body.record));assert(!JSON.stringify(body).includes('PRIVATE_BYTES'));assert(!JSON.stringify(body).includes('example.invalid/private'));return Response.json({ok:true,changed:1,conflicts:[],aiAnalyses:body.record.aiAnalyses});
+ };
+ await run('syncAllAdvisoryCloud()');
+ assert.equal(calls.filter(c=>c.action==='sync_advisory').length,2);
+ assert.equal(run('state.roster[0].aiAnalyses.c_parents.semanticAssessment.version'),6);
+ assert.equal(run('state.roster[1].aiAnalyses.c_assessment.semanticAssessment.version'),6);
+ assert.equal(run('state.roster[0].scores.c_plc'),2);
+ assert.match(run('advisoryCloudStatus'),/2 سجل مؤكد/);
+});
