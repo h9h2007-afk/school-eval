@@ -179,3 +179,24 @@ test('completed OpenAI record shows preliminary grades at top independently of o
  assert.equal(vm.runInContext('computeSummary().rated',ctx),0);
  await vm.runInContext('openTeacherAdvisoryAction()',ctx);assert.equal(scrolled,1);
 });
+
+test('completed visual source is displayed as reviewed and is not requeued, without assigning a grade',()=>{
+ const r=fixture(),a=r.aiAnalyses.c_duties;
+ delete a.semanticAssessment;
+ a.openaiVisual={sourceKey:engine.semanticSourceKey(a.results),fileKey:sync.fileKey(r.attachments.c_duties)};
+ assert(!durable.pending(r).some(w=>w.c.id==='c_duties'));
+ assert(!durable.secondWork(r).some(w=>w.c.id==='c_duties'));
+ for(const w of durable.secondWork(r))w.a.openaiSecondOpinion={sourceKey:sync.sourceKey(w.results)};
+ r.openaiVisualTrial={state:'done',read:9,grades:0};
+ const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8'),js=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(m=>m[1]).join('\n');
+ const ctx=vm.createContext({console,Intl,URL,Date,Response,Uint8Array,setTimeout,clearTimeout,window:{location:{origin:'https://fixture.invalid'},addEventListener(){}},document:{addEventListener(){},getElementById:()=>null,querySelector:()=>null},localStorage:{getItem(){return null},setItem(){}},fetch:()=>{throw Error('no network')}});
+ vm.runInContext(js,ctx);ctx.fixture=r;
+ vm.runInContext("state.cloud.token='synthetic';state.cloud.user={role:'principal'};state.cloud.scopeValidated=true;state.currentTeacher=fixture;state.roster=[fixture];",ctx);
+ assert.equal(vm.runInContext("autoAdvisoryState(fixture,TEACHER_CRITERIA.find(c=>c.id==='c_duties')).note",ctx),'قرأ OpenAI • يحتاج سندًا إضافيًا');
+ assert.equal(vm.runInContext('teacherAdvisoryAction(fixture).mode',ctx),'view');
+ assert.match(vm.runInContext('teacherAdvisoryAction(fixture).note',ctx),/9 شاهد، 0 درجات جديدة/);
+ assert.equal(vm.runInContext('batchRecordSummary(fixture).secondOpinion',ctx),0);
+ a.results[0].summary+=' معلومات جديدة';
+ assert(durable.pending(r).some(w=>w.c.id==='c_duties'));
+ assert(durable.secondWork(r).some(w=>w.c.id==='c_duties'));
+});
