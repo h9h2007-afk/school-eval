@@ -228,6 +228,25 @@ export default async function handler(req, res) {
     }
   }
 
+  // One lightweight authorization for a single teacher's portrait preview batch.
+  // No new access is granted: each URL must pass the existing proxy origin check
+  // and role-bound, teacher-bound grant verification. Return indexes only, no URLs.
+  if (action === 'authorize_preview_files') {
+    const tid=String(body.teacherId||'').trim(),files=body.files;
+    if(!tid||!Array.isArray(files)||!files.length||files.length>40)return res.status(400).json({ok:false,error:'طلب معاينة غير صالح.'});
+    try{if(!principal)assertTeacherScope(teacherScopeIds(await readRoster(),session.role),tid)}
+    catch(e){return res.status(e.status||503).json({ok:false,error:e.message})}
+    const allowed=[];
+    for(let i=0;i<files.length;i++){
+      const f=files[i],url=String(f?.url||'').trim();
+      if(!url||!isAllowedWaedFileUrl(url,bridgeUrl)||!verifyFileGrant(url,tid,session.role,f?.fileGrant))continue;
+      let parsed;try{parsed=new URL(url)}catch{continue}
+      if(parsed.username||parsed.password||!parsed.pathname.startsWith('/storage/v1/object/sign/teacher-review-evidence/'))continue;
+      allowed.push(i);
+    }
+    return res.status(200).json({ok:true,allowed});
+  }
+
   if (action === 'fetch_file') {
     const fileUrl = String(body.url || '').trim();
     if(!principal&&!verifyFileGrant(fileUrl,String(body.teacherId||''),session.role,body.fileGrant)){

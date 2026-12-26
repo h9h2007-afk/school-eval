@@ -13,7 +13,7 @@ im=Image.new('RGB',(600,400),'#ddeee6');ImageDraw.Draw(im).rectangle((20,20,580,
 with sync_playwright() as p:
     browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox'])
     ctx=browser.new_context(viewport={'width':1280,'height':900},locale='ar-SA')
-    network=[];errors=[]; waed_calls=[]
+    network=[];errors=[]; waed_calls=[]; direct_calls=[]; direct_fail=False; deny_preview=False
     teacher="00000000-0000-4000-8000-000000000001"; object_url="https://fixture.supabase.co/storage/v1/object/sign/teacher-review-evidence/review/fixture/file.pdf"
     def route(r):
         path=r.request.url.removeprefix(URL)
@@ -26,9 +26,16 @@ with sync_playwright() as p:
             assert r.request.headers.get('authorization')=='Bearer synthetic-role'
             if body['action']=='get_teacher_evidence':
                 r.fulfill(status=200,content_type='application/json',body=json.dumps({'ok':True,'data':{'ok':True,'academicYear':'1448/1449هـ','teacher':{'id':teacher},'items':[{'criterionTitle':'أداء الواجبات الوظيفية','files':[{'name':'شاهد سحابي تجريبي','mimeType':'application/pdf','signedUrl':object_url+'?token=fresh','fileGrant':str(int(time.time()*1000)+580000)+'.new','evidenceId':'synthetic-ev'}]}]}}))
+            elif body['action']=='authorize_preview_files':
+                assert body['files'][0]['url']==object_url+'?token=fresh'
+                r.fulfill(status=403 if deny_preview else 200,content_type='application/json',body=json.dumps({'ok':not deny_preview,'allowed':[] if deny_preview else [0]}))
             elif body['action']=='fetch_file':
                 assert body['url']==object_url+'?token=fresh';r.fulfill(status=200,content_type='application/pdf',body=base64.b64decode(pdf))
             else:raise AssertionError(body)
+        elif r.request.url==object_url+'?token=fresh':
+            direct_calls.append(r.request.url)
+            assert not r.request.headers.get('authorization')
+            r.fulfill(status=503 if direct_fail else 200,headers={'access-control-allow-origin':'*','content-type':'application/pdf'},body=base64.b64decode(pdf))
         elif r.request.url.startswith('https://cdn.tailwindcss.com'):
             r.fulfill(status=200,content_type='application/javascript',body="document.head.insertAdjacentHTML('beforeend','<style>.hidden{display:none!important}.flex{display:flex}.flex-wrap{flex-wrap:wrap}.gap-2{gap:.5rem}</style>')")
         else:network.append(r.request.url);r.abort()
@@ -77,7 +84,21 @@ with sync_playwright() as p:
     page.select_option('#reportMode','portfolio')
     page.wait_for_function("portfolioState&&!portfolioState.loading",timeout=45000)
     assert q("()=>portfolioState.failed===0&&portfolioState.entries['c_duties:0'].pages.length===3")
-    assert waed_calls==['get_teacher_evidence','fetch_file'],waed_calls
+    assert waed_calls==['get_teacher_evidence','authorize_preview_files'],waed_calls
+    assert len(direct_calls)==1,direct_calls
+    # CORS/transport problem on the approved direct path uses the existing verified proxy.
+    direct_fail=True
+    page.locator('#preparePortfolioButton').click()
+    page.wait_for_function("portfolioState&&!portfolioState.loading",timeout=45000)
+    assert q("()=>portfolioState.failed===0&&portfolioState.entries['c_duties:0'].pages.length===3")
+    assert waed_calls[-2:]==['authorize_preview_files','fetch_file'],waed_calls
+    assert len(direct_calls)==2,direct_calls
+    deny_preview=True
+    page.locator('#preparePortfolioButton').click()
+    page.wait_for_function("portfolioState&&!portfolioState.loading",timeout=45000)
+    assert q("()=>portfolioState.failed===1&&portfolioState.entries['c_duties:0'].error.includes('صلاحية')")
+    assert waed_calls[-1]=='authorize_preview_files' and len(direct_calls)==2,waed_calls
+    deny_preview=False
     assert q("()=>JSON.stringify(state.currentTeacher)")==linked_before
     page.evaluate("()=>closeModal('reportModal')")
     assert q("()=>portfolioState===null&&!document.querySelector('#reportPaper img')")
