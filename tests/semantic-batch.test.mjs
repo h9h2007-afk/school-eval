@@ -335,3 +335,8 @@ test('cloud advisory automatic reconciliation syncs both stages and never sends 
  assert.equal(run('state.roster[0].scores.c_plc'),2);
  assert.match(run('advisoryCloudStatus'),/2 سجل مؤكد/);
 });
+test('legacy year confirmation affects only the chosen editable record',()=>{
+ batchSetup();run(`for(const r of [state.roster[0],state.roster[1]]){r.academicYear='';const c=TEACHER_CRITERIA.find(c=>c.id==='c_plc'),a=r.aiAnalyses.c_plc;a.semanticAssessment=materializeSemanticAssessmentV4(c,{criterionId:c.id,proposal:3,reason:'تجريبي',checks:[]},a.results);}state.currentTeacher=JSON.parse(JSON.stringify(state.roster[0]));state.schoolMeta.academicYear='1448هـ';`);
+ const before=run('JSON.stringify(state.roster.map(x=>x.scores))');run("confirmLegacyAdvisoryYear('a')");
+ assert.equal(run('state.roster[0].academicYear'),'1448هـ');assert.equal(run('state.currentTeacher.academicYear'),'1448هـ');assert.equal(run('state.roster[1].academicYear'),'');assert.equal(run('JSON.stringify(state.roster.map(x=>x.scores))'),before);
+});
