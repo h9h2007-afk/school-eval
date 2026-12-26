@@ -244,6 +244,15 @@
     .portfolio-rotate-tools button:disabled{opacity:.5}
     .portfolio-image{display:block;width:100%;aspect-ratio:210/297;height:auto;object-fit:contain;object-position:center;background:#f4f7f7}
     .portfolio-placeholder{aspect-ratio:210/297;display:grid;place-content:center;text-align:center;color:#52647b;background:#f4f7f7;padding:8px}
+
+    .growth-objective{border:1px solid #dce9e5;border-radius:8px;padding:12px;margin:9px 0;background:#fff}
+    .growth-objective summary{cursor:pointer;color:#165f50;font-size:14px}
+    .growth-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
+    .growth-fields label{display:flex;flex-direction:column;gap:6px;min-width:0}
+    .growth-fields span{font-size:13px;line-height:1.55}
+    .growth-fields select,.growth-fields textarea{width:100%;border:1px solid #c9d8e1;border-radius:6px;padding:8px;background:#fff}
+    .growth-note{grid-column:1/-1}.growth-bar-row{margin:10px 0;font-size:13px}
+    @media(max-width:640px){.growth-fields{grid-template-columns:1fr}}
     .comprehensive-index{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:12px 0 8px}
     .comprehensive-index div{border:1px solid #dce9e5;border-right:4px solid #126b50;padding:8px;background:#f7faf9;border-radius:6px;font-weight:600}
     .professional-draft{border-right:4px solid #16866c;padding:8px 12px;margin:8px 0;background:#f7faf9;border-radius:6px}
@@ -297,7 +306,7 @@
         <button type="button" data-tab="batch" onclick="switchTab('batch')" class="nav-item"><span class="nav-icon">▤</span>التقدير الجماعي</button>
         <button type="button" data-tab="eval" onclick="switchTab('eval')" class="nav-item" aria-current="page"><span class="nav-icon">▦</span>التقييم والشواهد</button>
         <button type="button" data-tab="gaps" onclick="switchTab('gaps')" class="nav-item"><span class="nav-icon">◉</span>الفجوات والتميز</button>
-        <button type="button" data-tab="idp" onclick="switchTab('idp')" class="nav-item"><span class="nav-icon">↗</span>خطة التطوير الفردية</button>
+        <button type="button" data-tab="idp" onclick="switchTab('idp')" class="nav-item"><span class="nav-icon">↗</span>التطوير المهني</button>
       </nav></div>
       <div><div class="nav-title">السجلات والأدوات</div><nav class="nav-group">
         <button type="button" onclick="openModal('waedImportModal')" class="nav-item"><span class="nav-icon">↓</span>استيراد واعد</button>
@@ -430,7 +439,7 @@
   <script src="/review-ui.js"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.53-print-plan';
+    const BUILD_VERSION = 'v2.54-professional-growth';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -2096,7 +2105,7 @@
       durableStatus='';
       persistLocal();
       syncTopSummary();
-      renderActiveTab();
+      renderActiveTab();if(state.activeTab==='idp'&&growthContext())void loadProfessionalProgress();
     }
 
     function unwrapWaedPayload(resp) {
@@ -3539,10 +3548,77 @@
       root.innerHTML='<div class="leadership-panel"><div class="card leadership-filters"><label>مرحلة التقييم<select aria-label="مرحلة التقدير الجماعي" '+disabled+' onchange="setBatchFilter(&#39;stage&#39;,this.value)"><option value="midyear" '+(batchFilter.stage==='midyear'?'selected':'')+'>المراجعة النصف سنوية</option><option value="final" '+(batchFilter.stage==='final'?'selected':'')+'>التقييم النهائي</option></select></label><label>بحث بالاسم أو التخصص<input aria-label="بحث المعلمين" value="'+h(batchFilter.search)+'" '+disabled+' onchange="setBatchFilter(&#39;search&#39;,this.value)"></label><label><input type="checkbox" '+disabled+' '+(batchFilter.onlyPending?'checked':'')+' onchange="setBatchFilter(&#39;onlyPending&#39;,this.checked)"> بانتظار التقدير فقط</label><button class="primary-button" onclick="enqueueDurableBatch()" '+(busy||!eligible.length?'disabled':'')+'>بدء التقدير الجماعي في الخلفية</button><button class="secondary-button" onclick="runBatchAdvisory()" '+(busy||!eligible.some(x=>!queueActive(x.record))?'disabled':'')+'>استكمال التقدير الجماعي من القراءات المحفوظة (فوري)</button><button class="secondary-button" onclick="previewOpenAITrial()" '+(busy||eligible.length!==1?'disabled':'')+'>تجربة OpenAI الاحتياطية (معلم واحد)</button><button class="primary-button" onclick="previewOpenAIVisual()" '+(busy||!state.currentTeacher||!batchRecordInScope(state.currentTeacher)||advisoryReadOnly(state.currentTeacher)||state.currentTeacher.openaiVisualTrial||!visualCandidateCount(state.currentTeacher)?'disabled':'')+'>تحليل شواهد المعلم المختار عبر OpenAI</button><button class="primary-button" onclick="previewOpenAITrial(&#39;second-opinion&#39;)" '+(busy||rows.filter(x=>!x.locked&&!queueActive(x.record)&&x.secondOpinion>0).length!==1?'disabled':'')+'>رأي ثانٍ OpenAI للعناصر بلا درجة</button><button class="secondary-button" onclick="cancelDurableBatch()" '+(busy||!rows.some(x=>queueActive(x.record))?'disabled':'')+'>إيقاف قائمة الانتظار</button><button class="secondary-button" onclick="refreshDurableQueue(true)" '+disabled+'>تحديث حالة القائمة</button><button class="secondary-button" onclick="reconcileCachedBatch()" '+(busy||!repairCount?'disabled':'')+'>تسوية تعارضات السند محليًا ('+n(repairCount)+')</button><button class="secondary-button" onclick="syncAllAdvisoryCloud()" '+disabled+'>مزامنة التقدير الآن</button><button class="secondary-button" onclick="runCloudBackgroundNow()" '+disabled+'>فحص سحابي الآن</button><button class="secondary-button" onclick="openModal(&#39;cloudModal&#39;)" '+disabled+'>المزامنة السحابية</button>'+(activeAnalysis?.kind==='batch'?'<button class="secondary-button" onclick="stopAnalysis()">إيقاف بعد الطلب الجاري</button>':'')+'</div><div class="card"><p>تُستكمل المعايير المقروءة بصريًا التي لم يصلها التقدير الموحد الحالي فقط. زر الخلفية يشغّل المهام السحابية بعد التسجيل حتى مع إغلاق الصفحة؛ المتعثر يؤجل تلقائيًا بحد محاولات محدد. الملفات التي لم تُقرأ تحتاج قراءة أولية منفصلة. السجلات الموقّعة والمعتمدة والمؤرشفة للعرض دون تعديل. تتم التسوية تلقائيًا عند فتح المنصة، وتعمل مهمة التسوية المحلية السحابية اليومية بين ٥ و٦ صباحًا بتوقيت السعودية على القراءات المزامنة فقط دون استدعاء Gemini؛ والقراءات المحلية تُرفع عند فتح المنصة. لا تُعاد قراءة الملفات ولا تتغير الدرجات الرسمية.</p><p role="status"><strong>'+h(durableStatus)+'</strong> · '+n(rows.filter(x=>queueActive(x.record)).length)+' مهام نشطة · '+n(rows.filter(x=>x.record.advisoryQueue?.state==='done').length)+' مكتملة · '+n(rows.filter(x=>x.record.advisoryQueue?.state==='review').length)+' تحتاج مراجعة</p><p role="status">'+h(advisoryCloudToken===state.cloud.token?advisoryCloudStatus:'')+'</p>'+(run?'<p role="status"><strong>'+h(run.message)+'</strong> · '+n(run.done)+' من '+n(run.total)+' معيار · ناجح '+n(run.success)+' · متعذر '+n(run.failed)+(run.currentName?' · '+h(run.currentName):'')+'</p><div class="leadership-bar"><i style="width:'+(run.total?Math.round(run.done/run.total*100):0)+'%"></i></div>':'')+'</div><div class="leadership-cards">'+kpi('السجلات المعروضة',rows.length,'ضمن صلاحيات الحساب')+kpi('سجلات جاهزة للاستكمال',eligible.length,'قراءات محفوظة وتقدير ناقص')+kpi('العناصر بانتظار التقدير',eligible.reduce((sum,x)=>sum+x.pending,0),'دون إعادة قراءة')+kpi('تنبيهات التكرار',alerts.length,'مراجعة بشرية')+'</div><div class="leadership-grid"><div class="card"><h3>توزيع الدرجات الاسترشادية</h3>'+bars+'<p>عدد الدرجات الظاهرة '+n(graded)+' · مدعومة '+n(rows.reduce((s,x)=>s+x.supported,0))+' · أولية '+n(rows.reduce((s,x)=>s+x.provisional,0))+' · غير محددة '+n(rows.length*11-graded)+'.</p></div><div class="card"><h3>تنبيهات جودة التقدير</h3><p>تنبيه عند تطابق ٣ درجات فأكثر للمعلم أو تركز ٨٠٪ فأكثر من خمس درجات على الأقل؛ وعند تطابق درجة معيار لدى ٣ معلمين فأكثر. التنبيه للمراجعة ولا يغيّر أي درجة.</p>'+ (alerts.map(x=>'<p class="text-amber-700"><strong>'+h(x.record.name)+'</strong> · '+(x.uniform?'درجات متطابقة':'تركّز الدرجات')+' ('+n(Math.max(...x.distribution))+' من '+n(x.graded)+')</p>').join('')||(across.length?'':'<p>لا توجد تنبيهات تكرار في السجلات المعروضة.</p>'))+across.map(x=>'<p class="text-amber-700">'+h(x.title)+' · '+n(x.count)+' معلمين بدرجة '+n(x.score)+'</p>').join('')+'</div></div><div class="card"><h3>السجلات ومبررات الدرجات</h3>'+(!rows.length?'<p>لا توجد سجلات محفوظة مطابقة. اسحب السجلات السحابية المتاحة دون قراءة الشواهد.</p>':rows.map(x=>'<details class="border-b p-3"><summary class="cursor-pointer font-bold">'+h(x.record.name)+' · '+h(x.record.subject||'غير محدد')+' · '+n(x.read)+'/١١ قراءة · '+n(x.complete)+'/١١ تقدير موحد · '+n(x.graded)+' درجة ظاهرة'+(x.locked?' · محفوظ للعرض':!x.read?' · لا قراءات محفوظة':x.pending?' · بانتظار استكمال':' · التقدير محفوظ')+(queueLabel(x.record)?' · '+h(queueLabel(x.record)):'')+(x.record.advisoryQueue?.lastProvider==='openai'?' · OpenAI':'')+(x.secondOpinion?' · '+n(x.secondOpinion)+' عناصر مؤهلة للرأي الثاني':'')+(x.record.advisoryQueue?.mode==='second-opinion'&&Number.isInteger(x.record.advisoryQueue.newGrades)?' · '+n(x.record.advisoryQueue.newGrades)+' درجات جديدة من الرأي الثاني':'')+(x.uniform||x.concentrated?' · ⚠ تكرار':'')+'</summary>'+(!x.record.academicYear&&!x.locked&&x.record.stage!=='final'&&x.read?'<button class="secondary-button my-2" onclick="confirmLegacyAdvisoryYear('+h(JSON.stringify(x.record.id)) +')" '+disabled+'>تأكيد العام الدراسي لسجل '+h(x.record.name)+'</button>':'')+'<div class="advisory-grid my-3">'+x.distribution.map((v,i)=>'<div class="advisory-cell"><small>'+n(i+1)+'/٥</small><strong>'+n(v)+'</strong></div>').join('')+'</div><div class="overflow-x-auto"><table class="leadership-table"><thead><tr><th>المعيار</th><th>الدرجة الاسترشادية</th><th>حالة القراءة والتقدير</th><th>المبرر والسند</th></tr></thead><tbody>'+x.criteria.map(c=>'<tr><td>'+h(c.title)+'</td><td>'+(c.score==null?'—':n(c.score)+'/٥')+'</td><td>'+h(!c.read?'لا قراءة محفوظة':c.visualReviewed&&c.score==null?'قرأ OpenAI؛ يحتاج سندًا إضافيًا':!c.complete?'بانتظار التقدير':c.kind==='supported'?'مدعومة':c.kind==='provisional'?'أولية للمناقشة':'تحتاج مراجعة')+'</td><td class="text-right whitespace-normal">'+h(c.error||c.reason||'—')+(c.checks.length?'<ul>'+c.checks.map(k=>'<li>'+h(k.requirement||'شاهد')+' · '+h(k.quote||'')+'</li>').join('')+'</ul>':'')+'</td></tr>').join('')+'</tbody></table></div></details>').join(''))+'</div></div>';
     }
 
+    // Tracking is kept separate from the review form and official evaluation data.
+    let growthView=null,growthBusy=false,growthMessage='',growthDashboard=null,growthDashboardBusy=false,growthDashboardOpen=false;
+    const GROWTH_METHODS=[['practice','٧٠٪ — الممارسة'],['peer','٢٠٪ — التعلم مع الآخرين'],['training','١٠٪ — التدريب']];
+    const GROWTH_STATUS={pending:'لم يبدأ',doing:'قيد التنفيذ',done:'مكتمل'};
+    const GROWTH_IMPACT={unmeasured:'لم يُقس الأثر',observed:'أثر موثق',followup:'يحتاج دعمًا ومتابعة'};
+    function growthContext(){const r=state.currentTeacher;return r?.waedTeacherId&&batchRecordInScope(r)&&(!r.stage||r.stage==='midyear')?JSON.stringify([state.cloud.token,r.id,r.academicYear]):'';}
+    function growthRedraw(){if(state.activeTab==='idp')renderActiveTab();}
+    function growthOptions(options,selected){return Object.entries(options).map(([v,label])=>'<option value="'+escapeHtml(v)+'" '+(v===selected?'selected':'')+'>'+escapeHtml(label)+'</option>').join('');}
+    function growthDate(value){return value?ministryPlanDate(value):'غير موثق';}
+    async function loadProfessionalProgress(){
+      const context=growthContext();if(!context)return;
+      growthBusy=true;growthMessage='';growthView=null;growthRedraw();
+      try{const d=await reviewCall('professional_progress',{recordId:state.currentTeacher.id});
+        if(context!==growthContext())return;
+        growthView={context,...d};
+      }catch(e){if(context===growthContext())growthMessage=e.message;}
+      finally{growthBusy=false;growthRedraw();}
+    }
+    async function saveProfessionalProgress(id){
+      const context=growthContext(),view=growthView;
+      if(!context||view?.context!==context||!view.progress||view.archived||growthBusy)return;
+      const card=document.getElementById('growth-'+id);
+      if(!card)return;
+      const value=Object.fromEntries([...['practice','peer','training','impact','note'].map(k=>[k,card.querySelector('[data-field="'+k+'"]')?.value||''])]);
+      if((GROWTH_METHODS.some(([k])=>value[k]==='done')||value.impact!=='unmeasured')&&!value.note.trim())return showToast('أضف وصف شاهد الإنجاز أو نتيجة قياس الأثر.','warn');
+      growthBusy=true;growthMessage='';
+      const button=card.querySelector('button');if(button)button.disabled=true;
+      try{const d=await reviewCall('save_professional_progress',{recordId:state.currentTeacher.id,criterionId:id,planKey:view.progress.planKey,expectedRevision:view.progress.revision,entry:value});
+        if(context!==growthContext())return;
+        growthView={context,...d};growthMessage='تم حفظ متابعة الهدف سحابيًا دون تغيير الدرجات أو الاعتماد.';growthDashboard=null;growthBusy=false;
+        growthRedraw();
+      }catch(e){if(context===growthContext()){growthMessage=e.message;showToast(e.message,'warn');if(button)button.disabled=false;}}
+      finally{growthBusy=false;if(context===growthContext()&&button)button.disabled=false;}
+    }
+    async function loadProfessionalDashboard(){
+      if(!batchScopeReady())return;
+      const token=state.cloud.token;growthDashboardOpen=true;growthDashboardBusy=true;growthDashboard=null;growthRedraw();
+      try{const d=await reviewCall('professional_dashboard');if(token===state.cloud.token)growthDashboard={token,...d};}
+      catch(e){if(token===state.cloud.token)growthDashboard={token,error:e.message};}
+      finally{growthDashboardBusy=false;growthRedraw();}
+    }
+    function renderGrowthDashboard(){
+      if(!growthDashboardOpen||!batchScopeReady())return '';
+      const h=escapeHtml,n=reportNumber,d=growthDashboard?.token===state.cloud.token?growthDashboard:null;
+      if(growthDashboardBusy)return '<div class="card" role="status">جارٍ تحميل لوحة المتابعة ضمن صلاحياتك…</div>';
+      if(!d||d.error)return '<div class="card">'+h(d?.error||'اضغط تحديث لوحة المدرسة.')+'</div>';
+      const rows=d.teachers||[],ready=rows.filter(t=>t.status==='ready'),sum=k=>ready.reduce((a,t)=>a+(t[k]||0),0),counts=new Map();
+      for(const t of ready)for(const id of t.needsSupport||[])counts.set(id,(counts.get(id)||0)+1);
+      const top=[...counts].sort((a,b)=>b[1]-a[1]).map(([id,count])=>'<li>'+h(TEACHER_CRITERIA.find(c=>c.id===id)?.title||id)+' — '+n(count)+' معلم</li>').join('');
+      return '<section class="card"><h3>متابعة التطوير المهني — '+h(d.academicYear)+'</h3><p class="text-sm">حسب التوزيع المخوّل في واعد؛ الخطط غير المعتمدة لا تدخل في مؤشرات التنفيذ.</p><div class="report-kpis"><div class="report-kpi"><strong>'+n(ready.length)+' / '+n(rows.length)+'</strong><small>خطط معتمدة</small></div><div class="report-kpi"><strong>'+n(sum('done'))+' / '+n(sum('total'))+'</strong><small>أنشطة مكتملة</small></div><div class="report-kpi"><strong>'+n(sum('overdue'))+'</strong><small>أهداف متأخرة</small></div><div class="report-kpi"><strong>'+n(sum('observed'))+'</strong><small>أهداف موثقة الأثر</small></div></div><h4>احتياجات الدعم المشتركة الموثقة</h4>'+(top?'<ul>'+top+'</ul>':'<p>لا توجد احتياجات دعم مسجلة بعد.</p>')+'<div style="overflow:auto"><table class="leadership-table"><thead><tr><th>المعلم</th><th>التخصص</th><th>جاهزية المتابعة</th><th>الأنشطة المكتملة</th><th>متأخر</th><th>قياس الأثر</th></tr></thead><tbody>'+rows.map(t=>'<tr><td>'+h(t.name)+'</td><td>'+h(t.subject)+'</td><td>'+h(t.status==='ready'?'خطة معتمدة':t.status==='duplicate'?'تعارض سجلات يحتاج تحققًا':'بانتظار مراجعة واعتماد')+'</td><td>'+(t.status==='ready'?n(t.done)+' / '+n(t.total):'—')+'</td><td>'+(t.status==='ready'?n(t.overdue):'—')+'</td><td>'+(t.status==='ready'?n(t.observed):'—')+'</td></tr>').join('')+'</tbody></table></div></section>';
+    }
+    function renderProfessionalGrowth(r){
+      const h=escapeHtml,n=reportNumber,context=growthContext(),view=growthView?.context===context&&context?growthView:null,p=view?.progress,stats=view?.summary;
+      const header='<div class="card"><h2>التطوير المهني المستمر</h2><p>متابعة الأنشطة وقياس الأثر بعد مراجعة الخطة واعتمادها، منفصلة تمامًا عن درجات الأداء.</p><div class="leadership-filters"><button class="primary-button" onclick="openReport()">معاينة وطباعة الخطة</button><button class="secondary-button" onclick="loadProfessionalProgress()" '+(!context||growthBusy?'disabled':'')+'>تحديث متابعة المعلم</button><button class="secondary-button" onclick="loadProfessionalDashboard()" '+(!batchScopeReady()||growthDashboardBusy?'disabled':'')+'>لوحة المدرسة</button></div>'+(growthMessage?'<p role="status">'+h(growthMessage)+'</p>':'')+'</div>';
+      let body='';
+      if(!context)body='<div class="card"><p>اختر سجل مراجعة نصف سنوية مرتبطًا بمعلم ضمن صلاحيتك وسجل دخولك السحابي.</p></div>';
+      else if(growthBusy&&!view)body='<div class="card" role="status">جارٍ تحميل المتابعة السحابية…</div>';
+      else if(!view)body='<div class="card">اضغط تحديث متابعة المعلم لاسترجاع حالة الخطة من السحابة.</div>';
+      else if(!p)body='<div class="card"><h3>بانتظار مراجعة الخطة واعتمادها</h3><p>يمكن معاينة خطة التطوير المقترحة الآن. لا تسجل الأنشطة المنفذة قبل مراجعة الخطة مع المعلم واعتمادها.</p></div>';
+      else{
+        const flag=k=>p.entries&&Object.values(p.entries).filter(x=>x[k]==='done').length||0;
+        const cards='<div class="report-kpis"><div class="report-kpi"><strong>'+n(stats?.done||0)+' / ٣٣</strong><small>أنشطة مكتملة</small></div><div class="report-kpi"><strong>'+n(stats?.overdue||0)+'</strong><small>أهداف متأخرة</small></div><div class="report-kpi"><strong>'+n(stats?.observed||0)+' / ١١</strong><small>أهداف موثقة الأثر</small></div><div class="report-kpi"><strong>'+n(stats?.followup||0)+'</strong><small>تحتاج دعمًا</small></div></div>'+GROWTH_METHODS.map(([k,label])=>'<div class="growth-bar-row"><span>'+h(label)+' · '+n(flag(k))+'/١١</span><div class="leadership-bar"><i style="width:'+Math.round(flag(k)/11*100)+'%"></i></div></div>').join('');
+        body='<section class="card"><h3>متابعة الخطة المعتمدة</h3>'+cards+(view.archived?'<p>السجل المؤرشف للقراءة فقط.</p>':'<p class="text-sm">سجّل حالة التنفيذ الفعلية، ووصفًا موجزًا لشاهد الإنجاز أو نتيجة قياس الأثر دون بيانات الطلاب الشخصية.</p>')+p.plan.map(q=>{const v=p.entries[q.id],done=GROWTH_METHODS.filter(([k])=>v[k]==='done').length,disabled=view.archived?'disabled':'';return '<details class="growth-objective" id="growth-'+h(q.id)+'"><summary><strong>'+h(q.title)+'</strong> · '+n(done)+'/٣ · '+h(growthDate(q.due))+'</summary><div class="growth-fields">'+GROWTH_METHODS.map(([k,label])=>'<label><strong>'+h(label)+'</strong><span>'+h(q[k])+'</span><select data-field="'+k+'" '+disabled+'>'+growthOptions(GROWTH_STATUS,v[k])+'</select></label>').join('')+'<label><strong>مؤشر الأثر</strong><span>'+h(q.indicator)+'</span><select data-field="impact" '+disabled+'>'+growthOptions(GROWTH_IMPACT,v.impact)+'</select></label><label class="growth-note"><strong>شاهد الإنجاز / نتيجة الأثر</strong><textarea data-field="note" rows="3" maxlength="800" '+disabled+'>'+h(v.note||'')+'</textarea></label></div><small>الداعم: '+h(q.support||'')+'</small>'+(v.updatedAt?'<p class="text-xs">آخر تحديث: '+h(growthDate(v.updatedAt.slice(0,10)))+'</p>':'')+(view.archived?'':'<button type="button" class="primary-button" onclick="saveProfessionalProgress(\''+h(q.id)+'\')">حفظ المتابعة سحابيًا</button>')+'</details>';}).join('')+'</section>';
+      }
+      return header+body+renderGrowthDashboard()+'<details class="card"><summary><strong>نموذج خطة التطوير الفردية ٧٠–٢٠–١٠</strong></summary>'+ministryIDPMarkup(r,reportRows(r),reportIdentity(r))+'</details>';
+    }
+
     function switchTab(tab) {
       state.activeTab = tab;
       renderActiveTab();
-      if(tab==='leadership')loadLeadershipDashboard();if(tab==='batch')scheduleAdvisoryCloud();if(['eval','batch'].includes(tab))void refreshDurableQueue();
+      if(tab==='leadership')loadLeadershipDashboard();if(tab==='batch')scheduleAdvisoryCloud();if(tab==='idp'&&growthContext())void loadProfessionalProgress();if(['eval','batch'].includes(tab))void refreshDurableQueue();
     }
 
     function renderActiveTab() {
@@ -3551,14 +3627,15 @@
       if (!root || !r) return;
       renderTeacherAdvisoryHeader();
       document.querySelector('main.workspace')?.classList.toggle('leadership-active',['leadership','batch'].includes(state.activeTab));
-      const labels={batch:['التقدير الجماعي والرقابة','استكمال القراءات المحفوظة ومراجعة توزيع الدرجات'],leadership:['مركز قيادة الأداء الوظيفي','متابعة الإنجاز والفجوات على نطاق المعلمين المخوّل'],eval:['التقييم والشواهد','مراجعة المعايير الوزارية الأحد عشر'],gaps:['الفجوات والتميز','مراجعة نقاط القوة وفرص التطوير'],idp:['خطة التطوير الفردية','أهداف تطويرية مرتبطة بالمعايير']};
+      const labels={batch:['التقدير الجماعي والرقابة','استكمال القراءات المحفوظة ومراجعة توزيع الدرجات'],leadership:['مركز قيادة الأداء الوظيفي','متابعة الإنجاز والفجوات على نطاق المعلمين المخوّل'],eval:['التقييم والشواهد','مراجعة المعايير الوزارية الأحد عشر'],gaps:['الفجوات والتميز','مراجعة نقاط القوة وفرص التطوير'],idp:['التطوير المهني المستمر','متابعة تنفيذ الخطة وقياس الأثر']};
       const view=labels[state.activeTab]||labels.eval;
       setTxt('activeSectionTitle',view[0]);setTxt('activeSectionSubtitle',view[1]);
       document.querySelectorAll('[data-tab]').forEach(btn=>{if(btn.dataset.tab===state.activeTab)btn.setAttribute('aria-current','page');else btn.removeAttribute('aria-current');});
 
       if(state.activeTab==='batch'){renderBatchDashboard();return;}
       if(state.activeTab==='leadership'){renderLeadershipDashboard();return;}
-      if (state.activeTab === 'gaps' || state.activeTab === 'idp') {
+      if(state.activeTab==='idp'){root.innerHTML=renderProfessionalGrowth(r);return;}
+      if (state.activeTab === 'gaps') {
         const isGaps=state.activeTab==='gaps',identity=reportIdentity(r);
         root.innerHTML='<div class="card" dir="rtl"><button class="primary-button" onclick="openReport()">معاينة وطباعة النموذج الوزاري</button>'+ (isGaps?ministryGapMarkup(r,reportRows(r),identity):ministryIDPMarkup(r,reportRows(r),identity))+'</div>';
         return;

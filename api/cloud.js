@@ -23,6 +23,7 @@ import fallback from '../lib/openai-fallback.cjs';
 import visual from '../lib/openai-visual.cjs';
 import {QueueClient} from '@vercel/queue';
 import reviewReport from '../lib/review-report.cjs';
+import professionalDevelopment from '../lib/professional-development.cjs';
 import qrSvg from '../lib/qr.cjs';
 import draftSync from '../lib/draft-sync.cjs';
 const {finalId,readFinalWaed,makeFinalRecord}=continuity;
@@ -573,6 +574,30 @@ export default async function handler(req, res) {
       const final=await getRow(finalId(teacher,year));
       return final?.record_json?.finalParentRecordId===row.id;
     }
+    // Independent execution tracking. Read the current verified scope, and write only
+    // professionalProgress metadata on the valid approved plan, using optimistic concurrency.
+    if(['professional_progress','save_professional_progress','professional_dashboard'].includes(action)){
+      const snapshot=await specialtySnapshot(cfg,session.role),allowed=teacherScopeIds(snapshot,session.role);
+      const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+      if(action==='professional_dashboard'){
+        const rows=await sbFetch(cfg,'eval_records?stage=eq.midyear&select=id,stage,model_key,workflow_status,record_json&limit=500');
+        if(!Array.isArray(rows)||rows.length>=500)return res.status(503).json({ok:false,error:'تعذرت قراءة قائمة الخطط كاملة.'});
+        return res.status(200).json({ok:true,academicYear:snapshot.year,teachers:professionalDevelopment.dashboard(snapshot,session.role,rows,today)});
+      }
+      const row=await getRow(String(body.recordId||''));
+      if(!row||!reviewReport.isMid(row))return res.status(404).json({ok:false,error:'سجل المراجعة غير موجود.'});
+      assertTeacherScope(allowed,getRecordTeacher(row));
+      if(normalizeYear(row.record_json?.academicYear)!==normalizeYear(snapshot.year))return res.status(409).json({ok:false,error:'السجل ليس من العام الحالي.'});
+      const progress=professionalDevelopment.state(row),archived=await parentIsArchived(row);
+      if(action==='professional_progress')return res.status(200).json({ok:true,progress,summary:professionalDevelopment.summary(row,today),archived});
+      if(archived)return res.status(409).json({ok:false,error:'السجل التاريخي للمتابعة للقراءة فقط.'});
+      const next=professionalDevelopment.update(row,body,session),version=Number(row.version)+1;
+      const record={...row.record_json,professionalProgress:next,version};
+      const saved=await sbFetch(cfg,'eval_records?id=eq.'+encodeURIComponent(row.id)+'&version=eq.'+row.version+'&workflow_status=eq.approved',{method:'PATCH',prefer:'return=representation',body:JSON.stringify({record_json:record,version})});
+      if(!Array.isArray(saved)||saved.length!==1)return res.status(409).json({ok:false,error:'تغيرت نسخة السجل؛ أعد تحميل المتابعة.'});
+      const updated={...row,record_json:record,version};
+      return res.status(200).json({ok:true,progress:professionalDevelopment.state(updated),summary:professionalDevelopment.summary(updated,today),archived:false});
+    }
     // Only existing editable teacher drafts: merge manual grades, never approve or re-read evidence.
     if(action==='sync_draft_scores'){
       const row=await getRow(String(body.recordId||''));
@@ -873,6 +898,9 @@ export default async function handler(req, res) {
       for(const a of Object.values(cleanedJson.aiAnalyses||{}))if(a&&typeof a==='object')delete a.openaiVisual;
       if(existing?.record_json?.openaiVisualTrial)cleanedJson.openaiVisualTrial=existing.record_json.openaiVisualTrial;
       if(existing?.record_json?.openaiVisualTrial?.state==='running'&&Date.now()-Date.parse(existing.record_json.openaiVisualTrial.at)<90000)return res.status(409).json({ok:false,error:'القراءة البصرية جارية؛ انتظر انتهاءها.'});
+      // The dedicated progress handler is the sole writer; old clients cannot erase or inject it.
+      delete cleanedJson.professionalProgress;
+      if(existing?.record_json?.professionalProgress)cleanedJson.professionalProgress=existing.record_json.professionalProgress;
       delete cleanedJson.advisoryQueue;
       if(existing?.record_json?.advisoryQueue)cleanedJson.advisoryQueue=existing.record_json.advisoryQueue;
       // Older clients and locked records must not discard the separate
