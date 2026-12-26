@@ -16,6 +16,7 @@ import crypto from 'node:crypto';
 import leadershipScope from '../lib/leadership-scope.cjs';
 import continuity from '../lib/final-continuity.cjs';
 import advisorySync from '../lib/advisory-sync.cjs';
+import background from '../lib/advisory-background.cjs';
 const {finalId,readFinalWaed,makeFinalRecord}=continuity;
 const { ROLE_LABELS, roleCodes, readRoster, teacherScopeIds, assertTeacherScope, getRecordTeacher, leadershipDataset, normalizeYear, academicYear, verifyRequestSession }=leadershipScope;
 
@@ -345,6 +346,18 @@ export default async function handler(req, res) {
   const cfg = getEnvConfig();
   const isConfigured = Boolean(cfg.supabaseUrl && cfg.serviceKey);
 
+  // Vercel Cron calls this independent of any browser or school session.
+  if (req.method === 'GET' && req.query?.job === 'advisory') {
+    if(!background.cronAuthorized(req.headers.authorization,process.env.CRON_SECRET))return res.status(401).json({ok:false});
+    if(!isConfigured)return res.status(503).json({ok:false});
+    try {
+      const snapshot=await readRoster();
+      const stats=await background.runBackground({query:(path,options)=>sbFetch(cfg,path,options),snapshot,scope:teacherScopeIds(snapshot,'principal')});
+      console.info('advisory-background',JSON.stringify(stats));
+      return res.status(stats.errors||stats.pending||stats.conflicts?503:200).json({ok:!stats.errors&&!stats.pending&&!stats.conflicts,...stats});
+    } catch (_) {console.error('advisory-background failed');return res.status(503).json({ok:false});}
+  }
+
   // 1. طلبات GET: فحص الجاهزية أو التحقق العام عبر رمز QR (قراءة فقط بلا بيانات سرية)
   if (req.method === 'GET') {
     const verifyCode = String(req.query?.verify || '').trim().toUpperCase();
@@ -502,6 +515,11 @@ export default async function handler(req, res) {
   const isPrincipal = session.role === 'principal';
 
   try {
+    if(action==='run_background_advisory'){
+      const snapshot=await readRoster();
+      const stats=await background.runBackground({query:(path,options)=>sbFetch(cfg,path,options),snapshot,scope:teacherScopeIds(snapshot,session.role)});
+      return res.status(200).json({ok:true,scheduleConfigured:!!process.env.CRON_SECRET,...stats});
+    }
     if(action==='leadership_scope'){
       if(isPrincipal)return res.status(200).json({ok:true,all:true,academicYear:academicYear()});
       const snapshot=await readRoster();
