@@ -379,8 +379,8 @@
 
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.26-cloud-advisory';
-    const BUILD_REF_COMMIT = 'cloud-advisory';
+    const BUILD_VERSION = 'v2.26.1-cloud-advisory';
+    const BUILD_REF_COMMIT = 'cloud-advisory-year-verification';
 
     const TEACHER_CRITERIA = [
       { id: 'c_duties', title: 'أداء الواجبات الوظيفية', weight: 10 },
@@ -2684,7 +2684,7 @@
             conflicts+=(result.conflicts||[]).length;
             if(!(result.conflicts||[]).length)saved++;
             const remote={...r,aiAnalyses:result.aiAnalyses};
-            for(const copy of [...state.roster,state.currentTeacher])if(copy?.id===r.id)mergeCloudAdvisory(copy,remote);
+            for(const copy of [...state.roster,state.currentTeacher])if(copy?.id===r.id&&String(copy.waedTeacherId||'')===String(r.waedTeacherId||'')){if(!copy.academicYear&&result.academicYear)copy.academicYear=result.academicYear;mergeCloudAdvisory(copy,remote);}
             persistLocal();
           }catch(e){errors++;lastError=e.message;if(e.status===401)break;}
         }

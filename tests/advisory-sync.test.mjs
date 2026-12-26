@@ -44,3 +44,10 @@ test('cloud endpoint creates advisory-only draft, pulls it, applies scoped condi
   assert.equal(writes,2);
  }finally{globalThis.fetch=orig;}
 });
+test('legacy year can only be established with matching current-year Waed evidence identities',()=>{
+ const r=sync.cleanPayload({...record(),academicYear:''});const meta={ok:true,teacher:{id:teacher},academicYear:year,items:[{files:[{id:file.evidenceId,name:file.name}]}]};
+ assert.equal(sync.confirmYearEvidence(r,meta,year),true);
+ assert.equal(sync.confirmYearEvidence(r,{...meta,academicYear:'1447/1448هـ'},year),false);
+ assert.equal(sync.confirmYearEvidence(r,{...meta,teacher:{id:other}},year),false);
+ assert.equal(sync.confirmYearEvidence(r,{...meta,items:[{files:[{id:'other',name:file.name}]}]},year),false);
+});

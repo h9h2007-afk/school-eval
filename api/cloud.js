@@ -530,9 +530,19 @@ export default async function handler(req, res) {
       const incoming=advisorySync.cleanPayload(body.record);
       if(scope)assertTeacherScope(scope,incoming.waedTeacherId);
       else assertTeacherScope(teacherScopeIds(await readRoster(),session.role),incoming.waedTeacherId);
+      const existing=await getRow(incoming.id);
+      if(!incoming.academicYear&&incoming.stage==='midyear'){
+        // Legacy local records may predate academicYear. Verify the current
+        // Waed metadata by stable evidence IDs; never download or re-read files.
+        const bridge=String(process.env.WAED_BRIDGE_URL||'').trim(),key=String(process.env.WAED_SYNC_SECRET||'').trim();
+        if(bridge&&key){
+          const metadata=await fetch(bridge,{method:'POST',headers:{'Content-Type':'application/json','x-sync-key':key},body:JSON.stringify({action:'get_teacher_evidence',academicYear:academicYear(),teacherId:incoming.waedTeacherId,teacher_id:incoming.waedTeacherId}),signal:AbortSignal.timeout(15000)});
+          const data=await metadata.json().catch(()=>({}));
+          if(metadata.ok&&advisorySync.confirmYearEvidence(incoming,data,academicYear()))incoming.academicYear=academicYear();
+        }
+      }
       const year=normalizeYear(incoming.academicYear);
       if(!year||year!==normalizeYear(academicYear()))return res.status(409).json({ok:false,error:'تعذر تثبيت العام الدراسي؛ لم تُرفع نتائج السجل.'});
-      const existing=await getRow(incoming.id);
       if(existing){
         if(!inScope(existing)||getRecordTeacher(existing)!==incoming.waedTeacherId)return res.status(403).json({ok:false,error:'السجل خارج الصلاحية.'});
         if(existing.stage!==incoming.stage||normalizeYear(existing.record_json?.academicYear)!==year||advisorySync.frozen({...existing.record_json,workflowStatus:existing.workflow_status})||await parentIsArchived(existing))return res.status(409).json({ok:false,error:'السجل مقفل أو المرحلة أو العام غير مطابق.'});
@@ -543,7 +553,7 @@ export default async function handler(req, res) {
           const saved=await sbFetch(cfg,'eval_records?id=eq.'+encodeURIComponent(incoming.id)+'&version=eq.'+encodeURIComponent(existing.version||1)+'&workflow_status=eq.'+encodeURIComponent(existing.workflow_status),{method:'PATCH',body:JSON.stringify({record_json:merged.next,version,last_modified_by:session.name,last_modified_role:session.role})});
           if(!Array.isArray(saved)||saved.length!==1)return res.status(409).json({ok:false,error:'تغيّر السجل خلال المزامنة؛ أعد المحاولة.'});
         }
-        return res.status(200).json({ok:true,changed:merged.changed,conflicts:merged.conflicts,aiAnalyses:merged.next.aiAnalyses});
+        return res.status(200).json({ok:true,changed:merged.changed,conflicts:merged.conflicts,academicYear:incoming.academicYear,aiAnalyses:merged.next.aiAnalyses});
       }
       if(incoming.stage!=='midyear')return res.status(409).json({ok:false,error:'أنشئ سجل النهائي من المسار الرسمي قبل المزامنة.'});
       // No duplicate or cross-year records, and no official scores or signatures
@@ -554,7 +564,7 @@ export default async function handler(req, res) {
       const record={...incoming,academicYear:academicYear(),modelKey:'teacher',scores:{},reportIdentity:{},reportSignatures:{},midyearBaselines:{},workflowStatus:'draft',verifyCode,version:1};
       const saved=await sbFetch(cfg,'eval_records?on_conflict=id',{method:'POST',prefer:'resolution=ignore-duplicates,return=representation',body:JSON.stringify({id:record.id,teacher_name:record.name,subject:record.subject,model_key:'teacher',stage:'midyear',workflow_status:'draft',verify_code:verifyCode,weighted_score:0,rating_band:'غير مقيم بعد',version:1,record_json:record,last_modified_by:session.name,last_modified_role:session.role})});
       if(!Array.isArray(saved)||saved.length!==1)return res.status(409).json({ok:false,error:'تعارض سجل سحابي؛ أعد المزامنة.'});
-      return res.status(200).json({ok:true,changed:Object.keys(record.aiAnalyses).length,conflicts:[],aiAnalyses:record.aiAnalyses});
+      return res.status(200).json({ok:true,changed:Object.keys(record.aiAnalyses).length,conflicts:[],academicYear:record.academicYear,aiAnalyses:record.aiAnalyses});
     }
     if(action==='start_final_record'){
       const parent=await getRow(String(body.parentRecordId||''));
