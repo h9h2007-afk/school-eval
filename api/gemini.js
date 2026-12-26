@@ -13,7 +13,7 @@ import leadershipScope from '../lib/leadership-scope.cjs';
 const {verifyRequestSession,safeEqual}=leadershipScope;
 
 export const maxDuration = 60;
-const PROXY_VERSION = 'evidence-quality-v9';
+const PROXY_VERSION = 'evidence-quality-v10';
 
 // ذاكرة مؤقتة داخل الحاوية لتخطي النماذج التي استنفدت حصتها اليومية (429 Daily) فورًا
 const dailyQuotaCooldown = new Map();
@@ -122,7 +122,7 @@ export default async function handler(req, res) {
     return res.status(401).json({
       proxyReached: true,
       version: PROXY_VERSION,
-      error: { message: 'جلسة الدخول غير صالحة أو رمز المدرسة غير صحيح؛ سجّل الدخول بالحساب المخوّل مجددًا.' }
+      error: { code: 'SCHOOL_AUTH_REQUIRED', message: 'جلسة الدخول غير صالحة أو رمز المدرسة غير صحيح؛ سجّل الدخول بالحساب المخوّل مجددًا.' }
     });
   }
 
@@ -321,7 +321,7 @@ export default async function handler(req, res) {
 
           const shouldFallback =
             response.ok ||
-            [404, 429, 500, 502, 503, 504].includes(response.status) ||
+            [401, 403, 404, 429, 500, 502, 503, 504].includes(response.status) ||
             /high demand|overloaded|unavailable|not found|no longer available|deprecated|quota|resource_exhausted/i.test(rawErr);
 
           if (!shouldFallback) {
@@ -352,11 +352,13 @@ export default async function handler(req, res) {
     ? ' 💡 ملاحظة: الباقة المجانية في Google AI Studio محدودة بـ 20 طلبًا يوميًا لبعض النماذج؛ للعمل المستقر بلا انقطاع يُنصح بتفعيل الفوترة (Tier 1) أو إضافة مفتاح ثانٍ في Vercel باسم GEMINI_API_KEY_2.'
     : '';
 
-  return res.status(lastStatus === 404 ? 502 : lastStatus).json({
+  const providerAuthFailed=[401,403].includes(lastStatus);
+  return res.status(providerAuthFailed||lastStatus===404 ? 502 : lastStatus).json({
     proxyReached: true,
     version: PROXY_VERSION,
     attempts,
     error: {
+      code:providerAuthFailed?'PROVIDER_AUTH_FAILED':'PROVIDER_UNAVAILABLE',
       message: `تعذر الاستجابة من نماذج Gemini — التفاصيل: ${attempts.join(' | ') || lastErrorMsg}.${quotaHint}`
     }
   });

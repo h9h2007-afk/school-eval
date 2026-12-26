@@ -70,6 +70,7 @@ with sync_playwright() as p:
     out=Path(tempfile.mkdtemp(prefix='reports-v2-pdf-'))
     for mode in ['summary','detailed','development','comparison']:
         ev("() => {document.getElementById('reportMode').value="+json.dumps(mode)+";renderReport()}")
+        check("() => !document.querySelector('#reportPaper').textContent.includes('استرشادي')",mode+' no advisory grades in teacher report')
         page.emulate_media(media='print')
         check("() => {const h=document.querySelector('#reportPaper .report-head'),a=h.querySelector('.report-school').getBoundingClientRect(),m=h.querySelector('.report-logo').getBoundingClientRect(),v=h.querySelector('.report-vision-logo').getBoundingClientRect(),b=h.getBoundingClientRect();return a.x>m.x&&m.x>v.x&&Math.abs((m.left+m.right)/2-(b.left+b.right)/2)<2}",mode+' institutional header right/center/left')
         check("() => [...document.querySelectorAll('#reportPaper .report-fraction')].every(f=>f.querySelector('.report-fraction-value').getBoundingClientRect().left>f.querySelector('.report-fraction-total').getBoundingClientRect().right)",mode+' score value visually right of total')
@@ -94,7 +95,7 @@ with sync_playwright() as p:
     # Exact reproduction of the user's screenshot, using a mocked advisory display
     # result rather than a real AI call. Test geometry, not only string order.
     ev("() => {window.originalRecordAdvisory=recordAdvisory; recordAdvisory=(rec,a,c)=>({score:['c_duties','c_plc'].includes(c.id)?4:3,confidence:73,kind:'supported',reason:'اختبار العرض فقط'}); const r=state.currentTeacher;r.scores=Object.fromEntries(TEACHER_CRITERIA.map(c=>[c.id,['c_duties','c_plc'].includes(c.id)?4:3]));openReport();document.getElementById('reportMode').value='summary';renderReport()}")
-    check("() => {const f=[...document.querySelectorAll('#reportPaper .report-kpi')].find(el=>el.textContent.includes('الدرجة الاسترشادية الموزونة')).querySelector('.report-fraction'),v=f.querySelector('.report-fraction-value'),t=f.querySelector('.report-fraction-total');return v.textContent==='٣.٢٠'&&t.textContent==='٥'&&v.getBoundingClientRect().left>t.getBoundingClientRect().right&&getComputedStyle(v).direction==='ltr'}",'exact 3.20: score right, total left, decimal unchanged')
+    check("() => {const f=[...document.querySelectorAll('#reportPaper .report-kpi')].find(el=>el.textContent.includes('الدرجة الرسمية المسجلة')).querySelector('.report-fraction'),v=f.querySelector('.report-fraction-value'),t=f.querySelector('.report-fraction-total');return v.textContent==='٣.٢٠'&&t.textContent==='٥'&&v.getBoundingClientRect().left>t.getBoundingClientRect().right&&getComputedStyle(v).direction==='ltr'}",'exact 3.20: score right, total left, decimal unchanged')
     check("() => document.querySelector('#reportPaper .report-vision-logo').complete&&document.querySelector('#reportPaper .report-vision-logo').naturalWidth>0",'embedded vision artwork decoded')
     page.locator('#reportPaper').screenshot(path='/tmp/rtl-corrected-report.png')
     page.emulate_media(media='print')

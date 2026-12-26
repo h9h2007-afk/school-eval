@@ -123,3 +123,25 @@ test('a valid returned row with incorrect references is recorded as unverified w
   await run('reAuditScores()');assert.equal(calls.length,1);
   assert.equal(run("state.currentTeacher.scores.c_plc"),4);
 });
+test('teacher reports in all modes omit internal advisory results and reasons',()=>{
+ setup({c_plc:fixtures.c_plc});ctx.raw=response({c_plc:fixtures.c_plc}).assessments[0];
+ ctx.raw.reason='INTERNAL ADVISORY 3/5';
+ run("state.currentTeacher.aiAnalyses.c_plc.semanticAssessment=materializeSemanticAssessment(TEACHER_CRITERIA[1],raw,state.currentTeacher.aiAnalyses.c_plc.results)");
+ assert.equal(run("liveAdvisory(state.currentTeacher,TEACHER_CRITERIA[1]).score"),3);
+ run("state.currentTeacher.midyearBaselines={[academicYearKey(state.schoolMeta.academicYear)]:createMidyearBaseline(state.currentTeacher)}");
+ for(const mode of ['summary','detailed','development','comparison']){
+  const markup=run("buildReportMarkup(state.currentTeacher,'"+mode+"')");
+  assert(!markup.includes('استرشادي'),mode);assert(!markup.includes('INTERNAL ADVISORY'),mode);
+  assert(!markup.includes('مؤشر السند'),mode);
+ }
+ assert.equal(run("state.currentTeacher.scores.c_plc"),4);
+});
+test('provider auth error kept distinct from school auth error; cached readings unchanged',async()=>{
+ setup({c_plc:fixtures.c_plc});
+ ctx.fetch=async()=>new Response(JSON.stringify({error:{code:'PROVIDER_AUTH_FAILED'}}),{status:502});
+ await run('reAuditScores()');
+ assert(run("state.currentTeacher.aiAnalyses.c_plc.semanticFailure.message.includes('خدمة الذكاء الاصطناعي')"));
+ assert.equal(run("pendingSemanticWork(state.currentTeacher).length"),1);
+ assert.equal(run("state.currentTeacher.aiAnalyses.c_plc.results.length"),2);
+ assert.equal(run("state.currentTeacher.scores.c_plc"),4);
+});

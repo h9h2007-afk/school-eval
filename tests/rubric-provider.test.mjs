@@ -38,3 +38,17 @@ test('count-only rubric client diagnostics never invoke Gemini',async()=>{
     assert.equal(status,200);assert.equal(JSON.parse(logs[0]).event,'rubric_client');assert(!logs.join('').includes('never log this'));
   }finally{console.info=oldInfo;globalThis.fetch=oldFetch;for(const[k,v]of Object.entries(previous)){if(v===undefined)delete process.env[k];else process.env[k]=v}}
 });
+test('provider 401 is not a school session failure; fall back and classify exhausted keys',async()=>{
+ const env={CLOUD_SESSION_SECRET:'synthetic-secret',PRINCIPAL_CODE:'fake-principal',SCHOOL_CODE:'fake-school',GEMINI_API_KEY:'fake-api-key'};
+ const previous=Object.fromEntries(Object.keys(env).map(k=>[k,process.env[k]]));Object.assign(process.env,env);
+ const oldFetch=globalThis.fetch;let calls=0;
+ const payload=Buffer.from(JSON.stringify({role:'principal',exp:Date.now()+60000})).toString('base64url');
+ const token=payload+'.'+crypto.createHmac('sha256',env.CLOUD_SESSION_SECRET).update(payload).digest('base64url');
+ try{
+  globalThis.fetch=async()=>{calls++;return new Response(JSON.stringify({error:{message:'provider credential rejected'}}),{status:401})};
+  let status,result;const res={setHeader(){},status(n){status=n;return this},json(x){result=x;return x},end(){}};
+  const req={method:'POST',headers:{authorization:'Bearer '+token,'x-analysis-purpose':'rubric-synthesis'},body:{contents:[{role:'user',parts:[{text:'fixture'}]}]}};
+  await handler(req,res);assert(calls>1);assert.equal(status,502);assert.equal(result.error.code,'PROVIDER_AUTH_FAILED');
+  const before=calls;await handler({...req,headers:{authorization:'Bearer forged'}},res);assert.equal(status,401);assert.equal(result.error.code,'SCHOOL_AUTH_REQUIRED');assert.equal(calls,before);
+ }finally{globalThis.fetch=oldFetch;for(const[k,v]of Object.entries(previous)){if(v===undefined)delete process.env[k];else process.env[k]=v}}
+});

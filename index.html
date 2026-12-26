@@ -378,8 +378,8 @@
 
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.22-auto-advisory';
-    const BUILD_REF_COMMIT = 'auto-advisory';
+    const BUILD_VERSION = 'v2.23-cached-recovery';
+    const BUILD_REF_COMMIT = 'cached-recovery';
 
     const TEACHER_CRITERIA = [
       { id: 'c_duties', title: 'أداء الواجبات الوظيفية', weight: 10 },
@@ -1030,8 +1030,8 @@
       const data=await res.json().catch(()=>({})),cand=data?.candidates?.[0];
       const answer=cand?.content?.parts?.filter(p=>!p.thought&&typeof p.text==='string').map(p=>p.text).join('');
       if(!res.ok||cand?.finishReason!=='STOP'||!answer){
-        const e=Error(res.status===401?'انتهت الجلسة؛ سجّل الدخول مجددًا.':res.status===429?'حد طلبات Gemini مستنفد؛ لم يُمس التحليل السابق.':'تعذر رد التقدير الموحد ('+res.status+'). القراءات محفوظة.');
-        e.status=res.status;e.recoverable=res.ok;throw e;
+        const e=Error(res.status===401?'انتهت جلسة المدرسة؛ جدّد تسجيل الدخول لاستكمال التقدير المحفوظ.':data?.error?.code==='PROVIDER_AUTH_FAILED'?'تعذر توثيق خدمة الذكاء الاصطناعي؛ يلزم مراجعة إعدادات الخدمة، وليس تسجيل الدخول.':res.status===429?'حد طلبات Gemini مستنفد؛ لم يُمس التحليل السابق.':'تعذر رد التقدير الموحد ('+res.status+'). القراءات محفوظة.');
+        e.status=res.status;e.recoverable=res.ok||(res.status===502&&data?.error?.code!=='PROVIDER_AUTH_FAILED');throw e;
       }
       let raw;
       try{raw=JSON.parse(answer.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));}
@@ -1069,7 +1069,7 @@
         }
       }
       if(!collected.size&&failure)throw failure;
-      collected.requestCount=requests;collected.partialFailure=work.length-collected.size;
+      collected.requestCount=requests;collected.partialFailure=work.length-collected.size;collected.failure=failure;
       return collected;
     }
     async function auditCriterionScore(c,results){
@@ -1337,7 +1337,7 @@
       if(adv?.score!=null)return {label:adv.score+'/5',note:adv.kind==='supported'?'مدعومة • '+adv.confidence+'%':'أولية • تحتاج اعتماد المقوّم',cls:adv.kind==='supported'?'advisory-good':'advisory-provisional'};
       if(!files.length)return {label:'—',note:'لا شواهد',cls:'advisory-wait'};
       if(!a)return {label:'—',note:activeAnalysis?.teacher===rec?'بانتظار التحليل':'لم يُحلل بعد',cls:'advisory-wait'};
-      return {label:'—',note:currentSemanticAssessment(a,c)?.responseState==='unverified'?'وصل الرد • السند يحتاج مراجعة':currentSemanticAssessment(a,c)?'تم التقدير • يحتاج سندًا إضافيًا':a.semanticFailure?.sourceKey===semanticSourceKey(a.results)?'تمت القراءة • تعذر التقدير':a.results?.some(x=>x.ok)?'تمت القراءة • بانتظار التقدير':'تعذر قراءة الشواهد',cls:'advisory-wait'};
+      return {label:'غير محددة',note:currentSemanticAssessment(a,c)?.responseState==='unverified'?'وصل الرد • السند يحتاج مراجعة':currentSemanticAssessment(a,c)?'تم التقدير • يحتاج سندًا إضافيًا':a.semanticFailure?.sourceKey===semanticSourceKey(a.results)?'تمت القراءة • تعذر التقدير':a.results?.some(x=>x.ok)?'تمت القراءة • بانتظار التقدير':'تعذر قراءة الشواهد',cls:'advisory-wait'};
     }
     function auditedScore(a,c){return advisory(a,c)?.score??null;}
     function pendingSemanticWork(r,criteria=TEACHER_CRITERIA){
@@ -1349,7 +1349,7 @@
       let success=0,failed=0;
       for(const {c,results,a} of work){
         const out=map.get(c.id);
-        if(!out||currentAnalysis(r,c)!==a||semanticSourceKey(a.results)!==semanticSourceKey(results)){if(currentAnalysis(r,c)===a)a.semanticFailure={sourceKey:semanticSourceKey(a.results),message:'لم يصل تقدير صالح من Gemini بعد الاستكمال المحدود؛ القراءة محفوظة.'};failed++;continue;}
+        if(!out||currentAnalysis(r,c)!==a||semanticSourceKey(a.results)!==semanticSourceKey(results)){if(currentAnalysis(r,c)===a)a.semanticFailure={sourceKey:semanticSourceKey(a.results),message:map.failure?.message||'لم يصل تقدير صالح من Gemini بعد الاستكمال المحدود؛ القراءة محفوظة.'};failed++;continue;}
         if(out.semanticAssessment){a.semanticAssessment=out.semanticAssessment;delete a.semanticFailure;}
         else if(out.legacy){a.auditVersion=4;a.auditInput=out.legacy;}
         const estimate=displayAdvisory(r,a,c);
@@ -1370,21 +1370,21 @@
       }
       // Authenticated count-only telemetry, not another model request.
       if(typeof navigator!=='undefined')void fetch('/api/gemini',{method:'POST',headers:analysisAuthHeaders(),body:JSON.stringify({action:'rubric_diagnostics',counts})}).catch(()=>{});
-      return {success,failed,requestCount:map.requestCount||1};
+      return {success,failed,requestCount:map.requestCount||1,authRequired:map.failure?.status===401};
     }
-    async function reAuditScores(){
+    async function reAuditScores(skipConfirm=false){
       if(activeAnalysis)return;
       if(advisoryReadOnly(state.currentTeacher))return showToast('التقرير السابق محفوظ للقراءة فقط؛ لا تعاد معالجة استرشاده.','warn');
       const r=state.currentTeacher,work=pendingSemanticWork(r);
       if(!work.length)return showToast('التقدير الموحد محفوظ للقراءات الحالية؛ لا حاجة لإعادة الطلب.','info');
-      if(!window.confirm('سيُقدّر '+work.length+' معيارًا من ملخصات القراءة المحفوظة فقط، دون إعادة رفع الشواهد. يبدأ بطلب Gemini واحد، ويستكمل فقط الردود الناقصة بحد أقصى ٣ طلبات. متابعة؟'))return;
+      if(!skipConfirm&&!window.confirm('سيُقدّر '+work.length+' معيارًا من ملخصات القراءة المحفوظة فقط، دون إعادة رفع الشواهد. يبدأ بطلب Gemini واحد، ويستكمل فقط الردود الناقصة بحد أقصى ٣ طلبات. متابعة؟'))return;
       const job={teacher:r,total:work.length,done:0,success:0,failed:0,cancelled:false,kind:'audit'};
       activeAnalysis=job;renderActiveTab();updateAnalysisProgress(job);
       try{
         const result=await synthesizeSavedReadings(r,work,job);
-        job.success=result.success;job.failed=result.failed;job.requestCount=result.requestCount;job.done=job.total;
-      }catch(e){job.failed=work.length;job.done=work.length;if(!job.cancelled&&state.currentTeacher===r){for(const {c,a} of work)if(currentAnalysis(r,c)===a)a.semanticFailure={sourceKey:semanticSourceKey(a.results),message:e.message||'تعذر التقدير؛ القراءات السابقة محفوظة.'};persistLocal();}showToast(e.message||'تعذر التقدير؛ القراءات السابقة محفوظة.','error');}
-      finally{activeAnalysis=null;renderActiveTab();if(!job.cancelled)showToast('التقدير الموحد: '+job.success+' معيار من '+job.total+(job.failed?' • تعذر '+job.failed+'؛ لم تحذف القراءات':''),job.failed?'warn':'success');}
+        job.success=result.success;job.failed=result.failed;job.requestCount=result.requestCount;job.done=job.total;job.authRequired=result.authRequired;
+      }catch(e){job.authRequired=e.status===401;job.failed=work.length;job.done=work.length;if(!job.cancelled&&state.currentTeacher===r){for(const {c,a} of work)if(currentAnalysis(r,c)===a)a.semanticFailure={sourceKey:semanticSourceKey(a.results),message:e.message||'تعذر التقدير؛ القراءات السابقة محفوظة.'};persistLocal();}showToast(e.message||'تعذر التقدير؛ القراءات السابقة محفوظة.','error');}
+      finally{activeAnalysis=null;renderActiveTab();if(job.authRequired&&!job.cancelled&&state.currentTeacher===r&&state.cloud.token)renewAnalysisLogin(r);if(!job.cancelled)showToast('التقدير الموحد: '+job.success+' معيار من '+job.total+(job.failed?' • تعذر '+job.failed+'؛ لم تحذف القراءات':''),job.failed?'warn':'success');}
     }
     function updateAnalysisProgress(job) {
       if (activeAnalysis!==job) return;
@@ -1454,22 +1454,22 @@
         async function worker(){while(!job.cancelled&&state.currentTeacher===r&&cursor<work.length){const c=work[cursor++];await reviewCriterion(r,c,job);}}
         await Promise.all([worker(),worker()]);
         if(!job.cancelled&&state.currentTeacher===r){
-          const changed=pendingSemanticWork(r,work.filter(c=>job.newCriteria.has(c.id)));
+          const changed=pendingSemanticWork(r,retryOnly?TEACHER_CRITERIA:work);
           if(changed.length){
             setTxt('analysisProgress','تمت قراءة الملفات؛ جاري التقدير الموحد لـ '+changed.length+' معيارًا من القراءات المحفوظة...');
-            try{const outcome=await synthesizeSavedReadings(r,changed,job);job.auditFailed=outcome.failed;}
-            catch(e){job.auditFailed=changed.length;showToast(e.message||'تعذر التقدير الموحد؛ القراءات محفوظة.','warn');}
+            try{const outcome=await synthesizeSavedReadings(r,changed,job);job.auditFailed=outcome.failed;job.authRequired=outcome.authRequired;}
+            catch(e){job.auditFailed=changed.length;job.authRequired=e.status===401;if(state.currentTeacher===r&&!job.cancelled){for(const {a} of changed)a.semanticFailure={sourceKey:semanticSourceKey(a.results),message:e.message};persistLocal();}showToast(e.message||'تعذر التقدير الموحد؛ القراءات محفوظة.','warn');}
           }
         }
       }finally{
-        activeAnalysis=null;renderActiveTab();
+        activeAnalysis=null;renderActiveTab();if(job.authRequired&&!job.cancelled&&state.currentTeacher===r&&state.cloud.token)renewAnalysisLogin(r);
         showToast(job.cancelled?'أوقف التحليل':('انتهت القراءة: '+job.success+' ناجح • '+job.failed+' غير مكتمل'+(job.auditFailed?' • التقدير الموحد يحتاج استكمالًا':'')),job.failed||job.auditFailed?'warn':'success');
       }
     }
     function analyzeCriterionWithGemini(cid){return runEvidenceAnalysis(TEACHER_CRITERIA.filter(c=>c.id===cid));}
     function analyzeAllCriteria(){if(!window.confirm('إعادة القراءة الشاملة ستعيد إرسال جميع الملفات إلى الذكاء الاصطناعي. استخدم التقدير الموحد إذا كانت القراءات السابقة موجودة. هل تريد متابعة إعادة القراءة؟'))return;return runEvidenceAnalysis(TEACHER_CRITERIA);}
     function analyzeMissingCriteria(){const work=missingAnalysisCriteria(state.currentTeacher);return work.length?runEvidenceAnalysis(work,{retryOnly:true}):reAuditScores();}
-    function startAutoAdvisory(rec){if(state.currentTeacher!==rec||activeAnalysis)return;const work=missingAnalysisCriteria(rec,false);if(work.length)void runEvidenceAnalysis(work);}
+    function startAutoAdvisory(rec){if(state.currentTeacher!==rec||activeAnalysis)return;const work=missingAnalysisCriteria(rec,false);if(work.length)void runEvidenceAnalysis(work,{retryOnly:true});else if(pendingSemanticWork(rec).length)void reAuditScores(true);}
     function stopAnalysis(){if(activeAnalysis){activeAnalysis.cancelled=true;updateAnalysisProgress(activeAnalysis);}}
 
     function persistLocal() {
@@ -1603,7 +1603,7 @@
     }
     function syncCloudBadges() {
       syncSchoolCodeControls();
-      const connected=!!(state.cloud?.token&&state.cloud?.user?.name);
+      const connected=!!(state.cloud?.token&&state.cloud?.user?.name)&&!pendingAnalysisLogin;
       document.getElementById('accountDot')?.classList.toggle('is-connected',connected);
       setTxt('accountName',connected?state.cloud.user.name:'تسجيل الدخول');
       setTxt('accountStatus',connected?(state.cloud.user.roleLabel||'متصل بالسحابة'):'وضع محلي');
@@ -1907,7 +1907,20 @@
       if(((state.currentTeacher.name||state.currentTeacher.waedTeacherId||Object.keys(state.currentTeacher.scores||{}).length)&&!canView(state.currentTeacher))||logout)state.currentTeacher=newBlankTeacherRecord();
       try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state));return true}catch(e){Object.assign(state,old);return false}
     }
-    let cloudLoginPending=false;
+    let cloudLoginPending=false,pendingAnalysisLogin=null;
+    function renewAnalysisLogin(rec){
+      const user=state.cloud.user;
+      if(!user||!rec)return;
+      pendingAnalysisLogin={recordId:rec.id,uid:user.uid,role:user.role,name:user.name};
+      persistLocal();
+      if(typeof document==='undefined'||!document.getElementById('cloudLoginForm'))return;
+      openModal('cloudModal');
+      document.getElementById('cloudLoginForm').classList.remove('hidden');
+      document.getElementById('cloudConnectedPanel')?.classList.add('hidden');
+      document.getElementById('cloudRoleSelect').value=user.role;
+      document.getElementById('cloudDisplayNameInput').value=user.name;
+      setTxt('cloudStatusMsg','جدّد تسجيل الدخول بنفس الحساب لاستكمال التقدير من القراءات المحفوظة، دون إعادة قراءة الملفات.');
+    }
     async function cloudLogin() {
       if(cloudLoginPending)return;
       const role = document.getElementById('cloudRoleSelect')?.value || 'vice_principal';
@@ -1935,12 +1948,14 @@
         state.cloud.scopeValidated=true;
         state.cloud.token = data.token;
         state.cloud.user = data.user;
+        const resume=pendingAnalysisLogin;pendingAnalysisLogin=null;
         persistLocal();
         syncCloudBadges();syncTopSummary();renderActiveTab();
         if (statusEl) statusEl.textContent = `تم الدخول: ${data.user.name} (${data.user.roleLabel})`;
         const input=document.getElementById('cloudPasscodeInput');if(input)input.value='';
         closeModal('cloudModal');
         showToast('تم تسجيل الدخول السحابي بنجاح.', 'success');
+        if(resume&&resume.recordId===state.currentTeacher.id&&resume.role===data.user.role&&resume.name===data.user.name&&(!resume.uid||resume.uid===data.user.uid)&&!advisoryReadOnly(state.currentTeacher))void reAuditScores(true);
       } catch (e) {
         if (statusEl) statusEl.textContent = e.message;
         showToast(e.message, 'error');
@@ -1949,6 +1964,7 @@
       }
     }
     function cloudLogout(){
+      pendingAnalysisLogin=null;
       if(!applyLocalLeadershipScope([],false,true)){showToast('تعذر أرشفة السجلات المحلية؛ احفظها قبل تسجيل الخروج.','warn');return;}
       waedTeachersCache=[];leadershipData=null;state.cloud.allowedTeacherIds=null;state.cloud.scopeValidated=false;state.cloud.token='';state.cloud.user=null;const codeInput=document.getElementById('waedSchoolCodeInput');if(codeInput)codeInput.value='';persistLocal();syncCloudBadges();syncTopSummary();renderActiveTab();setTxt('cloudStatusMsg','تم تسجيل الخروج. أُرشفت السجلات المحلية ويعاد عرض ما يخص حسابك عند تسجيل الدخول.');
       showToast('تم تسجيل الخروج','info');if(state.activeTab==='leadership')renderActiveTab();
@@ -2022,7 +2038,7 @@
       const m = document.getElementById(id);
       if (m) m.classList.remove('hidden');
       if(id==='waedImportModal')syncSchoolCodeControls();
-      if(id==='cloudModal'){syncCloudBadges();setTxt('cloudStatusMsg',state.cloud.token&&state.cloud.user?'متصل بالسحابة؛ اختر الإجراء المطلوب.':'غير متصل بالسحابة بعد.');}
+      if(id==='cloudModal'){syncCloudBadges();setTxt('cloudStatusMsg',pendingAnalysisLogin?'جدّد تسجيل الدخول لاستكمال التقدير المحفوظ.':state.cloud.token&&state.cloud.user?'متصل بالسحابة؛ اختر الإجراء المطلوب.':'غير متصل بالسحابة بعد.');}
     }
 
     function decodeBase64ToBytes(rawBase64) {
@@ -2619,7 +2635,7 @@
       const b=validMidyearBaseline(rec,meta);
       if(!b)return '<div class="report-note">لا يوجد خط أساس محفوظ لهذا المعلم في العام الدراسي الحالي. احفظ المراجعة النصف سنوية أولًا؛ لن تُفترض درجات أو فروق.</div>';
       const before=baselineWeighted(b.rows,r=>r.score),after=baselineWeighted(rows.map(r=>({weight:r.c.weight,score:r.sc})),r=>r.score);
-      const beforeAd=baselineWeighted(b.rows,r=>r.advisoryScore),afterAd=baselineWeighted(rows.map(r=>({weight:r.c.weight,score:r.adv?.score??null})),r=>r.score);
+      
       const digit=v=>reportNumber(v),score=v=>validSuggestion(v)!==null?frac(v,5):'غير مقيم',weighted=v=>v===null?'غير مكتمل':frac(v.toFixed(2),5);
       const delta=(a,z)=>a===null||z===null?'—':'<bdi dir="ltr">'+(z-a>0?'+':'')+digit((Math.round((z-a)*100)/100).toString())+'</bdi>';
       const isFinal=rec.stage==='final';
@@ -2631,7 +2647,7 @@
       return '<div class="report-note">خط أساس محفوظ بتاريخ '+h(baselineDate(b))+'، العام '+h(digit(b.year))+'، للمعلم '+h(b.name||'')+'. '+h(currentLabel)+'. هذه مقارنة للتطوير ولا تمثل اعتمادًا نهائيًا.</div>'+
       '<div class="report-kpis"><div class="report-kpi"><small>الرسمي عند المراجعة</small><strong>'+weighted(before)+'</strong></div><div class="report-kpi"><small>الرسمي الحالي</small><strong>'+weighted(after)+'</strong></div><div class="report-kpi"><small>التغير الموزون</small><strong>'+delta(before,after)+'</strong></div><div class="report-kpi"><small>تغطية الشواهد (خط الأساس ← الحالي)</small><strong>'+frac(evidenceBefore,rows.length)+' ← '+frac(evidenceAfter,rows.length)+'</strong></div></div>'+
       finalCounts+'<h2 class="report-heading">مقارنة عناصر الأداء</h2><table class="report-table"><thead><tr><th style="width:34%">المعيار</th><th class="num">نصف سنوي</th><th class="num">حالي</th><th class="num">فرق</th><th class="num">شواهد سابقة</th><th class="num">شواهد حالية</th></tr></thead><tbody>'+tableRows+'</tbody></table>'+
-      '<div class="report-note">الفرق لا يظهر عندما تكون إحدى الدرجتين غير محددة. عدد الشواهد تاريخي وحالي، وليس عدد الملفات الجديدة. الاسترشادي الموزون: '+weighted(beforeAd)+' عند المراجعة، '+weighted(afterAd)+' حاليًا؛ ليس درجة رسمية.</div>'+
+      '<div class="report-note">الفرق لا يظهر عندما تكون إحدى الدرجتين غير محددة. عدد الشواهد تاريخي وحالي، وليس عدد الملفات الجديدة.</div>'+
       '<h2 class="report-heading">متابعة التغذية الراجعة وخطة التحسين</h2><div class="report-detail"><strong>عند المراجعة النصف سنوية</strong><p style="white-space:pre-wrap">'+h(notes.evaluator||'لم تُسجل توجيهات')+'</p><strong>دعم المدرسة</strong><p style="white-space:pre-wrap">'+h(notes.support||'لم يُسجل')+'</p><strong>ملاحظات المعلم</strong><p style="white-space:pre-wrap">'+h(notes.teacher||'لم تُسجل')+'</p><strong>المتابعة الحالية</strong><p style="white-space:pre-wrap">'+h(reportIdentity(rec).evaluatorFeedback||'تحتاج مراجعة المقوّم')+'</p></div>';
     }
     function renderMidyearControls(){
@@ -2686,9 +2702,6 @@
       identity=reportIdentity(rec,identity);
       const rows=reportRows(rec),official=computeSummary(rec),h=escapeHtml,num=reportNumber,frac=reportFraction;
       const totalFiles=rows.reduce((n,r)=>n+r.files.length,0),unmatched=(rec.unmatchedEvidence||[]).length,totalVisual=rows.reduce((n,r)=>n+r.visual,0),covered=rows.filter(r=>r.files.length>0).length;
-      const supported=rows.filter(r=>r.adv?.score!=null),inspected=rows.filter(r=>r.adv?.confidence!=null);
-      const weighted=supported.length===rows.length?rows.reduce((n,r)=>n+r.adv.score*r.c.weight/100,0):null;
-      const supportIndex=inspected.length===rows.length?Math.round(rows.reduce((n,r)=>n+r.adv.confidence*r.c.weight/100,0)):null;
       const isFinal=rec.stage==='final',stage=isFinal?'التقييم النهائي':'المراجعة النصف سنوية';
       const title=mode==='comparison'?'مقارنة المراجعة النصف سنوية بالتقييم النهائي':mode==='development'?'خطة التطوير الفردية للأداء الوظيفي':mode==='detailed'?'التقرير التفصيلي — '+stage:'التقرير التنفيذي — '+stage;
       const date=new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura',{day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Riyadh'}).format(new Date());
@@ -2700,16 +2713,13 @@
       const head='<div class="report-topline"></div><div class="report-head"><div class="report-school">المملكة العربية السعودية<br>وزارة التعليم<br>'+h(meta.educationOffice||'')+'<br>'+h(meta.schoolName||'')+'<br>العام الدراسي '+h(formatArabic(meta.academicYear||''))+'</div>'+reportLogo()+reportVisionLogo()+'</div><h1 class="report-title">'+h(title)+'</h1><p class="report-sub">إدارة الأداء الوظيفي لشاغلي الوظائف التعليمية · نموذج متابعة مدرسي</p>'+metaHtml;
       const footer='<div class="report-footer">تقرير مدرسي للمراجعة · '+h(meta.schoolName||'')+' · '+h(formatArabic(meta.academicYear||''))+'</div>';
       if(mode==='comparison')return head+buildMidyearComparisonMarkup(rec,meta,rows,frac,h)+'<div class="report-note">التوقيعات التالية تخص بيانات السجل الحالي فقط، وليست اعتمادًا للخط الأساس أو للمقارنة.</div>'+buildReportSignatures(rec,identity)+footer;
-      const kpis='<div class="report-kpis"><div class="report-kpi"><small>الدرجة الرسمية المسجلة</small><strong>'+officialScore+'</strong><small>'+frac(official.rated,rows.length)+' معايير مقيمة</small></div><div class="report-kpi"><small>تغطية المعايير بالشواهد</small><strong>'+frac(covered,rows.length)+'</strong><small>لا تعني جودة الأداء</small></div><div class="report-kpi"><small>الشواهد المقروءة بصريًا</small><strong>'+frac(totalVisual,totalFiles)+'</strong></div><div class="report-kpi"><small>الدرجة الاسترشادية الموزونة</small><strong>'+(weighted===null?'غير مكتملة':frac(weighted.toFixed(2),5))+'</strong><small>'+frac(supported.length,rows.length)+' لها سند كافٍ</small>'+(supportIndex===null?'':'<small>مؤشر السند '+num(supportIndex)+'٪</small>')+'</div></div>';
-      const table='<table class="report-table report-overview-table"><colgroup><col style="width:38%"><col style="width:9%"><col style="width:10%"><col style="width:13%"><col style="width:17%"><col style="width:13%"></colgroup><thead><tr><th>المعيار الوزاري</th><th class="num">الوزن</th><th class="num">الشواهد</th><th class="num">رسمي</th><th class="num">استرشادي</th><th class="num">السند</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+h(r.c.title)+'</td><td class="num">'+num(r.c.weight)+'٪</td><td class="num">'+num(r.files.length)+'</td><td class="num">'+(r.sc?frac(r.sc,5):'—')+'</td><td class="num">'+(r.adv?.score?'<span class="report-pill">'+frac(r.adv.score,5)+'</span>':r.a?'غير كافٍ':'لم يحلل')+'</td><td class="num">'+(r.adv?.confidence!=null?num(r.adv.confidence)+'٪<div class="report-confidence"><i style="width:'+Math.max(0,Math.min(100,r.adv.confidence))+'%"></i></div>':'—')+'</td></tr>').join('')+'</tbody></table>';
-      const overview=kpis+'<h2 class="report-heading">نتائج المعايير الوزارية</h2>'+table+'<div class="report-note">الدرجات الرسمية من السجل اليدوي وليست اعتمادًا نهائيًا. السند مؤشر لتوافر الأدلة وليس احتمال صحة الدرجة؛ غياب السند لا يثبت ضعفًا. الشواهد غير المصنفة: '+num(unmatched)+'. '+(baseline?'خط أساس محفوظ للعام الحالي.':'خط أساس غير محفوظ؛ يُحفظ بعد اكتمال المراجعة.')+'</div>';
+      const kpis='<div class="report-kpis"><div class="report-kpi"><small>الدرجة الرسمية المسجلة</small><strong>'+officialScore+'</strong><small>'+frac(official.rated,rows.length)+' معايير مقيمة</small></div><div class="report-kpi"><small>تغطية المعايير بالشواهد</small><strong>'+frac(covered,rows.length)+'</strong><small>لا تعني جودة الأداء</small></div><div class="report-kpi"><small>الشواهد المرفقة</small><strong>'+num(totalFiles)+'</strong></div></div>';
+      const table='<table class="report-table report-overview-table"><colgroup><col style="width:55%"><col style="width:15%"><col style="width:15%"><col style="width:15%"></colgroup><thead><tr><th>المعيار الوزاري</th><th class="num">الوزن</th><th class="num">الشواهد</th><th class="num">الدرجة الرسمية</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+h(r.c.title)+'</td><td class="num">'+num(r.c.weight)+'٪</td><td class="num">'+num(r.files.length)+'</td><td class="num">'+(r.sc?frac(r.sc,5):'—')+'</td></tr>').join('')+'</tbody></table>';
+      const overview=kpis+'<h2 class="report-heading">نتائج المعايير الوزارية</h2>'+table+'<div class="report-note">الدرجات الرسمية من السجل اليدوي وليست اعتمادًا نهائيًا. الشواهد غير المصنفة: '+num(unmatched)+'. '+(baseline?'خط أساس محفوظ للعام الحالي.':'خط أساس غير محفوظ؛ يُحفظ بعد اكتمال المراجعة.')+'</div>';
       const details=rows.map((r,i)=>{
-        const groups=new Map();
-        for(const k of r.adv?.checks||[]){const key=uniqueText(k.quote);if(!groups.has(key))groups.set(key,{...k,requirements:[]});groups.get(key).requirements.push(k.requirement);}
-        const limits=(r.a?.results||[]).flatMap(a=>a?.ok&&a.visual&&NEGATIVE_EVIDENCE.test(normalizeQuote(a.summary))?[{name:a.name,quote:normalizeQuote(a.summary).slice(0,450)}]:[]);
-        const limitationMarkup=limits.length?'<p><strong>ملاحظات القراءة التي لم تُحتسب سندًا إيجابيًا (تحتاج مراجعة المقوّم):</strong></p><ul>'+limits.map(k=>'<li>'+h(k.name||'شاهد')+' — «'+h(k.quote)+'»</li>').join('')+'</ul>':'';
+        const practices=[...new Set((r.adv?.checks||[]).map(k=>k.requirement).filter(Boolean))];
         const links=r.files.map(f=>{let u;try{u=new URL(String(f?.sourceUrl||''));}catch(_){}const name=h(f?.name||'شاهد')+(f?.origin?' ('+(f.origin==='midyear'?'موروث':'جديد')+')':'');return !f?.origin&&u&&u.protocol==='https:'?'<a href="'+h(u.href)+'" target="_blank" rel="noopener noreferrer">'+name+'</a>':name;});
-        return '<article class="report-detail '+((r.adv?.reason||'').length>500||r.files.length>8||limits.length>2||[...groups.values()].some(k=>k.quote.length>450)?'long':'')+'"><h3>'+num(i+1)+'. '+h(r.c.title)+'</h3><p><strong>المسجلة:</strong> '+(r.sc?frac(r.sc,5):'غير مقيم')+' · <strong>الاسترشادية:</strong> '+(r.adv?.score?frac(r.adv.score,5):'غير محددة')+' · <strong>السند:</strong> '+(r.adv?.confidence==null?'غير متاح':num(r.adv.confidence)+'٪')+'</p><p>'+h(r.adv?.reason||'تحتاج الشواهد مراجعة المقوّم قبل تحديد المستوى.')+'</p>'+(groups.size?'<p><strong>ملاحظات ذات سند:</strong></p><ul>'+[...groups.values()].map(k=>'<li>'+h(k.requirements.join('، '))+' — '+h(r.a?.results?.[k.file-1]?.name||'شاهد')+'؛ «'+h(k.quote)+'»</li>').join('')+'</ul>':'')+(r.adv?.missing?.length?'<p><strong>للتحقق:</strong> '+h(r.adv.missing.join('، '))+'</p>':'')+limitationMarkup+'<div class="evidence-list"><strong>الشواهد ('+num(r.files.length)+'):</strong> '+(links.length?links.join(' · '):'لا توجد شواهد')+'</div></article>';
+        return '<article class="report-detail '+(r.files.length>8?'long':'')+'"><h3>'+num(i+1)+'. '+h(r.c.title)+'</h3><p><strong>الدرجة الرسمية المسجلة:</strong> '+(r.sc?frac(r.sc,5):'غير مقيم')+'</p>'+(practices.length?'<p><strong>ممارسات للمناقشة المهنية:</strong> '+h(practices.join('، '))+'</p>':'')+'<div class="evidence-list"><strong>الشواهد ('+num(r.files.length)+'):</strong> '+(links.length?links.join(' · '):'لا توجد شواهد')+'</div></article>';
       }).join('');
       const focus=reportFocus(rec,rows),focusIds=new Set(focus.map(p=>p.id));
       const development='<h2 class="report-heading">خطة تطوير SMART وفق <bdi dir="ltr">70-20-10</bdi></h2><div class="report-note">أولويات للنقاش لا تشخيص نهائي: الدرجة المسجلة، وزن المعيار، أثره على التعلم وفجوات السند. يُتفق على خط الأساس والمستهدف والموعد قبل التنفيذ.</div>'+(focus.length?focus.map(p=>{
@@ -2718,14 +2728,14 @@
       }).join(''):'<div class="report-note">لم تسجل درجات تتيح اقتراح أولويات رفع المستوى؛ تُحدد الاحتياجات في الحوار المهني.</div>')+'<div class="report-note">بقية المعايير: متابعة دورية وتحقق من السند عند الحاجة؛ لا تُعد غياب الشواهد أو الدرجة سببًا للحكم السلبي. '+h(rows.filter(r=>!focusIds.has(r.c.id)).map(r=>r.c.title).join('، '))+'</div>';
       const strengths=rows.filter(r=>r.sc>=4),priorities=rows.filter(r=>r.sc!=null&&r.sc<=2),notRated=rows.filter(r=>r.sc==null);
       const practices=rows.filter(r=>r.adv?.checks?.length);
-      const gaps=rows.filter(r=>!r.adv?.score);
+      const gaps=rows.filter(r=>!r.files.length);
       const list=(rs,empty,format)=>rs.length?'<ul>'+rs.map(r=>'<li>'+format(r)+'</li>').join('')+'</ul>':'<p>'+h(empty)+'</p>';
       const brief=(rs,empty,format)=>rs.length?'<p>'+rs.map(format).join('؛ ')+'</p>':'<p>'+h(empty)+'</p>';
       const feedbackList=mode==='summary'?brief:list;
-      const feedback='<h2 class="report-heading">التغذية الراجعة للحوار المهني</h2><div class="report-feedback-grid"><div class="report-detail"><strong>نقاط القوة وفق الدرجات المقيمة</strong>'+feedbackList(strengths,'لا توجد درجات ٤ أو ٥ مسجلة، ولا ينفي ذلك الممارسات الإيجابية.',r=>h(r.c.title)+' — '+frac(r.sc,5))+'<strong>ممارسات مدعومة جزئيًا أو كليًا</strong>'+feedbackList(practices,'لا توجد ملاحظات مثبتة وفق الشروط الحالية؛ يستكملها المقوّم.',r=>h(r.c.title)+' — '+h((mode==='summary'?r.adv.checks.slice(0,1):r.adv.checks).map(k=>k.requirement).join('، ')))+'</div><div class="report-detail"><strong>أولويات التحسين وفق الدرجات المقيمة</strong>'+feedbackList(priorities,'لا توجد درجات ١ أو ٢؛ تُناقش فرص التطوير المقترحة.',r=>h(r.c.title)+' — '+frac(r.sc,5))+'<strong>فجوات سند تحتاج تحققًا لا حكمًا بالضعف</strong>'+feedbackList(gaps,'جميع المعايير لها اقتراح مدعوم؛ يلزم التحقق البشري.',r=>h(r.c.title)+(mode==='summary'?'':r.adv?.missing?.length?' — '+h(r.adv.missing.join('، ')):' — يلزم مراجعة الشواهد'))+'<strong>عناصر تحتاج استكمال التقييم (لا تعد ضعفًا)</strong>'+feedbackList(notRated,'جميع العناصر لها درجات مسجلة.',r=>h(r.c.title))+'</div></div>';
+      const feedback='<h2 class="report-heading">التغذية الراجعة للحوار المهني</h2><div class="report-feedback-grid"><div class="report-detail"><strong>نقاط القوة وفق الدرجات المقيمة</strong>'+feedbackList(strengths,'لا توجد درجات ٤ أو ٥ مسجلة، ولا ينفي ذلك الممارسات الإيجابية.',r=>h(r.c.title)+' — '+frac(r.sc,5))+'<strong>ممارسات مدعومة جزئيًا أو كليًا</strong>'+feedbackList(practices,'لا توجد ملاحظات مثبتة وفق الشروط الحالية؛ يستكملها المقوّم.',r=>h(r.c.title)+' — '+h((mode==='summary'?r.adv.checks.slice(0,1):r.adv.checks).map(k=>k.requirement).join('، ')))+'</div><div class="report-detail"><strong>أولويات التحسين وفق الدرجات المقيمة</strong>'+feedbackList(priorities,'لا توجد درجات ١ أو ٢؛ تُناقش فرص التطوير المقترحة.',r=>h(r.c.title)+' — '+frac(r.sc,5))+'<strong>معايير تحتاج استكمال الشواهد</strong>'+feedbackList(gaps,'توجد شواهد مرفقة لجميع المعايير.',r=>h(r.c.title)+(mode==='summary'?'':r.adv?.missing?.length?' — '+h(r.adv.missing.join('، ')):' — يلزم مراجعة الشواهد'))+'<strong>عناصر تحتاج استكمال التقييم (لا تعد ضعفًا)</strong>'+feedbackList(notRated,'جميع العناصر لها درجات مسجلة.',r=>h(r.c.title))+'</div></div>';
       const notes='<div class="report-notes-and-sign '+((identity.teacherFeedback+identity.evaluatorFeedback+identity.schoolSupport).length>600?'long':'')+'"><div class="report-detail"><strong>ملاحظات المعلم واحتياجاته</strong><div style="white-space:pre-wrap">'+h(identity.teacherFeedback||'لم تُسجل')+'</div><strong>توجيهات المقيم</strong><div style="white-space:pre-wrap">'+h(identity.evaluatorFeedback||'لم تُسجل')+'</div><strong>دعم المدرسة المطلوب</strong><div style="white-space:pre-wrap">'+h(identity.schoolSupport||'لم يُسجل')+'</div></div>'+buildReportSignatures(rec,identity)+'</div>';
       if(mode==='summary')return head+overview+'<section class="report-start-page">'+development+'</section><section class="report-start-page">'+feedback+notes+'</section>'+footer;
-      if(mode==='detailed')return head+overview+'<section class="report-start-page"><h2 class="report-heading">مبررات الدرجات والشواهد الداعمة</h2>'+details+'</section>'+development+feedback+notes+footer;
+      if(mode==='detailed')return head+overview+'<section class="report-start-page"><h2 class="report-heading">تفاصيل المعايير والشواهد الداعمة</h2>'+details+'</section>'+development+feedback+notes+footer;
       return head+kpis+development+notes+footer;
     }
     function renderReport(){
