@@ -382,7 +382,7 @@
   <script src="/review-ui.js"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.33-cached-peer-observation';
+    const BUILD_VERSION = 'v2.34-composite-cached-evidence';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -1112,8 +1112,62 @@
       if(!proof)return materializeSemanticAssessmentV4(c,raw,results);
       return {version:7,sourceKey:semanticSourceKey(results),proposal:3,reason:proof.explanation,checks:[proof],returnedChecks:Math.min(60,Math.max(1,Number(raw?.returnedChecks)||0)),responseState:'grounded',providerReason:String(raw?.providerReason||raw?.reason||'').slice(0,1500)};
     }
+    // V8 combines independent positive observations in one criterion. It does
+    // not raise any existing score, read files again, or infer regularity/causation.
+    function compositeEvidence(c,results){
+      if(!['c_strategies','c_improve_results'].includes(c.id))return null;
+      const observations=semanticPassages(results,2).map(p=>({...p,q:normalizeArabic(p.text)}))
+        .filter(p=>!/(?:سوف|سيتم|يعتزم|يخطط|لم ينفذ|لم يتم|غير منفذ|نموذج فارغ|مثال افتراضي|ينبغي|يجب|يفترض)/.test(p.q));
+      const actual=q=>!/(?:مقترح|خطه مقترحه|مخطط|يهدف الي|شرح مفهوم|تعريف باستراتيجيه)/.test(q);
+      const proof=(level,index,p,explanation,typed=true,kind='practice')=>({level,index,file:p.file,quote:p.text,kind,typed,reviewOnly:!typed,supported:true,explanation,requirement:SCORE_REQUIREMENTS[c.id][level][index-1]});
+      if(c.id==='c_strategies'){
+        // Positive implemented teaching strategies, not a list of planned
+        // strategies or repeated descriptions of the same instructional tool.
+        const types=[
+          ['الأقران',/(?:التعلم|التعليم|التدريس) بالاقران|تعلم الاقران/],
+          ['الطالب المعلم',/الطالب المعلم|التلميذ المعلم/],
+          ['التعلم التعاوني',/التعلم التعاوني|تعلم تعاوني|مجموعات تعاونيه/],
+          ['العصف الذهني',/عصف ذهني|العصف الذهني/],
+          ['الاستقصاء',/استراتيجيه الاستقصاء|التعلم بالاستقصاء/],
+          ['حل المشكلات',/استراتيجيه حل المشكلات|التعلم القايم علي حل المشكلات/],
+          ['المشروعات',/التعلم بالمشروعات|التعلم القايم علي المشروعات/],
+          ['المناقشة',/مجموعات نقاش|استراتيجيه المناقشه/]
+        ];
+        const applied=observations.filter(p=>actual(p.q)&&/(?:استخدام|استخدم|تطبيق|طبق|تنفيذ|نفذ|مارس|قيام المعلم)/.test(p.q)&&/(?:داخل الفصل|درس|الحصه|الطلاب|المتعلمين|الطالب|التلميذ)/.test(p.q));
+        const pair=types.flatMap(([name,re])=>{const p=applied.find(x=>re.test(x.q));return p?[{name,p}]:[];});
+        const first=pair[0],second=pair.find(x=>first&&x.name!==first.name&&x.p.file!==first.p.file);
+        if(!first||!second)return null;
+        const reason='تطبيق استراتيجيتين مختلفتين في شواهد مستقلة: '+first.name+' (الشاهد '+first.p.file+') و'+second.name+' (الشاهد '+second.p.file+'). لا تثبت القراءات وحدها انتظام التطبيق أو فاعلية مراعاة الفروق الفردية.';
+        return {proposal:3,reason,checks:[proof(3,1,first.p,reason),proof(3,1,second.p,'شاهد مستقل على تطبيق '+second.name+'.')]};
+      }
+      // Remedial program: distinguish an actual documented report and a before/
+      // after comparison from recommendations, targets, or an isolated chart.
+      const report=observations.find(p=>actual(p.q)&&/(?:يوثق|يثبت|تقرير|محضر)/.test(p.q)&&/(?:(?:ال)?خطه (?:ال)?علاجيه|(?:ال)?برنامج (?:ال)?علاجي)/.test(p.q)&&/(?:طرق واساليب العلاج|(?:ال)?اجراءات (?:ال)?علاجيه|جلسات علاجيه|دعم اضافي)/.test(p.q)&&/(?:نتيجه التحسن|نتائج التحسن|تحسن ملحوظ|نتائج فعليه|نتايج التحسن)/.test(p.q));
+      const impact=observations.find(p=>actual(p.q)&&/(?:(?:ال)?خطه (?:ال)?علاجيه|(?:ال)?برنامج (?:ال)?علاجي|التدخل العلاجي)/.test(p.q)&&/(?:قبل وبعد|قبلي وبعدي|القبلي والبعدي)/.test(p.q)&&/(?:متوسط الدرجات|متوسط الاداء|نسبه الاتقان|نتايج الاختبار|نتائج الاختبار|عدد المتعثرين)/.test(p.q)&&/(?:تحسن ملحوظ|ارتفاع|انخفاض عدد المتعثرين|ارتفع|انخفض عدد المتعثرين)/.test(p.q)&&!/(?:لم يحدث تحسن|لا يوجد تحسن|لا يظهر تحسن|تراجع|انخفض متوسط|انخفضت نسبه)/.test(p.q));
+      if(!report||!impact||report.file===impact.file)return null;
+      const diagnosis=observations.find(p=>actual(p.q)&&/(?:تشخيص|تحديد نقاط الضعف|تحديد المتعثرين|تحديد فجوات التعلم)/.test(p.q)&&/(?:(?:ال)?خطه (?:ال)?علاجيه|(?:ال)?برنامج (?:ال)?علاجي|المستوي|مستوي المتعلمين|نتايج الاختبار|نتائج الاختبار)/.test(p.q)&&p.text!==report.text);
+      // Proposed interventions do not demonstrate execution, but separately
+      // documented dated monitoring can substantiate follow-up only.
+      const monitoring=observations.find(p=>/(?:متابعه تاريخيه|متابعه مؤرخه|متابعه دوريه|تواريخ المتابعه|تتبع تقدم الطلاب|متابعه تقدم المتعلمين)/.test(p.q)&&/(?:تدوين الملاحظات|تدوين للملاحظات|توثيق الملاحظات|سجل المتابعه|نتائج المتابعه|تحسن اداء المتعلمين|تحسن اداء الطلاب)/.test(p.q)&&!/(?:متابعه مقترحه|خطه لمتابعه|سيتم متابعه)/.test(p.q)&&p.text!==report.text&&p.text!==diagnosis?.text&&p.text!==impact.text);
+      if(!diagnosis||!monitoring)return null;
+      const reason='تتكامل قراءات التشخيص والخطة العلاجية والمتابعة الموثقة مع مقارنة فعلية لمتوسط النتائج قبل وبعد الخطة. التقدير الرابع أولي ويحتاج التحقق من الأرقام وقابلية المقارنة وربط النتائج بالتدخل؛ لا يدل ذلك على تحسن مستدام أو استحقاق المستوى الخامس.';
+      return {proposal:4,reason,checks:[
+        proof(3,1,report,'تقرير علاجي بنتيجة تحسن مع مقارنة قبلية وبعدية في شاهد مستقل؛ يحتاج تحقق التنفيذ.',false),
+        proof(4,1,diagnosis,'تشخيص أو تحديد نقاط ضعف موثق.'),
+        proof(4,2,report,'خطة علاجية موثقة بالإجراءات ونتيجة المتابعة.',true,'plan'),
+        proof(4,3,monitoring,'متابعة مؤرخة أو منتظمة وملاحظات مسجلة؛ لا تعد الإجراءات المقترحة تنفيذًا.'),
+        proof(4,4,impact,'مقارنة قبل وبعد الخطة مع تحسن معلن؛ يجب مراجعة المقادير والمجموعة وربط التحسن بالتدخل.',false,'outcome')
+      ]};
+    }
+    function materializeSemanticAssessmentV8(c,raw,results){
+      const fact=compositeEvidence(c,results);
+      if(!fact)return materializeSemanticAssessmentV4(c,raw,results);
+      return {version:8,sourceKey:semanticSourceKey(results),proposal:fact.proposal,reason:fact.reason,checks:fact.checks,returnedChecks:Math.min(60,Math.max(fact.checks.length,Number(raw?.returnedChecks)||0)),responseState:'grounded',providerReason:String(raw?.providerReason||raw?.reason||'').slice(0,1500)};
+    }
     function materializeSemanticAssessment(c,raw,results){
       const base=materializeSemanticAssessmentV4(c,raw,results);
+      if(base&&compositeEvidence(c,results)&&semanticRubricAdvisory({results,semanticAssessment:base},c)?.score==null)
+        return materializeSemanticAssessmentV8(c,raw,results);
       if(base&&peerObservationBaseline(c,results)&&semanticRubricAdvisory({results,semanticAssessment:base},c)?.score==null)
         return materializeSemanticAssessmentV7(c,raw,results);
       if(!base||!targetedBaselineEvidence(c,results).length)return base;
@@ -1122,13 +1176,13 @@
       if(current?.score!=null&&!invalidHigher)return base;
       return materializeSemanticAssessmentV6(c,raw,results);
     }
-    function semanticCompleted(s){return [SEMANTIC_RUBRIC_VERSION,5,6,7].includes(s?.version);}
+    function semanticCompleted(s){return [SEMANTIC_RUBRIC_VERSION,5,6,7,8].includes(s?.version);}
 
     function currentSemanticAssessment(a,c){
       const s=a?.semanticAssessment,results=a?.results;
-      if(![1,2,3,4,5,6,7].includes(s?.version)||!Array.isArray(results)||s.sourceKey!==semanticSourceKey(results))return null;
+      if(![1,2,3,4,5,6,7,8].includes(s?.version)||!Array.isArray(results)||s.sourceKey!==semanticSourceKey(results))return null;
       const raw={criterionId:c.id,proposal:s.proposal,reason:s.reason,checks:s.checks,returnedChecks:s.returnedChecks,responseState:s.responseState,providerReason:s.providerReason};
-      return s.version===1?materializeSemanticAssessmentV1(c,raw,results):s.version===2?materializeSemanticAssessmentV2(c,raw,results):s.version===3?materializeSemanticAssessmentV3(c,raw,results):s.version===5?materializeSemanticAssessmentV5(c,raw,results):s.version===6?materializeSemanticAssessmentV6(c,raw,results):s.version===7?materializeSemanticAssessmentV7(c,raw,results):materializeSemanticAssessmentV4(c,raw,results);
+      return s.version===1?materializeSemanticAssessmentV1(c,raw,results):s.version===2?materializeSemanticAssessmentV2(c,raw,results):s.version===3?materializeSemanticAssessmentV3(c,raw,results):s.version===5?materializeSemanticAssessmentV5(c,raw,results):s.version===6?materializeSemanticAssessmentV6(c,raw,results):s.version===7?materializeSemanticAssessmentV7(c,raw,results):s.version===8?materializeSemanticAssessmentV8(c,raw,results):materializeSemanticAssessmentV4(c,raw,results);
     }
     function semanticRubricAdvisory(a,c){
       const s=currentSemanticAssessment(a,c);if(!s)return null;
@@ -2791,6 +2845,10 @@
       if(advisoryReadOnly(r)||r.workflowStatus==='submitted')return [];
       return TEACHER_CRITERIA.flatMap(c=>{
         const a=currentAnalysis(r,c),old=currentSemanticAssessment(a,c);
+        if(a&&old?.version!==8&&compositeEvidence(c,a.results)&&displayAdvisory(r,a,c)?.score==null){
+          const next=materializeSemanticAssessmentV8(c,old||{},a.results);
+          if(next?.version===8&&semanticRubricAdvisory({...a,semanticAssessment:next},c)?.kind==='provisional')return [{c,a,next}];
+        }
         if(a&&old?.version!==7&&peerObservationBaseline(c,a.results)&&displayAdvisory(r,a,c)?.score==null){
           const next=materializeSemanticAssessmentV7(c,old||{},a.results);
           if(next?.version===7&&semanticRubricAdvisory({...a,semanticAssessment:next},c)?.kind==='provisional')return [{c,a,next}];

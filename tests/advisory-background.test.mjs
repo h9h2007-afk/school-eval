@@ -59,3 +59,19 @@ test('cloud recovers peer observation from cached draft only, preserves attachme
  assert.equal(bg.reconcileRecord({...r.record_json,workflowStatus:'submitted'}).changed,0);
  assert.equal(bg.reconcileRecord({...r.record_json,workflowStatus:'approved'}).changed,0);
 });
+test('cloud composite rating preserves official score and accepts version 8 only as advisory',async()=>{
+ const sync=(await import('../lib/advisory-sync.cjs')).default;
+ const r=row(),id='c_strategies',c={id};
+ const results=[{name:'peer learning',ok:true,visual:true,summary:'يظهر الشاهد استخدام استراتيجية التعلم بالأقران داخل الفصل الدراسي، مع قيام المعلم بدور الميسر.'},{name:'student teaches',ok:true,visual:true,summary:'يثبت الشاهد تطبيق استراتيجية الطالب المعلم في درس التاريخ حيث يقوم الطالب بالشرح.'}];
+ r.record_json.name='Synthetic';r.record_json.subject='History';
+ r.record_json.attachments={[id]:results.map((r,i)=>({name:r.name,evidenceId:'mock-'+i,teacherId:teacher}))};
+ r.record_json.scores={[id]:5};r.record_json.aiAnalyses={[id]:{totalEvidence:results.length,results,semanticAssessment:engine.materializeSemanticAssessmentV4(c,{criterionId:id,proposal:0,reason:'needs review',checks:[]},results),summary:'cached'}};
+ const before=structuredClone(r);const settled=bg.reconcileRecord(r.record_json);
+ assert.equal(settled.changed,1);assert.equal(settled.next.aiAnalyses[id].semanticAssessment.version,8);
+ assert.equal(settled.next.aiAnalyses[id].suggestedScore,3);
+ const incoming=sync.cleanPayload(settled.next),merged=sync.mergeAdvisory(r.record_json,incoming);
+ assert.equal(merged.changed,1);assert.equal(merged.next.aiAnalyses[id].semanticAssessment.version,8);
+ assert.deepEqual(merged.next.scores,before.record_json.scores);assert.deepEqual(merged.next.attachments,before.record_json.attachments);
+ assert.equal(bg.reconcileRecord(merged.next).changed,0);
+ assert.equal(bg.reconcileRecord({...r.record_json,workflowStatus:'approved'}).changed,0);
+});

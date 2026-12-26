@@ -809,7 +809,7 @@ export default async function handler(req, res) {
         const prior=existing.record_json||{};
         for(const [cid,a] of Object.entries(prior.aiAnalyses||{})){
           const current=cleanedJson.aiAnalyses?.[cid],oldVersion=a?.semanticAssessment?.version,newVersion=current?.semanticAssessment?.version;
-          if(![4,5,6,7].includes(oldVersion)||advisorySync.fileKey(prior.attachments?.[cid])!==advisorySync.fileKey(cleanedJson.attachments?.[cid])||
+          if(![4,5,6,7,8].includes(oldVersion)||advisorySync.fileKey(prior.attachments?.[cid])!==advisorySync.fileKey(cleanedJson.attachments?.[cid])||
             current?.results?.length&&advisorySync.sourceKey(current.results)!==advisorySync.sourceKey(a.results)||newVersion>=oldVersion)continue;
           if(advisorySync.frozen(cleanedJson))return res.status(409).json({ok:false,error:'استرشاد السجل السحابي أحدث من النسخة الموقعة؛ اسحب السجل قبل التحديث.'});
           cleanedJson.aiAnalyses={...(cleanedJson.aiAnalyses||{}),[cid]:a};
