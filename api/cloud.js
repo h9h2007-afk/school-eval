@@ -19,6 +19,7 @@ import advisorySync from '../lib/advisory-sync.cjs';
 import background from '../lib/advisory-background.cjs';
 import durable from '../lib/advisory-queue.cjs';
 import fallback from '../lib/openai-fallback.cjs';
+import visual from '../lib/openai-visual.cjs';
 import {QueueClient} from '@vercel/queue';
 import reviewReport from '../lib/review-report.cjs';
 import qrSvg from '../lib/qr.cjs';
@@ -562,7 +563,7 @@ export default async function handler(req, res) {
     // Deputies never receive or modify records outside their current verified assignment.
     // Principal remains able to reconcile legacy unlinked records.
     let scope=null;
-    if(!isPrincipal&&['pull_all','upsert_record','change_status','delete_record','list_audit_logs','start_final_record','sync_advisory','enqueue_advisory','preview_openai_advisory','save_review_session','teacher_report_link','review_report_state','sync_draft_scores'].includes(action))scope=teacherScopeIds(await readRoster(),session.role);
+    if(!isPrincipal&&['pull_all','upsert_record','change_status','delete_record','list_audit_logs','start_final_record','sync_advisory','enqueue_advisory','preview_openai_advisory','preview_openai_visual','run_openai_visual','save_review_session','teacher_report_link','review_report_state','sync_draft_scores'].includes(action))scope=teacherScopeIds(await readRoster(),session.role);
     const inScope=row=>!scope||scope.has(getRecordTeacher(row));
     const getRow=async id=>(await sbFetch(cfg,'eval_records?id=eq.'+encodeURIComponent(id)+'&select=*&limit=1'))?.[0]||null;
     async function parentIsArchived(row){
@@ -630,6 +631,34 @@ export default async function handler(req, res) {
       }
       return res.status(200).json({ok:true,cancelled});
     }
+    // Original evidence is sent only after a single explicit, local privacy review.
+    // A CAS reservation prevents duplicate paid attempts and races with other providers.
+    if(action==='preview_openai_visual'||action==='run_openai_visual'){
+      const row=await getRow(String(body.recordId||''));
+      if(!row)return res.status(404).json({ok:false,error:'احفظ سجل المعلم في السحابة أولًا.'});
+      const snapshot=await readRoster();
+      assertTeacherScope(teacherScopeIds(snapshot,session.role),getRecordTeacher(row));
+      if(!durable.permittedRow(row,academicYear())||await parentIsArchived(row))return res.status(409).json({ok:false,error:'السجل مقفل أو غير مطابق للعام الحالي.'});
+      const r=row.record_json,query=(path,opts)=>sbFetch(cfg,path,opts);
+      if(durable.active(r.advisoryQueue))return res.status(409).json({ok:false,error:'انتظر انتهاء التقدير الجاري.'});
+      if(action==='preview_openai_visual')return res.status(200).json({ok:true,configured:fallback.configured(),attempt:r.openaiVisualTrial||null,candidates:visual.candidates(r)});
+      if(!fallback.configured())return res.status(412).json({ok:false,error:'انتهت صلاحية الربط المحدود مع OpenAI أو لم يفعّل.'});
+      if(r.openaiVisualTrial||body.approved!==true)return res.status(409).json({ok:false,error:'سبق حجز محاولة القراءة البصرية أو لم تتم الموافقة.'});
+      let items;try{items=visual.validate(r,body.items);}catch(e){return res.status(400).json({ok:false,error:e.message});}
+      const peers=await sbFetch(cfg,'eval_records?stage=eq.'+encodeURIComponent(row.stage)+'&record_json->>waedTeacherId=eq.'+encodeURIComponent(getRecordTeacher(row))+'&select=id,record_json&limit=500');
+      if(!Array.isArray(peers)||peers.length>=500||peers.filter(p=>!normalizeYear(p.record_json?.academicYear)||normalizeYear(p.record_json?.academicYear)===normalizeYear(academicYear())).length!==1)return res.status(409).json({ok:false,error:'راجع عدم تكرار سجل المعلم أولًا.'});
+      const attempt={state:'running',at:new Date().toISOString(),count:items.length};
+      const claimed=await durable.patchRecord(query,row,{...r,openaiVisualTrial:attempt});
+      if(!claimed)return res.status(409).json({ok:false,error:'تغير السجل؛ أعد فتح المعاينة.'});
+      const out=await visual.callVisual(items,[...(snapshot.roster||[]).map(t=>t.name),r.name].filter(Boolean));
+      const latest=await getRow(row.id);
+      if(!latest||!durable.permittedRow(latest,academicYear())||await parentIsArchived(latest)||latest.record_json?.openaiVisualTrial?.at!==attempt.at||durable.active(latest.record_json?.advisoryQueue))return res.status(409).json({ok:false,error:'تغيّر السجل أثناء القراءة؛ لم تُستبدل أي درجة.'});
+      const result=out.status===200?visual.apply(latest.record_json,items,out.readings):{next:latest.record_json,read:0,grades:0};
+      const done={...attempt,state:out.status===200?'done':'failed',status:out.status,read:result.read,grades:result.grades,finishedAt:new Date().toISOString()};
+      const saved=await durable.patchRecord(query,latest,{...result.next,openaiVisualTrial:done});
+      if(!saved)return res.status(409).json({ok:false,error:'تغيرت نسخة السجل؛ اسحب الحالة قبل أي طلب آخر.'});
+      return res.status(200).json({ok:true,attempt:done,record:saved.record_json});
+    }
     if(action==='sync_advisory'||action==='enqueue_advisory'||action==='preview_openai_advisory'){
       const enqueue=action==='enqueue_advisory',preview=action==='preview_openai_advisory',paid=enqueue&&typeof body.fallbackDigest==='string',second=(preview||paid)&&body.fallbackMode==='second-opinion';
       if((enqueue||preview)&&process.env.VERCEL_ENV!=='production')return res.status(503).json({ok:false,error:'تعمل قائمة التقدير في الإنتاج فقط.'});
@@ -638,6 +667,7 @@ export default async function handler(req, res) {
       let reviewed=null;
       const admit=async record=>{
         if(!enqueue&&!preview)return null;
+        if(record.openaiVisualTrial?.state==='running'&&Date.now()-Date.parse(record.openaiVisualTrial.at)<90000)throw Object.assign(Error('القراءة البصرية جارية؛ انتظر انتهاءها.'),{status:409});
         const job=second?durable.makeSecondJob(record,session.role,incoming):durable.makeJob(record,session.role,incoming);
         if(!job){if(second&&durable.active(record.advisoryQueue))throw Object.assign(Error('انتظر انتهاء المهمة الحالية قبل طلب رأي ثانٍ.'),{status:409});return null;}
         if(!paid&&!preview)return job;
@@ -819,6 +849,10 @@ export default async function handler(req, res) {
       if(reviewReport.isMid(existing)&&reviewReport.valid(existing)&&Number(incoming.version)!==Number(existing.version))return res.status(409).json({ok:false,error:'تغيرت نسخة السجل المراجع؛ حدّث حالة التقرير أولًا.'});
       if(reviewReport.isMid(existing)&&['submitted','approved'].includes(existing.workflow_status))return res.status(409).json({ok:false,error:'السجل مقفل بعد الإرسال؛ أعده للمراجعة قبل التعديل.'});
       const cleanedJson = stripHeavyBase64(incoming);
+      delete cleanedJson.openaiVisualTrial;
+      for(const a of Object.values(cleanedJson.aiAnalyses||{}))if(a&&typeof a==='object')delete a.openaiVisual;
+      if(existing?.record_json?.openaiVisualTrial)cleanedJson.openaiVisualTrial=existing.record_json.openaiVisualTrial;
+      if(existing?.record_json?.openaiVisualTrial?.state==='running'&&Date.now()-Date.parse(existing.record_json.openaiVisualTrial.at)<90000)return res.status(409).json({ok:false,error:'القراءة البصرية جارية؛ انتظر انتهاءها.'});
       delete cleanedJson.advisoryQueue;
       if(existing?.record_json?.advisoryQueue)cleanedJson.advisoryQueue=existing.record_json.advisoryQueue;
       // Older clients and locked records must not discard the separate
@@ -879,6 +913,10 @@ export default async function handler(req, res) {
         const prior=existing.record_json||{};
         for(const [cid,a] of Object.entries(prior.aiAnalyses||{})){
           const current=cleanedJson.aiAnalyses?.[cid],oldVersion=a?.semanticAssessment?.version,newVersion=current?.semanticAssessment?.version;
+          if(a?.openaiVisual?.sourceKey===advisorySync.sourceKey(a.results)&&a.openaiVisual.fileKey===advisorySync.fileKey(cleanedJson.attachments?.[cid])){
+            if(advisorySync.frozen(cleanedJson)&&advisorySync.sourceKey(current?.results)!==a.openaiVisual.sourceKey)return res.status(409).json({ok:false,error:'اسحب نتيجة القراءة البصرية قبل التوقيع.'});
+            cleanedJson.aiAnalyses={...(cleanedJson.aiAnalyses||{}),[cid]:a};continue;
+          }
           if(a?.openaiSecondOpinion&&a.openaiSecondOpinion.sourceKey===advisorySync.sourceKey(a.results)&&advisorySync.fileKey(prior.attachments?.[cid])===advisorySync.fileKey(cleanedJson.attachments?.[cid])&&(!current?.results?.length||advisorySync.sourceKey(current.results)===a.openaiSecondOpinion.sourceKey)){
             if(advisorySync.frozen(cleanedJson)&&JSON.stringify(current?.semanticAssessment)!==JSON.stringify(a.semanticAssessment))return res.status(409).json({ok:false,error:'الرأي الاسترشادي السحابي أحدث؛ اسحب السجل قبل التوقيع.'});
             cleanedJson.aiAnalyses={...(cleanedJson.aiAnalyses||{}),[cid]:a};continue;
@@ -929,7 +967,7 @@ export default async function handler(req, res) {
         last_modified_role: session.role
       };
 
-      if(reviewReport.isMid(existing)||existing?.record_json?.advisoryQueue){
+      if(reviewReport.isMid(existing)||existing?.record_json?.advisoryQueue||existing?.record_json?.openaiVisualTrial){
         const saved=await sbFetch(cfg,'eval_records?id=eq.'+encodeURIComponent(existing.id)+'&version=eq.'+existing.version+'&workflow_status=eq.'+existing.workflow_status,{method:'PATCH',prefer:'return=representation',body:JSON.stringify(rowPayload)});
         if(!saved?.length)return res.status(409).json({ok:false,error:'تغيرت نسخة السحابة؛ اسحب السجل قبل التعديل.'});
       }else await sbFetch(cfg, 'eval_records?on_conflict=id', {

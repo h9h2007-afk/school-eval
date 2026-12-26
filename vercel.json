@@ -33,6 +33,7 @@
     }
   ],
   "functions": {
+    "api/cloud.js": {"maxDuration": 60},
     "api/advisory-queue.js": {
       "maxDuration": 60,
       "experimentalTriggers": [
