@@ -120,4 +120,35 @@ with sync_playwright() as p:
     assert q("()=>JSON.stringify(state.currentTeacher)")==before
     assert not errors,errors
     print('PASS hung first file timed out, later files rendered, retry only failed')
+    # Portrait PDF page containing rotated selectable text, both directions.
+    # A genuinely landscape PDF and a scanned page are independent cases.
+    rotated=io.BytesIO();rc=canvas.Canvas(rotated,pagesize=(595,842))
+    for turn in [90,-90]:
+        rc.saveState();rc.translate(450 if turn==90 else 145,100 if turn==90 else 742);rc.rotate(turn);rc.setFont('Helvetica',25)
+        for j in range(4):rc.drawString(0,30*j,'ROTATED LANDSCAPE TEXT LINE '+str(j))
+        rc.restoreState();rc.showPage()
+    rc.save()
+    landscape=io.BytesIO();lc=canvas.Canvas(landscape,pagesize=(842,595));lc.drawString(50,300,'NATURAL LANDSCAPE');lc.showPage();lc.save()
+    scan=Image.new('RGB',(400,600),'#f4f4f4');ImageDraw.Draw(scan).rectangle((30,30,370,570),outline='#123456',width=7);sb=io.BytesIO();scan.save(sb,format='PNG')
+    fixture=[base64.b64encode(x.getvalue()).decode() for x in [rotated,landscape,sb]]
+    page.evaluate("""([rotated,landscape,scan])=>{closeModal('reportModal');renderPortfolioFile=window.__portfolioTestOriginal;const r=newBlankTeacherRecord();r.id='orientation-fixture';r.name='اختبار اتجاه الصفحات';r.attachments.c_duties=[{name:'ملف نصه مدور',base64:rotated,mimeType:'application/pdf'},{name:'ملف عرضي أصلي',base64:landscape,mimeType:'application/pdf'},{name:'صورة طولية ممسوحة',base64:scan,mimeType:'image/png'}];state.currentTeacher=r;state.roster=[r];syncTopSummary();openReport();}""",fixture)
+    before=q("()=>JSON.stringify(state.currentTeacher)")
+    page.select_option('#reportMode','portfolio')
+    page.wait_for_function("portfolioState&&!portfolioState.loading",timeout=45000)
+    print(q("()=>Object.values(portfolioState.entries).map(e=>({dimensions:e.dimensions,error:e.error}))"))
+    assert q("()=>portfolioState.failed===0&&portfolioState.entries['c_duties:0'].dimensions.every(d=>d.width>d.height)&&portfolioState.entries['c_duties:1'].dimensions[0].width>portfolioState.entries['c_duties:1'].dimensions[0].height")
+    assert q("()=>portfolioState.entries['c_duties:2'].dimensions[0].height>portfolioState.entries['c_duties:2'].dimensions[0].width")
+    # Manual rotation uses the decoded page, never downloads or analyzes the original.
+    page.locator('[data-portfolio-entry="c_duties:2"][data-page="0"][data-turn="90"]').click()
+    page.wait_for_function("!portfolioState.rotating&&portfolioState.entries['c_duties:2'].dimensions[0].width>portfolioState.entries['c_duties:2'].dimensions[0].height",timeout=15000)
+    assert q("()=>JSON.stringify(state.currentTeacher)")==before
+    assert q("()=>document.querySelectorAll('.portfolio-landscape .portfolio-panel').length===4&&[...document.querySelectorAll('.portfolio-landscape .portfolio-image')].every(i=>i.getBoundingClientRect().width>i.getBoundingClientRect().height)")
+    page.wait_for_function("[...document.querySelectorAll('#reportPaper .portfolio-image')].every(i=>i.complete&&i.naturalWidth>0)")
+    page.emulate_media(media='print')
+    assert q("()=>[...document.querySelectorAll('.portfolio-rotate-tools')].every(e=>getComputedStyle(e).display==='none')")
+    orientation_pdf=out/'orientation.pdf';page.pdf(path=str(orientation_pdf),print_background=True,prefer_css_page_size=True)
+    info=subprocess.check_output(['pdfimages','-list',str(orientation_pdf)],text=True)
+    assert len([line for line in info.splitlines() if 'jpeg' in line])==4,info
+    print('PASS automatic rotated text, natural landscape, manual scan rotation, actual PDF')
+    assert not errors,errors
     print('PDF output',out)

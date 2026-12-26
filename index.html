@@ -237,12 +237,20 @@
     .portfolio-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start;direction:rtl}
     .portfolio-panel{display:flex;flex-direction:column;align-items:stretch;min-width:0;border:1px solid #dfe7ed;border-radius:6px;padding:7px;overflow-wrap:anywhere}
     .portfolio-panel header{font-size:11px;font-weight:700;line-height:1.4;margin-bottom:4px}
+    .portfolio-pair.portfolio-landscape{grid-template-columns:1fr}
+    .portfolio-landscape .portfolio-image{aspect-ratio:auto;width:100%;height:auto;max-height:108mm}
+    .portfolio-rotate-tools{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;margin-top:4px}
+    .portfolio-rotate-tools button{font-size:11px;border:1px solid #dce7e5;border-radius:5px;background:#fff;color:#176b61;padding:3px 6px}
+    .portfolio-rotate-tools button:disabled{opacity:.5}
     .portfolio-image{display:block;width:100%;aspect-ratio:210/297;height:auto;object-fit:contain;object-position:center;background:#f4f7f7}
     .portfolio-placeholder{aspect-ratio:210/297;display:grid;place-content:center;text-align:center;color:#52647b;background:#f4f7f7;padding:8px}
     .portfolio-page-number{font-size:10px;color:#52647b;text-align:left;margin-top:5px}
     @media screen and (max-width:640px){.portfolio-pair{grid-template-columns:1fr}.portfolio-sheet{padding:6px}.portfolio-panel header{font-size:12px}}
     @media print{
       .portfolio-pair{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+      .portfolio-pair.portfolio-landscape{grid-template-columns:1fr!important}
+      .portfolio-landscape .portfolio-image{aspect-ratio:auto;height:auto;max-height:105mm;width:100%;object-fit:contain}
+      .portfolio-rotate-tools{display:none!important}
       .report-kpis{grid-template-columns:repeat(3,minmax(0,1fr))!important}
       .report-kpi{min-height:0}
       .report-kpi strong{font-size:17px}
@@ -415,7 +423,7 @@
   <script src="/review-ui.js"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.49-portfolio-fast-preview';
+    const BUILD_VERSION = 'v2.50-portfolio-smart-orientation';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -3852,15 +3860,27 @@
       const h=escapeHtml,num=reportNumber,groups=portfolioGroups(rec,rows),total=groups.reduce((n,g)=>n+g.files.length,0);
       const ready=snapshot&&snapshot.record===rec&&snapshot.token===state.cloud.token&&samePortfolioKey(snapshot.key,rec)&&portfolioAuthorized(rec);
       const authorized=portfolioAuthorized(rec);
-      let out='<div class="report-note">ملف الشواهد المرفقة حسب عناصر الأداء. لا يُعد اعتمادًا أو تقديرًا للأداء. لا تُرسل الصفحات إلى نموذج ذكاء اصطناعي.</div><div class="report-kpis"><div class="report-kpi"><small>ملفات الشواهد</small><strong>'+num(total)+'</strong></div><div class="report-kpi"><small>العناصر المغطاة</small><strong>'+reportFraction(rows.filter(r=>r.files.length).length,rows.length)+'</strong></div><div class="report-kpi"><small>حالة العرض</small><strong>'+(ready?(snapshot.loading?(snapshot.preparing?'جاري تجهيز الروابط الآمنة':'جاري التحميل '+num(snapshot.finished||0)+' / '+num(total)):snapshot.failed?'ناقص جزئيًا':'جاهز'):authorized?'اضغط تحميل المعاينات':'يتطلب حسابًا مخوّلًا')+'</strong></div></div><h2 class="report-heading">فهرس ملف الإنجاز</h2><div class="portfolio-contents">'+groups.map(g=>'<p>'+h(g.title)+' · '+num(g.files.length)+' ملف</p>').join('')+'</div>';
+      let out='<div class="report-note">ملف الشواهد المرفقة حسب عناصر الأداء. لا يُعد اعتمادًا أو تقديرًا للأداء. لا تُرسل الصفحات إلى نموذج ذكاء اصطناعي. تعرض الصفحات العرضية أفقيًا؛ يمكن تدوير المعاينات غير المقروءة دون تعديل الأصل.</div><div class="report-kpis"><div class="report-kpi"><small>ملفات الشواهد</small><strong>'+num(total)+'</strong></div><div class="report-kpi"><small>العناصر المغطاة</small><strong>'+reportFraction(rows.filter(r=>r.files.length).length,rows.length)+'</strong></div><div class="report-kpi"><small>حالة العرض</small><strong>'+(ready?(snapshot.loading?(snapshot.preparing?'جاري تجهيز الروابط الآمنة':'جاري التحميل '+num(snapshot.finished||0)+' / '+num(total)):snapshot.failed?'ناقص جزئيًا':'جاهز'):authorized?'اضغط تحميل المعاينات':'يتطلب حسابًا مخوّلًا')+'</strong></div></div><h2 class="report-heading">فهرس ملف الإنجاز</h2><div class="portfolio-contents">'+groups.map(g=>'<p>'+h(g.title)+' · '+num(g.files.length)+' ملف</p>').join('')+'</div>';
       let sheet=0;
       for(const g of groups){
         const panels=g.files.flatMap((f,i)=>{
-          const label=num(i+1)+'. '+h(f.name||'شاهد'),entry=ready?snapshot.entries[g.id+':'+i]:null;
-          if(!entry||!entry.pages.length)return ['<div class="portfolio-panel"><header>'+label+'</header><div class="portfolio-placeholder">'+h(entry?.error||(entry?.status==='active'?entry.phase||'جارٍ جلب الملف…':ready&&snapshot.loading?'بانتظار دوره في التحميل':authorized?'لم تبدأ المعاينة؛ اضغط تحميل المعاينات':'يتطلب حسابًا مخوّلًا'))+'</div></div>'];
-          return entry.pages.map((url,j)=>'<div class="portfolio-panel"><header>'+label+' · صفحة '+num(j+1)+' من '+num(entry.pages.length)+'</header><img class="portfolio-image" src="'+h(url)+'" alt="صفحة الشاهد"></div>').concat(entry.error?['<div class="portfolio-panel"><header>'+label+'</header><div class="portfolio-placeholder">'+h(entry.error)+'</div></div>']:[]);
+          const id=g.id+':'+i,label=num(i+1)+'. '+h(f.name||'شاهد'),entry=ready?snapshot.entries[id]:null;
+          const placeholder=message=>({landscape:false,html:'<div class="portfolio-panel"><header>'+label+'</header><div class="portfolio-placeholder">'+h(message)+'</div></div>'});
+          if(!entry||!entry.pages.length)return [placeholder(entry?.error||(entry?.status==='active'?entry.phase||'جارٍ جلب الملف…':ready&&snapshot.loading?'بانتظار دوره في التحميل':authorized?'لم تبدأ المعاينة؛ اضغط تحميل المعاينات':'يتطلب حسابًا مخوّلًا'))];
+          const disabled=snapshot?.rotating||snapshot?.loading?' disabled':'';
+          const pageTotal=entry.pageTotal||entry.pages.length;
+          return entry.pages.map((url,j)=>{
+            const dim=entry.dimensions?.[j],landscape=!!dim&&dim.width>dim.height*1.03;
+            const controls='<div class="portfolio-rotate-tools"><button type="button" data-portfolio-entry="'+h(id)+'" data-page="'+j+'" data-turn="-90" onclick="rotatePortfolioFromControl(this)"'+disabled+'>↶ تدوير</button><button type="button" data-portfolio-entry="'+h(id)+'" data-page="'+j+'" data-turn="90" onclick="rotatePortfolioFromControl(this)"'+disabled+'>↷ تدوير</button>'+(entry.pages.length>1?'<button type="button" data-portfolio-entry="'+h(id)+'" data-page="all" data-turn="-90" onclick="rotatePortfolioFromControl(this)"'+disabled+'>↶ كل الصفحات</button><button type="button" data-portfolio-entry="'+h(id)+'" data-page="all" data-turn="90" onclick="rotatePortfolioFromControl(this)"'+disabled+'>↷ كل الصفحات</button>':'')+'</div>';
+            return {landscape,html:'<div class="portfolio-panel"><header>'+label+' · صفحة '+num(j+1)+' من '+num(pageTotal)+(landscape?' · عرضي':'')+'</header><img class="portfolio-image" src="'+h(url)+'" alt="صفحة الشاهد">'+controls+'</div>'};
+          }).concat(entry.error?[placeholder(entry.error)]:[]);
         });
-        for(let i=0;i<panels.length;i+=2)out+='<section class="portfolio-sheet"><h3>'+h(g.title)+'</h3><div class="portfolio-pair">'+panels.slice(i,i+2).join('')+'</div><div class="portfolio-page-number">ملحق الشواهد · '+num(++sheet)+'</div></section>';
+        // Keep order. Portrait pages share columns; landscape pages use two full-width stacked rows.
+        for(let i=0;i<panels.length;){
+          const first=panels[i++],pair=[first];
+          if(i<panels.length&&panels[i].landscape===first.landscape)pair.push(panels[i++]);
+          out+='<section class="portfolio-sheet"><h3>'+h(g.title)+'</h3><div class="portfolio-pair'+(first.landscape?' portfolio-landscape':'')+'">'+pair.map(x=>x.html).join('')+'</div><div class="portfolio-page-number">ملحق الشواهد · '+num(++sheet)+'</div></section>';
+        }
       }
       const refs=rec.waedReferenceSnapshot?.entries||[];
       if(refs.length)out+='<section class="portfolio-sheet"><h3>روابط إلكترونية بانتظار التحقق — ليست ملفات شواهد</h3>'+refs.map(ref=>'<p>'+h(ref.name||'رابط')+' · '+h(TEACHER_CRITERIA.find(c=>c.id===ref.criterionId)?.title||'غير مصنف')+' · '+h(ref.host||'')+'</p>').join('')+'</section>';
@@ -3911,6 +3931,64 @@
         return {bytes,mimeType:type};
       }catch{return null}finally{clearTimeout(timer);outerSignal.removeEventListener('abort',abort);controller.abort();}
     }
+    function portfolioTextRotation(items,viewportTransform){
+      // Compare dominant selectable text baselines in the *displayed* coordinate space.
+      // Do not guess on scans, tables with mixed orientations, or short labels.
+      let clockwise=0,counter=0,horizontal=0,total=0,count=0;
+      for(const t of items||[]){
+        const m=t?.transform;if(!Array.isArray(m)||m.length<4||!t.str?.trim())continue;
+        const v=viewportTransform,a=v[0]*m[0]+v[2]*m[1],b=v[1]*m[0]+v[3]*m[1];
+        if(!Number.isFinite(a)||!Number.isFinite(b)||Math.hypot(a,b)<.01)continue;
+        const weight=Math.min(80,t.str.trim().length);
+        const angle=Math.atan2(b,a)*180/Math.PI;total+=weight;count++;
+        if(Math.abs(angle-90)<18)counter+=weight;
+        else if(Math.abs(angle+90)<18)clockwise+=weight;
+        else if(Math.abs(angle)<18||Math.abs(Math.abs(angle)-180)<18)horizontal+=weight;
+      }
+      if(total<40||count<3||horizontal>total*.2)return 0;
+      if(clockwise>=total*.8)return 90;
+      if(counter>=total*.8)return -90;
+      return 0;
+    }
+    async function portfolioAutoRotation(page,vp){
+      if(vp.width>=vp.height*1.03)return 0;
+      let timer;
+      try{
+        const text=await Promise.race([page.getTextContent(),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),450);})]);
+        return text?portfolioTextRotation(text.items,vp.transform):0;
+      }catch{return 0;}finally{clearTimeout(timer);}
+    }
+    function rotatePortfolioFromControl(button){
+      const id=button.dataset.portfolioEntry,page=button.dataset.page,turn=Number(button.dataset.turn);
+      return rotatePortfolioPages(id,page==='all'?'all':Number(page),turn);
+    }
+    async function rotatePortfolioPages(id,page,turn){
+      const s=portfolioState,rec=state.currentTeacher,entry=s?.entries?.[id];
+      if(!s||!entry||s.loading||s.rotating||![90,-90].includes(turn)||!portfolioAuthorized(rec)||s.record!==rec||s.token!==state.cloud.token||!samePortfolioKey(s.key,rec))return;
+      const indexes=page==='all'?entry.pages.map((_,i)=>i):Number.isInteger(page)&&page>=0&&page<entry.pages.length?[page]:[];
+      if(!indexes.length)return;
+      const valid=()=>portfolioState===s&&state.currentTeacher===rec&&state.cloud.token===s.token&&portfolioAuthorized(rec)&&samePortfolioKey(s.key,rec)&&document.getElementById('reportMode')?.value==='portfolio';
+      s.rotating=true;renderReport();
+      try{
+        for(const i of indexes){
+          if(!valid())return;
+          const old=entry.pages[i],bitmap=await createImageBitmap(await (await fetch(old)).blob());
+          let canvas;
+          try{
+            if(!valid())return;
+            canvas=document.createElement('canvas');canvas.width=bitmap.height;canvas.height=bitmap.width;
+            const ctx=canvas.getContext('2d',{alpha:false});
+            ctx.translate(canvas.width/2,canvas.height/2);ctx.rotate(turn*Math.PI/180);ctx.drawImage(bitmap,-bitmap.width/2,-bitmap.height/2);
+            const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.92));
+            if(!valid())return;
+            if(!blob)throw Error('تعذر تدوير المعاينة.');
+            const url=URL.createObjectURL(blob);entry.pages[i]=url;entry.dimensions??=[];entry.dimensions[i]={width:canvas.width,height:canvas.height};
+            const at=s.urls.indexOf(old);if(at>=0)s.urls[at]=url;else s.urls.push(url);URL.revokeObjectURL(old);
+          }finally{bitmap.close();if(canvas)canvas.width=canvas.height=0;}
+        }
+      }catch(e){if(valid())showToast(e.message||'تعذر تدوير الصفحة.','warn');}
+      finally{if(portfolioState===s){s.rotating=false;renderReport();}}
+    }
     async function renderPortfolioFile(item,snapshot,valid,entry,signal,progress,fastUrl){
       // Only already-attached local files or authorized Waed files. Never fetch arbitrary reference URLs.
       if(!(item.dataUrl||item.base64||midyearWaedItem(item,snapshot.record)||(item.origin&&item.evidenceId&&snapshot.record.stage==='final')))throw Error('ملف غير متاح للعرض الآمن؛ افتحه من مصدره');
@@ -3921,7 +3999,7 @@
       if(!valid())return;
       progress('جارٍ تجهيز صفحات الملف…');
       if(bytes.length>50*1024*1024)throw Error('يتجاوز الملف حد العرض؛ افتح الأصل');
-      const add=blob=>{if(!valid())return;if(snapshot.urls.length>=400)throw Error('بلغ العرض حد ٤٠٠ صفحة؛ افتح بقية الملف الأصلي');const url=URL.createObjectURL(blob);snapshot.urls.push(url);entry.pages.push(url);progress('جارٍ تجهيز بقية الصفحات…');};
+      const add=(blob,width,height)=>{if(!valid())return;if(snapshot.urls.length>=400)throw Error('بلغ العرض حد ٤٠٠ صفحة؛ افتح بقية الملف الأصلي');const url=URL.createObjectURL(blob);snapshot.urls.push(url);entry.pages.push(url);entry.dimensions??=[];entry.dimensions.push({width,height});progress('جارٍ تجهيز بقية الصفحات…');};
       const type=String(mimeType||'').split(';')[0].toLowerCase();
       const isPdf=bytes.length>=5&&String.fromCharCode(...bytes.slice(0,5))==='%PDF-';
       if(isPdf){
@@ -3931,24 +4009,27 @@
         const task=pdfjs.getDocument({data:bytes,isEvalSupported:false,enableXfa:false,useSystemFonts:true,disableFontFace:false});
         const cancel=()=>{void task.destroy().catch(()=>{});};signal.addEventListener('abort',cancel,{once:true});
         try{
-          const doc=await task.promise;
+          const doc=await task.promise;entry.pageTotal=doc.numPages;
           for(let n=1;n<=doc.numPages;n++){
             if(!valid())return;
             if(snapshot.urls.length>=400)throw Error("بلغ العرض حد ٤٠٠ صفحة؛ افتح بقية الملف الأصلي");
             const page=await doc.getPage(n),vp=page.getViewport({scale:1});
-            const viewport=page.getViewport({scale:Math.min(2,1400/Math.max(vp.width,vp.height))});
+            const turn=await portfolioAutoRotation(page,vp);
+            if(!valid())return;
+            const rotation=((Number(page.rotate||0)+turn)%360+360)%360;
+            const viewport=page.getViewport({scale:Math.min(2,1400/Math.max(vp.width,vp.height)),rotation});
             const canvas=document.createElement('canvas');canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
             const ctx=canvas.getContext('2d',{alpha:false});
             await page.render({canvasContext:ctx,viewport}).promise;
-            const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.86));
+            const width=canvas.width,height=canvas.height;const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.86));
             canvas.width=canvas.height=0;page.cleanup();
             if(!blob)throw Error('تعذر تحويل إحدى صفحات PDF');
-            add(blob); if(snapshot.urls.length>=400&&n<doc.numPages)throw Error('بلغ العرض حد ٤٠٠ صفحة؛ افتح بقية الملف الأصلي');
+            add(blob,width,height); if(snapshot.urls.length>=400&&n<doc.numPages)throw Error('بلغ العرض حد ٤٠٠ صفحة؛ افتح بقية الملف الأصلي');
           }
         }finally{signal.removeEventListener('abort',cancel);if(!signal.aborted)await task.destroy();}
       }else if(['image/png','image/jpeg','image/webp','image/gif'].includes(type)){
         const image=await createImageBitmap(new Blob([bytes],{type}));
-        try{const canvas=document.createElement('canvas'),scale=Math.min(1,1400/Math.max(image.width,image.height));canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));canvas.getContext('2d',{alpha:false}).drawImage(image,0,0,canvas.width,canvas.height);const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.88));canvas.width=canvas.height=0;if(!blob)throw Error('تعذر عرض الصورة');add(blob);}finally{image.close();}
+        try{const canvas=document.createElement('canvas'),scale=Math.min(1,1400/Math.max(image.width,image.height));canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));canvas.getContext('2d',{alpha:false}).drawImage(image,0,0,canvas.width,canvas.height);const width=canvas.width,height=canvas.height;const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.88));canvas.width=canvas.height=0;if(!blob)throw Error('تعذر عرض الصورة');add(blob,width,height);}finally{image.close();}
       }else throw Error('صيغة غير مدعومة في الطباعة؛ افتح الأصل');
     }
     function portfolioWithDeadline(task,controller,ms=PORTFOLIO_FILE_TIMEOUT_MS){
@@ -3959,7 +4040,7 @@
     async function preparePortfolio(retry=false){
       const rec=state.currentTeacher;
       if(!portfolioAuthorized(rec)){showToast('تحقق من صلاحيات حسابك قبل تحميل شواهد المعلم.','warn');return;}
-      if(portfolioState?.loading)return;
+      if(portfolioState?.loading||portfolioState?.rotating)return;
       const token=state.cloud.token,key=portfolioKey(rec);
       const previous=portfolioState;
       const retryOnly=retry&&previous&&!previous.loading&&previous.failed>0&&previous.record===rec&&previous.token===token&&samePortfolioKey(previous.key,rec);
@@ -4056,8 +4137,8 @@
       const prepare=document.getElementById('preparePortfolioButton');
       const print=document.getElementById('printReportButton');
       if(mode!=='portfolio'||(portfolioState&&(portfolioState.record!==state.currentTeacher||portfolioState.token!==state.cloud.token||!portfolioAuthorized(state.currentTeacher)||!samePortfolioKey(portfolioState.key,state.currentTeacher))))clearPortfolio();
-      if(prepare){prepare.hidden=mode!=='portfolio';prepare.disabled=!!portfolioState?.loading;prepare.textContent=portfolioState?.loading?'جارٍ تحميل الشواهد…':portfolioState?.failed?'إعادة محاولة المتعذر فقط':portfolioState?'إعادة تحميل المعاينات':'تحميل المعاينات';}
-      if(print)print.disabled=mode==='portfolio'&&(!portfolioState||portfolioState.loading||!portfolioAuthorized(state.currentTeacher));
+      if(prepare){prepare.hidden=mode!=='portfolio';prepare.disabled=!!(portfolioState?.loading||portfolioState?.rotating);prepare.textContent=portfolioState?.loading?'جارٍ تحميل الشواهد…':portfolioState?.failed?'إعادة محاولة المتعذر فقط':portfolioState?'إعادة تحميل المعاينات':'تحميل المعاينات';}
+      if(print)print.disabled=mode==='portfolio'&&(!portfolioState||portfolioState.loading||portfolioState.rotating||!portfolioAuthorized(state.currentTeacher));
       const identity={name:document.getElementById('teacherNameInput')?.value?.trim(),subject:document.getElementById('teacherSubjectInput')?.value?.trim()};
       if(mode==='teacher-preview'&&TeacherReviewUI.eligible(state.currentTeacher)){
         paper.innerHTML='<div class="report-topline"></div><div class="report-head"><div class="report-school">المملكة العربية السعودية<br>وزارة التعليم<br>'+escapeHtml(state.schoolMeta.educationOffice||'')+'<br>'+escapeHtml(state.schoolMeta.schoolName||'')+'</div>'+reportLogo()+reportVisionLogo()+'</div><h1 class="report-title">التقرير الشامل للمراجعة النصف سنوية</h1><div id="privateTeacherPreview"></div>';
@@ -4202,7 +4283,7 @@
     async function printPreparedReport(){
       if(!String(state.currentTeacher.name||'').trim()){document.getElementById('reportSignatureEditor').open=true;showToast('أدخل اسم المعلم واحفظ بيانات التقرير قبل الطباعة.','warn');return;}
       if(reportEditorRecord===state.currentTeacher){const draft=reportEditorValues(),saved=reportIdentity(state.currentTeacher);if(Object.keys(draft).some(k=>draft[k]!==saved[k])){document.getElementById('reportSignatureEditor').open=true;showToast('احفظ تعديلات بيانات التقرير قبل الطباعة.','warn');return;}}
-      if(document.getElementById('reportMode')?.value==='portfolio'){if(!portfolioState||portfolioState.record!==state.currentTeacher||portfolioState.loading||portfolioState.token!==state.cloud.token||!samePortfolioKey(portfolioState.key,state.currentTeacher)||!portfolioAuthorized(state.currentTeacher)){showToast('حمّل صفحات الشواهد أولًا ثم اطبع ملف الإنجاز.','warn');return;}if(portfolioState.failed&&!confirm('بعض الشواهد تعذر عرضها. هل تريد طباعة النسخة الناقصة مع بيان التعذر؟'))return;}
+      if(document.getElementById('reportMode')?.value==='portfolio'){if(!portfolioState||portfolioState.record!==state.currentTeacher||portfolioState.loading||portfolioState.rotating||portfolioState.token!==state.cloud.token||!samePortfolioKey(portfolioState.key,state.currentTeacher)||!portfolioAuthorized(state.currentTeacher)){showToast('حمّل صفحات الشواهد أولًا ثم اطبع ملف الإنجاز.','warn');return;}if(portfolioState.failed&&!confirm('بعض الشواهد تعذر عرضها. هل تريد طباعة النسخة الناقصة مع بيان التعذر؟'))return;}
       renderReport();await Promise.allSettled([...document.querySelectorAll('#reportPaper img')].map(img=>img.decode()));requestAnimationFrame(()=>window.print());
     }
     window.addEventListener('beforeprint',()=>{
