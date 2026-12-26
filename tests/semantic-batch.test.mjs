@@ -176,3 +176,17 @@ test('complete level 4 or 5 distinguishes higher documented practices without de
   assert.equal(run("state.currentTeacher.scores.c_plc"),4);
  }
 });
+
+test('cached observable parent communication and learner analysis still receive provisional baseline when model omits baseline checks',()=>{
+ const readings={
+ c_parents:'يظهر الشاهد تقرير اجتماع لأولياء الأمور، والإجراءات والتنفيذ (عرض مستوى التحصيل، استقبال الاستفسارات)، وصورة توثيقية للقاء.',
+ c_analysis:'يقدم المعلم تحليلاً شاملاً لنتائج المتعلمين يشمل توزيع المستويات، ومتوسط الأداء، وتحديد احتياجات الطلاب.'
+ };
+ for(const [id,quote] of Object.entries(readings)){
+  setup({[id]:[quote]});ctx.id=id;ctx.raw={criterionId:id,proposal:4,reason:'ممارسات فعلية',checks:[]};
+  run("var rc=TEACHER_CRITERIA.find(c=>c.id===id);var ra=state.currentTeacher.aiAnalyses[id];ra.semanticAssessment=materializeSemanticAssessment(rc,raw,ra.results)");
+  assert.equal(run("displayAdvisory(state.currentTeacher,ra,rc).score"),3);
+  assert.equal(run("displayAdvisory(state.currentTeacher,ra,rc).kind"),'provisional');
+  assert.equal(run("state.currentTeacher.scores[id]"),4);
+ }
+});

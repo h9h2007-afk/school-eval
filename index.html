@@ -378,7 +378,7 @@
 
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.24-rubric-levels';
+    const BUILD_VERSION = 'v2.24.1-rubric-levels';
     const BUILD_REF_COMMIT = 'rubric-levels';
 
     const TEACHER_CRITERIA = [
@@ -1019,11 +1019,24 @@
       if(/مستدام/.test(req)&&!/(?:مستدام|استمر|متتابع|متكرر|دوري|على مدار|عدة أسابيع|عدة أشهر|فصلين|فصل دراسي|متابعة لاحقة)/.test(quote))return null;
       return proof;
     }
+    function recoverDocumentedBaseline(c,results){
+      // Narrow recovery for a concrete observed fact in the saved reading.
+      // Do not infer regularity, sustained effect, or execution of proposed activities.
+      const tests={
+        c_parents:[{index:2,match:q=>/تقرير اجتماع.*أولياء الأمور|محضر اجتماع.*أولياء الأمور/.test(q)&&/(?:الإجراءات والتنفيذ|تم تنفيذ|عقد|صورة توثيقية)/.test(q)&&/(?:عرض مستوى التحصيل|مناقشة الحضور|استقبال الاستفسارات)/.test(q),reason:'تقرير لقاء منفذ مع الأسر يعرض معلومات عن التحصيل والمتابعة؛ يحتاج انتظام التواصل إلى تحقق.'}],
+        c_analysis:[{index:1,match:q=>/تحليل[اًًا]* (?:شامل[اًًا]* |مفصل[اًًا]* )?ل?نتائج المتعلمين/.test(q)&&/(?:توزيع المستويات|متوسط الأداء)/.test(q)&&/(?:تحديد احتياجات|تشخيص الاحتياجات|تحديد المتعثرين)/.test(q),reason:'تحليل فعلي للنتائج وتوزيع المستويات وتشخيص الاحتياجات؛ يحتاج التحقق من دورية التحليل ومصادره.'}]
+      };
+      return (tests[c.id]||[]).flatMap(t=>{
+        const p=semanticPassages(results,2).find(p=>t.match(p.text)&&!/(?:مقترح|سوف|سيتم|يعتزم)/.test(p.text));
+        return p?[{level:3,index:t.index,file:p.file,quote:p.text,kind:'practice',typed:true,supported:true,explanation:t.reason,requirement:SCORE_REQUIREMENTS[c.id][3][t.index-1]}]:[];
+      });
+    }
     function materializeSemanticAssessmentV4(c,raw,results){
       if(!raw||String(raw.criterionId||'').trim()!==c.id||!Array.isArray(raw.checks))return null;
       const val=String(raw.proposal??'0').trim().match(/^([1-5])(?:\s*\/\s*5)?$/);
       let proposal=val?Number(val[1]):null;
       const checks=raw.checks.slice(0,60).map(k=>[1,2].includes(Number(k.level))?validateLowCitation(c,k,results):validateHighCitationV4(c,k,results)).filter(Boolean);
+      for(const baseline of recoverDocumentedBaseline(c,results))if(!checks.some(k=>k.level===3&&k.index===baseline.index))checks.push(baseline);
       const preparation=environmentPreparationCitation(c,results);
       if(preparation&&!checks.some(k=>k.level===3&&k.index===2))checks.push(preparation);
       if(checks.some(k=>k.level===3)&&(!proposal||proposal<3))proposal=3;
