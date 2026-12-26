@@ -258,7 +258,7 @@ test('reconcile missing baseline from two independent cached facts without adopt
   assert.equal(run("cachedReconciliationWork(state.currentTeacher).length"),1);
   const before=run("JSON.stringify([state.currentTeacher.scores,aa.results,state.currentTeacher.attachments])");
   run("aa.semanticAssessment=cachedReconciliationWork(state.currentTeacher)[0].next");
-  assert.equal(run("currentSemanticAssessment(aa,rc).version"),5);
+  assert.equal(run("currentSemanticAssessment(aa,rc).version"),6);
   assert.equal(run("displayAdvisory(state.currentTeacher,aa,rc).score"),3);
   assert.equal(run("displayAdvisory(state.currentTeacher,aa,rc).kind"),id==='c_parents'?'supported':'provisional');
   assert.equal(run("displayAdvisory(state.currentTeacher,aa,rc).reason.includes('ادعاء تحقق المستوى الرابع')"),false);
@@ -291,9 +291,28 @@ test('explicit scoped local reconciliation skips frozen records and makes no net
  const before=run("JSON.stringify([state.roster[3],state.roster[4],state.roster.map(r=>r.scores)])");
  run('reconcileCachedBatch()');
  assert.equal(calls,0);
- assert.equal(run("state.roster[0].aiAnalyses.c_parents.semanticAssessment.version"),5);
- assert.equal(run("state.roster[1].aiAnalyses.c_assessment.semanticAssessment.version"),5);
- assert.equal(run("state.currentTeacher.aiAnalyses.c_parents.semanticAssessment.version"),5);
+ assert.equal(run("state.roster[0].aiAnalyses.c_parents.semanticAssessment.version"),6);
+ assert.equal(run("state.roster[1].aiAnalyses.c_assessment.semanticAssessment.version"),6);
+ assert.equal(run("state.currentTeacher.aiAnalyses.c_parents.semanticAssessment.version"),6);
  assert.equal(run("JSON.stringify([state.roster[3],state.roster[4],state.roster.map(r=>r.scores)])"),before);
  run('reconcileCachedBatch()');assert.equal(calls,0);
+});
+test('does not equate tracking once or feedback to students with ongoing tracking or subsequent teaching changes',()=>{
+ const id='c_assessment',quotes=[
+  'يوثق التقرير استخدام أدوات تقويم متنوعة ومناسبة مثل سلالم التقدير وقوائم الرصد.',
+  'أظهر التقرير استخدام أدوات تقويم عبر منصة تعليمية مع تقديم تغذية راجعة لتعزيز نواتج التعلم وتصحيح المفاهيم.',
+  'يعرض التقرير بيانات تحليلية لمستويات الأداء مما يعكس تتبع التقدم.'
+ ];setup({[id]:quotes});ctx.id=id;ctx.raw={criterionId:id,proposal:4,reason:'تحسين التدريس وتتبعه مثبتان',checks:[
+ {level:4,index:1,file:2,quote:quotes[1],kind:'practice',explanation:'أدوات وارتباط بالنواتج'},
+ {level:4,index:2,file:3,quote:quotes[2],kind:'practice',explanation:'تتبع التقدم'},
+ {level:4,index:3,file:2,quote:'مع تقديم تغذية راجعة لتعزيز نواتج التعلم وتصحيح المفاهيم',kind:'practice',explanation:'تحسين التدريس'}
+ ]};
+ run("var rc=TEACHER_CRITERIA.find(c=>c.id===id);var aa=state.currentTeacher.aiAnalyses[id];aa.semanticAssessment=materializeSemanticAssessmentV5(rc,raw,aa.results)");
+ assert.equal(run("currentSemanticAssessment(aa,rc).version"),5);
+ assert.equal(run("cachedReconciliationWork(state.currentTeacher).length"),1);
+ run("aa.semanticAssessment=cachedReconciliationWork(state.currentTeacher)[0].next");
+ assert.equal(run("currentSemanticAssessment(aa,rc).version"),6);
+ assert.equal(run("displayAdvisory(state.currentTeacher,aa,rc).score"),3);
+ assert.equal(run("currentSemanticAssessment(aa,rc).checks.some(k=>k.level===4&&[2,3].includes(k.index))"),false);
+ assert.equal(run("assessmentHigherProof({level:4,index:3,quote:'عدل المعلم طريقة التدريس بناء على نتائج التقويم الموثقة'})"),true);
 });
