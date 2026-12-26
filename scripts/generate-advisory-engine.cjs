@@ -13,6 +13,6 @@ section('    function advisory(a,c)','    function autoAdvisoryState'),
 "const {CRITERIA}=require('./leadership-scope.cjs');",
 "const TEACHER_CRITERIA=CRITERIA.map(([id,title,weight])=>({id,title,weight}));",
 section('    function cachedReconciliationWork(r)','    function reconcileAllCached()'),
-"module.exports={cachedReconciliationWork,displayAdvisory,currentAnalysis,materializeSemanticAssessmentV4,semanticSourceKey,semanticCompleted,currentSemanticAssessment,buildRubricRequest,parseRubricReply};",""].join('\n');
+"module.exports={partialEvidenceCandidate,preparePartialConfirmation,cachedReconciliationWork,displayAdvisory,currentAnalysis,materializeSemanticAssessmentV4,semanticSourceKey,semanticCompleted,currentSemanticAssessment,buildRubricRequest,parseRubricReply};",""].join('\n');
 const file=path.join(root,'lib/advisory-engine.cjs');
 if(process.argv.includes('--check')){if(fs.readFileSync(file,'utf8')!==out)throw Error('Generated advisory engine is stale');}else fs.writeFileSync(file,out);

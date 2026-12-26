@@ -383,7 +383,7 @@
   <script src="/review-ui.js"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.44-cached-five-levels';
+    const BUILD_VERSION = 'v2.45-partial-evidence-confirmation';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -1590,24 +1590,77 @@
       const missing=['التحقق من سياق الملاحظة وتمثيلها للفترة المقيمة قبل اعتماد أي درجة رسمية'];
       return {score:level,kind:'provisional',reason:'اقتراح أولي مستخرج محليًا من ملاحظة أداء صريحة في القراءة المحفوظة، لا من نقص الشواهد. '+RUBRIC_SUMMARIES[c.id][level-1]+'؛ يحتاج مراجعة المقوّم.',checks:unique,missing,practice:unique[0],confidence:null,cachedLow:true};
     }
+    // Relevant documents are not evidence of actual performance by themselves.
+    // This classification is independent of a numerical grade and does not
+    // count towards the official or supported score aggregates.
+    const PARTIAL_DOCUMENT_RULES={
+      c_duties:/(?:جدول|قائمة|نموذج|كشف).*(?:الحصص|المناوب|الانتظار|الاستبدال|المهام|التكليف)|نموذج بعنوان الاستبدال/,
+      c_plc:/(?:صورة|محضر|تقرير|سجل|شهادة|خطاب).*(?:لقاء مهني|اجتماع(?:ا|اً|ًا)? (?:تربوي|مهني)|المجتمع المهني|مجتمع التعلم|تبادل الخبرات|ورشة مهنية|اجتماع داخل قاعة)/,
+      c_parents:/(?:خطة|نموذج|سجل|رسالة|محضر|تقرير|صورة).*(?:أولياء الأمور|ولي الأمر|الأسر|الأسرة)/,
+      c_strategies:/(?:خطة|تحضير|نشاط|ورقة|صورة|تقرير).*(?:استراتيجيات|التعلم التعاوني|تعلم تعاوني|عصف ذهني|استقصاء|حل المشكلات|تعلم نشط)/,
+      c_improve_results:/(?:خطة علاجية|برنامج علاجي|خطة دعم|تقرير علاج|كشف المتعثرين|نتائج قبلية|قياس قبلي)/,
+      c_lesson_plan:/(?:خطة الدرس|تحضير درس|تحضير الدرس|خطة أسبوعية|خطة فصلية|توزيع المنهج|خطط التعلم)/,
+      c_tech:/(?:خطة|صورة|نموذج|تقرير|نشاط|لقطة).*(?:منصة تعليمية|أداة رقمية|وسيلة تقنية|مدرستي|محاكاة|تقنية تعليمية)/,
+      c_environment:/(?:خطة|صورة|نموذج|تحليل|مقياس|تقرير).*(?:بيئة تعليمية|بيئة صفية|ركن تعليمي|أنماط تعلم|الفروق الفردية|التدريس المتمايز)/,
+      c_classroom_mgmt:/(?:ميثاق|قوانين|قواعد|خطة|نموذج|سجل|صورة).*(?:الإدارة الصفية|إدارة الصف|الفصل|الانضباط|السلوك الصفي|وقت الحصة)/,
+      c_analysis:/(?:تقرير|جدول|كشف|رسم|خطة|مقارنة|تحليل).*(?:نتائج المتعلمين|نتائج الطلاب|الدرجات|مستويات الطلاب|المتعثرين|الاحتياجات)/,
+      c_assessment:/(?:اختبار|سلم تقدير|قائمة رصد|بطاقة ملاحظة|جدول مواصفات|أداة تقويم|أسئلة تقويم|نموذج تقويم)/
+    };
+    function partialFileKey(files){return JSON.stringify((files||[]).map(f=>[String(f.name||''),String(f.evidenceId||''),String(f.origin||''),String(f.groupId||f.name||'')]));}
+    function partialEvidenceCandidate(rec,a,c){
+      if(!a||currentAnalysis(rec,c)!==a)return null;
+      const rule=PARTIAL_DOCUMENT_RULES[c.id];if(!rule)return null;
+      const passages=evidencePassages(a.results).filter(p=>rule.test(p.text)&&!/(?:نموذج فارغ|غير متعلق|لا علاقة|مثال افتراضي|معلم آخر)/.test(p.text));
+      const relevant=passages.filter((p,i)=>passages.findIndex(x=>x.file===p.file)===i);
+      if(!relevant.length)return null;
+      return {sourceKey:semanticSourceKey(a.results),fileKey:partialFileKey(rec.attachments[c.id]),passages:relevant,requirements:SCORE_REQUIREMENTS[c.id][3]};
+    }
+    function activePartialConfirmation(rec,a,c){
+      const p=partialEvidenceCandidate(rec,a,c),v=rec?.advisoryConfirmations?.[c.id];
+      if(!p||!v||v.schema!==1||v.recordId!==rec.id||v.teacherId!==String(rec.waedTeacherId||'')||v.sourceKey!==p.sourceKey||v.fileKey!==p.fileKey||!v.actor||!v.at||v.confirmed!==true||JSON.stringify(v.requirements)!==JSON.stringify(p.requirements))return null;
+      return v;
+    }
+    function partialConfirmedAdvisory(rec,a,c){
+      if(advisoryReadOnly(rec)||rec?.workflowStatus==='submitted')return null;
+      const v=activePartialConfirmation(rec,a,c);if(!v)return null;
+      const p=partialEvidenceCandidate(rec,a,c);
+      return {score:3,kind:'provisional',humanConfirmed:true,reason:'اقتراح استرشادي أولي بعد تحقق المقوّم شخصيًا من شروط المستوى الثالث: '+v.requirements.join('، ')+'؛ لا يُعد درجة رسمية أو تحققًا آليًا من التنفيذ.',checks:[],missing:['مراجعة المقوّم قبل تثبيت الدرجة الرسمية'],practice:{file:p.passages[0].file,quote:p.passages[0].text},confidence:null};
+    }
+    function preparePartialConfirmation(rec,body,actor,revision,now=new Date()){
+      const fail=msg=>{throw Object.assign(Error(msg),{status:409});};
+      if(!rec||advisoryReadOnly(rec)||!['draft','returned'].includes(rec.workflowStatus)||!rec.waedTeacherId||!actor?.name||!actor?.role||body?.recordId!==rec.id||typeof body.confirm!=='boolean')fail('السجل غير مؤهل للتحقق من الشاهد.');
+      const c=TEACHER_CRITERIA.find(x=>x.id===body.criterionId),a=c&&currentAnalysis(rec,c);
+      const p=c&&partialEvidenceCandidate(rec,a,c);
+      if(!p||body.sourceKey!==p.sourceKey||body.fileKey!==p.fileKey)fail('تغيّرت القراءات أو المرفقات؛ حدّث الصفحة قبل التحقق.');
+      const confirmations={...(rec.advisoryConfirmations||{})};
+      if(body.confirm){
+        if(displayAdvisory(rec,a,c)?.score!=null)fail('توجد درجة استرشادية بالفعل؛ لا حاجة لتأكيد الشاهد الجزئي.');
+        confirmations[c.id]={schema:1,recordId:rec.id,teacherId:String(rec.waedTeacherId),sourceKey:p.sourceKey,fileKey:p.fileKey,requirements:p.requirements,confirmed:true,actor:String(actor.name).slice(0,200),role:String(actor.role),at:now.toISOString()};
+      }else{
+        if(!activePartialConfirmation(rec,a,c))fail('لا يوجد تأكيد حالي قابل للإلغاء.');
+        delete confirmations[c.id];
+      }
+      return {...rec,advisoryConfirmations:confirmations,advisoryConfirmationRevision:revision};
+    }
     function displayAdvisory(rec,a,c){
       const confirmed=recordAdvisory(rec,a,c);
       const draft=provisionalAdvisory(rec,a,c);
-      if(!draft)return cachedLowAdvisory(rec,a,c,confirmed)||confirmed;
+      if(!draft)return cachedLowAdvisory(rec,a,c,confirmed)||(confirmed?.score==null?partialConfirmedAdvisory(rec,a,c):null)||confirmed;
       return {...confirmed,...draft,reason:'تقدير أولي من ممارسة موثقة، لا يثبت اكتمال المستوى: '+draft.reason+(draft.missing?.length?' • يحتاج تحققًا: '+draft.missing.join('، '):'')};
     }
     function autoAdvisoryState(rec,c){
       const a=currentAnalysis(rec,c),adv=displayAdvisory(rec,a,c),files=rec?.attachments?.[c.id]||[];
-      if(adv?.score!=null)return {label:adv.score+'/5',note:adv.kind==='supported'?'مدعومة • '+adv.confidence+'%':'أولية • تحتاج اعتماد المقوّم',cls:adv.kind==='supported'?'advisory-good':'advisory-provisional'};
+      if(adv?.score!=null)return {label:adv.score+'/5',note:adv.kind==='supported'?'مدعومة • '+adv.confidence+'%':adv.humanConfirmed?'أولية • تحقق المقوّم':'أولية • تحتاج اعتماد المقوّم',cls:adv.kind==='supported'?'advisory-good':'advisory-provisional'};
       if(!files.length)return {label:'—',note:'لا شواهد',cls:'advisory-wait'};
       if(!a)return {label:'—',note:activeAnalysis?.teacher===rec?'بانتظار التحليل':'لم يُحلل بعد',cls:'advisory-wait'};
+      if(partialEvidenceCandidate(rec,a,c)&&!advisoryReadOnly(rec)&&rec.workflowStatus!=='submitted')return {label:'شاهد جزئي',note:'يحتاج تحقق المقوّم من التنفيذ',cls:'advisory-provisional'};
       if(completedVisualReading(a))return {label:'غير محددة',note:'قرأ OpenAI • يحتاج سندًا إضافيًا',cls:'advisory-wait'};
       return {label:'غير محددة',note:currentSemanticAssessment(a,c)?.responseState==='unverified'?'وصل الرد • السند يحتاج مراجعة':currentSemanticAssessment(a,c)?'تم التقدير • يحتاج سندًا إضافيًا':a.semanticFailure?.sourceKey===semanticSourceKey(a.results)?'تمت القراءة • تعذر التقدير':a.results?.some(x=>x.ok)?'تمت القراءة • بانتظار التقدير':'تعذر قراءة الشواهد',cls:'advisory-wait'};
     }
     function completedVisualReading(a){return !!a?.openaiVisual&&a.openaiVisual.sourceKey===semanticSourceKey(a.results)&&a.results.length>0&&a.results.every(v=>v.ok===true&&v.visual===true);}
     function auditedScore(a,c){return advisory(a,c)?.score??null;}
     function pendingSemanticWork(r,criteria=TEACHER_CRITERIA){
-      return criteria.flatMap(c=>{const a=currentAnalysis(r,c);return a?.results?.some(x=>x.ok&&x.visual)&&!completedVisualReading(a)&&!semanticCompleted(currentSemanticAssessment(a,c))?[{c,results:a.results,a}]:[];});
+      return criteria.flatMap(c=>{const a=currentAnalysis(r,c);return a?.results?.some(x=>x.ok&&x.visual)&&!completedVisualReading(a)&&!displayAdvisory(r,a,c)?.humanConfirmed&&!semanticCompleted(currentSemanticAssessment(a,c))?[{c,results:a.results,a}]:[];});
     }
     async function synthesizeSavedReadings(r,work,job){
       const map=await requestSemanticRubricBatch(work);
@@ -1807,13 +1860,34 @@
       const host=document.getElementById('teacherAdvisorySummary'),r=state.currentTeacher;if(!host||!r)return;
       const a=batchRecordSummary(r),action=teacherAdvisoryAction(r),n=reportNumber,h=escapeHtml;
       const graded=a.criteria.filter(c=>c.score!=null),ungradedRead=a.criteria.filter(c=>c.read&&c.score==null).length;
+      const partial=TEACHER_CRITERIA.filter(c=>displayAdvisory(r,currentAnalysis(r,c),c)?.score==null&&partialEvidenceCandidate(r,currentAnalysis(r,c),c));
       host.innerHTML='<div class="advisory-overview-title flex-wrap"><div><strong>الدرجات الاسترشادية المتاحة — '+h(r.name||'اختر معلمًا')+'</strong><p class="text-sm">مستقلة عن الدرجة الرسمية المدخلة أعلاه</p></div><div class="text-sm font-bold" role="status">'+n(a.graded)+' / '+n(TEACHER_CRITERIA.length)+' • '+n(a.supported)+' مدعومة • '+n(a.provisional)+' أولية</div></div>'+
         (graded.length?'<div class="advisory-grid">'+graded.map(c=>'<div class="advisory-cell '+(c.kind==='supported'?'advisory-good':'advisory-provisional')+'"><small>'+h(c.title)+'</small><strong>'+n(c.score)+' / ٥</strong><small>'+(c.kind==='supported'?'مدعومة':'أولية للمناقشة')+'</small></div>').join('')+'</div>':'<p>لا توجد درجات استرشادية محفوظة بعد.</p>')+
+        (partial.length&&!advisoryReadOnly(r)&&r.workflowStatus!=='submitted'?'<div class="advisory-grid mt-3">'+partial.map(c=>'<div class="advisory-cell advisory-provisional"><small>'+h(c.title)+'</small><strong>شاهد جزئي</strong><button type="button" class="secondary-button" onclick="document.getElementById(\'partial-'+c.id+'\')?.scrollIntoView({block:\'center\'})">مراجعة التحقق</button></div>').join('')+'</div>':'')+
         '<div class="flex gap-2 flex-wrap items-center mt-3"><button type="button" class="primary-button" onclick="openTeacherAdvisoryAction()">'+h(action.label)+'</button>'+(action.mode==='visual'?'<button class="secondary-button" onclick="showExistingAdvisory()">عرض نتيجة التقدير (OpenAI)</button>':'')+'<span class="text-sm">'+h(action.note)+' • '+n(ungradedRead)+' مقروء بلا درجة • '+n(TEACHER_CRITERIA.length-a.read)+' بلا قراءة بصرية</span></div>';
     }
     function showExistingAdvisory(){
       if(state.activeTab!=='eval')switchTab('eval');
       document.getElementById('advisoryResultPanel')?.scrollIntoView?.({block:'start',behavior:'smooth'});
+    }
+    let partialConfirmationBusy=false;
+    async function confirmPartialExecution(cid,confirm){
+      const r=state.currentTeacher,c=TEACHER_CRITERIA.find(x=>x.id===cid),a=c&&currentAnalysis(r,c),p=c&&partialEvidenceCandidate(r,a,c);
+      if(!p||partialConfirmationBusy||activeAnalysis||advisoryCloudRunning||durableBusy||queueActive(r)||!batchRecordInScope(r)||advisoryReadOnly(r)||r.workflowStatus==='submitted')return showToast('لا يمكن التحقق من الشاهد في حالة السجل الحالية.','warn');
+      const token=state.cloud.token;partialConfirmationBusy=true;renderActiveTab();
+      try{
+        const result=await durableRequest({action:'confirm_partial_execution',recordId:r.id,criterionId:cid,sourceKey:p.sourceKey,fileKey:p.fileKey,confirm},token);
+        if(state.cloud.token!==token)return;
+        for(const copy of [...state.roster,state.currentTeacher])if(copy?.id===r.id&&copy.waedTeacherId===r.waedTeacherId){copy.advisoryConfirmations=result.record.advisoryConfirmations;copy.advisoryConfirmationRevision=result.record.advisoryConfirmationRevision;copy.version=Math.max(Number(copy.version)||0,Number(result.record.version)||0);}
+        persistLocal();syncTopSummary();showToast(confirm?'حُفظ تحقق المقوّم؛ ظهرت درجة أولية بلا إعادة تحليل.':'أُلغي التحقق؛ لم تتغير الدرجة الرسمية.','success');
+      }catch(e){showToast(e.message,'error');}
+      finally{partialConfirmationBusy=false;if(state.cloud.token===token)renderActiveTab();}
+    }
+    function partialConfirmationHtml(r,a,c,adv){
+      const p=partialEvidenceCandidate(r,a,c),att=activePartialConfirmation(r,a,c);
+      if(!p||advisoryReadOnly(r)||r.workflowStatus==='submitted'||adv?.score!=null&&!att)return '';
+      const enabled=batchRecordInScope(r)&&!partialConfirmationBusy&&!activeAnalysis&&!advisoryCloudRunning&&!durableBusy&&!queueActive(r);
+      return '<div class="bg-amber-50 border border-amber-300 rounded-xl p-3 text-xs space-y-2"><strong>'+(att?'تحقق المقوّم من التنفيذ':'شاهد جزئي ذو صلة — لا درجة من الوثيقة وحدها')+'</strong><div>'+p.passages.map(q=>escapeHtml(a.results[q.file-1].name)+': «'+escapeHtml(q.text)+'»').join(' • ')+'</div><div>شروط المستوى الثالث المطلوب التحقق منها شخصيًا: '+p.requirements.map(escapeHtml).join('، ')+'</div>'+(att?'<div>أكد التحقق: '+escapeHtml(att.actor)+' • '+escapeHtml(att.at.slice(0,10))+'؛ الدرجة استرشادية فقط.</div>':'<div>اضغط فقط إذا تحققت بنفسك من تنفيذ هذه الشروط للمعلم خلال الفترة المقيمة. لا تعتبر وجود الوثيقة وحده تنفيذًا. يظهر اقتراح أولي ٣/٥ دون اعتماد رسمي.</div>')+'<button type="button" class="secondary-button" '+(enabled?'':'disabled')+' onclick="confirmPartialExecution(\''+c.id+'\','+(!att)+')">'+(att?'إلغاء تأكيد التنفيذ':'أؤكد أنني تحققت من التنفيذ')+'</button></div>';
     }
     async function openTeacherAdvisoryAction(){
       const r=state.currentTeacher,action=teacherAdvisoryAction(r);
@@ -3042,6 +3116,7 @@
     function mergeCloudAdvisory(r,cloudRecord,preferEqual=true){
       if(!r||!cloudRecord||r.id!==cloudRecord.id||String(r.waedTeacherId||'')!==String(cloudRecord.waedTeacherId||'')||advisoryReadOnly(r)||r.workflowStatus==='submitted')return;
       if(cloudRecord.workflowStatus==='approved'||cloudRecord.workflowStatus==='submitted'||hasReportSignatures(cloudRecord))return;
+      if(Number(cloudRecord.advisoryConfirmationRevision||0)>Number(r.advisoryConfirmationRevision||0)){r.advisoryConfirmations=cloudRecord.advisoryConfirmations||{};r.advisoryConfirmationRevision=cloudRecord.advisoryConfirmationRevision;}
       if(cloudRecord.openaiVisualTrial&&(!r.openaiVisualTrial||String(cloudRecord.openaiVisualTrial.finishedAt||cloudRecord.openaiVisualTrial.at)>=String(r.openaiVisualTrial.finishedAt||r.openaiVisualTrial.at)))r.openaiVisualTrial=cloudRecord.openaiVisualTrial;
       if(cloudRecord.advisoryQueue&&String(cloudRecord.advisoryQueue.updatedAt||'')>=String(r.advisoryQueue?.updatedAt||''))r.advisoryQueue=cloudRecord.advisoryQueue;
       if(r.stage!=='final'&&cloudRecord.waedReferenceSnapshot&&String(cloudRecord.waedReferenceSnapshot.importedAt||'')>String(r.waedReferenceSnapshot?.importedAt||''))r.waedReferenceSnapshot=cloudRecord.waedReferenceSnapshot;
@@ -3483,7 +3558,7 @@
         const ai = currentAnalysis(r,c);
         const adv=displayAdvisory(r,ai,c),auto=autoAdvisoryState(r,c);
         return `
-          <div class="card space-y-2.5">
+          <div id="partial-${c.id}" class="card space-y-2.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="text-sm font-extrabold text-slate-900">#${idx + 1} ${escapeHtml(c.title)} <span class="text-xs text-slate-400">(${c.weight}%)</span></span>
@@ -3510,6 +3585,7 @@
                 </button>
               </div>
             </div>
+            ${partialConfirmationHtml(r,ai,c,adv)}
             ${ai?.summary ? `
               <div class="text-xs bg-indigo-50/70 border border-indigo-200 rounded-xl p-2.5 text-slate-800">
                 <div class="flex flex-wrap justify-between gap-2 items-center mb-2">
@@ -3532,7 +3608,7 @@
 
       const aiLevels=TEACHER_CRITERIA.filter(c=>liveAdvisory(r,c)?.score!=null);
       const aiWeighted=aiLevels.length===11?aiLevels.reduce((sum,c)=>sum+liveAdvisory(r,c).score*c.weight/100,0).toFixed(2)+'/5':'غير مكتملة ('+aiLevels.length+'/11)';
-      const provisionalLevels=TEACHER_CRITERIA.filter(c=>provisionalAdvisory(r,currentAnalysis(r,c),c));
+      const provisionalLevels=TEACHER_CRITERIA.filter(c=>displayAdvisory(r,currentAnalysis(r,c),c)?.kind==='provisional');
       const analyzedLevels=TEACHER_CRITERIA.filter(c=>currentAnalysis(r,c)?.results?.some(x=>x.ok));
       const synthesizedLevels=TEACHER_CRITERIA.filter(c=>semanticCompleted(currentSemanticAssessment(currentAnalysis(r,c),c)));
       const aiConfidence=aiLevels.length===11?Math.round(aiLevels.reduce((sum,c)=>sum+liveAdvisory(r,c).confidence*c.weight/100,0)):null;
