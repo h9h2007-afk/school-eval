@@ -602,7 +602,7 @@ export default async function handler(req, res) {
       if(action==='professional_dashboard'){
         const rows=await sbFetch(cfg,'eval_records?stage=eq.midyear&select=id,stage,model_key,workflow_status,record_json&limit=500');
         if(!Array.isArray(rows)||rows.length>=500)return res.status(503).json({ok:false,error:'تعذرت قراءة قائمة الخطط كاملة.'});
-        return res.status(200).json({ok:true,academicYear:snapshot.year,teachers:professionalDevelopment.dashboard(snapshot,session.role,rows,today)});
+        return res.status(200).json({ok:true,academicYear:snapshot.year,asOf:today,scope:session.role,teachers:professionalDevelopment.dashboard(snapshot,session.role,rows,today)});
       }
       const row=await getRow(String(body.recordId||''));
       if(!row||!reviewReport.isMid(row))return res.status(404).json({ok:false,error:'سجل المراجعة غير موجود.'});

@@ -275,6 +275,7 @@
       .portfolio-image{width:100%;aspect-ratio:210/297;height:auto;max-height:225mm}
       .portfolio-contents{break-inside:avoid}
     }
+    .growth-school .leadership-cards{grid-template-columns:repeat(3,minmax(0,1fr))}.growth-heading{display:flex;justify-content:space-between;align-items:start;gap:10px;flex-wrap:wrap}.growth-table-scroll{overflow:auto;max-width:100%;margin-top:10px}.growth-subject{display:block;color:var(--muted)}.growth-priorities{list-style:none;padding:0;margin:0}.growth-priorities li{padding:9px 0;border-bottom:1px solid var(--line)}.growth-priorities small{display:block;color:var(--muted);margin-top:4px}.growth-school .leadership-table .leadership-bar{margin-top:5px;min-width:60px}.growth-school .leadership-filters input{border:1px solid var(--line);border-radius:8px;padding:7px;max-width:100%}@media(max-width:720px){.growth-school .leadership-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.growth-school .leadership-card>strong{font-size:20px}}
   </style>
 <link rel="stylesheet" href="/review-ui.css">
 <style>@media(max-width:650px){#reviewWorkflowPanel{padding:10px;overflow-wrap:anywhere}#reviewWorkflowPanel .signature-fields label{font-size:14px}#reviewWorkflowPanel textarea{font-size:15px;line-height:1.65;width:100%;min-width:0;padding:8px;border:1px solid #c9d8e1;border-radius:8px}#reviewWorkflowPanel summary{font-size:15px;line-height:1.6}#reportPaper:has(.teacher-review-view){padding:10px!important}#reportPaper:has(.teacher-review-view) .report-school{font-size:11px}} #reviewWorkflowPanel textarea{width:100%;min-width:0;border:1px solid #c9d8e1;border-radius:8px;padding:8px}</style>
@@ -306,6 +307,7 @@
         <button type="button" data-tab="batch" onclick="switchTab('batch')" class="nav-item"><span class="nav-icon">▤</span>التقدير الجماعي</button>
         <button type="button" data-tab="eval" onclick="switchTab('eval')" class="nav-item" aria-current="page"><span class="nav-icon">▦</span>التقييم والشواهد</button>
         <button type="button" data-tab="gaps" onclick="switchTab('gaps')" class="nav-item"><span class="nav-icon">◉</span>الفجوات والتميز</button>
+        <button type="button" data-tab="growth-leadership" onclick="switchTab('growth-leadership')" class="nav-item"><span class="nav-icon">▥</span>قيادة التطوير المهني</button>
         <button type="button" data-tab="idp" onclick="switchTab('idp')" class="nav-item"><span class="nav-icon">↗</span>التطوير المهني</button>
       </nav></div>
       <div><div class="nav-title">السجلات والأدوات</div><nav class="nav-group">
@@ -437,9 +439,10 @@
   <div id="toastHost" class="fixed bottom-4 left-4 z-50 space-y-2 pointer-events-none"></div>
 
   <script src="/review-ui.js"></script>
+  <script src="/growth-dashboard.js"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.56-teacher-portal';
+    const BUILD_VERSION = 'v2.57-growth-leadership';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -2432,7 +2435,7 @@
           state.cloud.allowedTeacherIds=d.all?null:d.teacherIds;state.cloud.scopeValidated=true;waedTeachersCache=[];
         }
         installWaedDirectory(d);persistLocal();syncTopSummary();
-        if(state.activeTab==='leadership')await loadLeadershipDashboard();else if(changed)renderActiveTab();
+        if(state.activeTab==='leadership')await loadLeadershipDashboard();else if(state.activeTab==='growth-leadership')await loadProfessionalDashboard();else if(changed)renderActiveTab();
         if(manual){showToast(directoryMessage,'success');scheduleDraftSync();}
       }catch(e){
         if(token!==state.cloud.token)return;
@@ -2506,7 +2509,7 @@
       pendingAnalysisLogin=null;
       if(!applyLocalLeadershipScope([],false,true)){showToast('تعذر أرشفة السجلات المحلية؛ احفظها قبل تسجيل الخروج.','warn');return;}
       waedTeachersCache=[];leadershipData=null;waedDirectory.clear();clearTimeout(directoryRefreshTimer);directoryCheckedAt=0;directoryMessage='';state.cloud.allowedTeacherIds=null;state.cloud.scopeValidated=false;state.cloud.token='';state.cloud.user=null;const codeInput=document.getElementById('waedSchoolCodeInput');if(codeInput)codeInput.value='';persistLocal();syncCloudBadges();syncTopSummary();renderActiveTab();setTxt('cloudStatusMsg','تم تسجيل الخروج. أُرشفت السجلات المحلية ويعاد عرض ما يخص حسابك عند تسجيل الدخول.');
-      showToast('تم تسجيل الخروج','info');if(state.activeTab==='leadership')renderActiveTab();
+      showToast('تم تسجيل الخروج','info');if(['leadership','growth-leadership'].includes(state.activeTab))renderActiveTab();
     }
 
     async function cloudPullAll() {
@@ -3586,22 +3589,39 @@
       }catch(e){if(context===growthContext()){growthMessage=e.message;showToast(e.message,'warn');if(button)button.disabled=false;}}
       finally{growthBusy=false;if(context===growthContext()&&button)button.disabled=false;}
     }
+    const growthFilters={search:'',subject:'',reviewer:'',status:'all'};
+    let growthDashboardEpoch=0, growthDashboardScope='';
+    function currentGrowthDashboardScope(){return JSON.stringify([state.cloud.token,state.cloud.user?.role,state.cloud.allowedTeacherIds||[]]);}
     async function loadProfessionalDashboard(){
-      if(!batchScopeReady())return;
-      const token=state.cloud.token;growthDashboardOpen=true;growthDashboardBusy=true;growthDashboard=null;growthRedraw();
-      try{const d=await reviewCall('professional_dashboard');if(token===state.cloud.token)growthDashboard={token,...d};}
-      catch(e){if(token===state.cloud.token)growthDashboard={token,error:e.message};}
-      finally{growthDashboardBusy=false;growthRedraw();}
+      if(state.activeTab!=='growth-leadership'){switchTab('growth-leadership');return;}
+      if(!batchScopeReady()){growthDashboard=null;renderGrowthDashboard();return;}
+      const token=state.cloud.token,scope=currentGrowthDashboardScope(),epoch=++growthDashboardEpoch;
+      if(growthDashboardScope!==scope){Object.assign(growthFilters,{search:'',subject:'',reviewer:'',status:'all'});growthDashboardScope=scope;}
+      growthDashboardOpen=true;growthDashboardBusy=true;growthDashboard=null;renderGrowthDashboard();
+      try{const d=await reviewCall('professional_dashboard');if(epoch===growthDashboardEpoch&&token===state.cloud.token&&scope===currentGrowthDashboardScope())growthDashboard={token,...d,scopeKey:scope};}
+      catch(e){if(epoch===growthDashboardEpoch&&token===state.cloud.token)growthDashboard={token,scopeKey:scope,error:e.message};}
+      finally{if(epoch===growthDashboardEpoch){growthDashboardBusy=false;if(state.activeTab==='growth-leadership')renderGrowthDashboard();}}
     }
     function renderGrowthDashboard(){
-      if(!growthDashboardOpen||!batchScopeReady())return '';
-      const h=escapeHtml,n=reportNumber,d=growthDashboard?.token===state.cloud.token?growthDashboard:null;
-      if(growthDashboardBusy)return '<div class="card" role="status">جارٍ تحميل لوحة المتابعة ضمن صلاحياتك…</div>';
-      if(!d||d.error)return '<div class="card">'+h(d?.error||'اضغط تحديث لوحة المدرسة.')+'</div>';
-      const rows=d.teachers||[],ready=rows.filter(t=>t.status==='ready'),sum=k=>ready.reduce((a,t)=>a+(t[k]||0),0),counts=new Map();
-      for(const t of ready)for(const id of t.needsSupport||[])counts.set(id,(counts.get(id)||0)+1);
-      const top=[...counts].sort((a,b)=>b[1]-a[1]).map(([id,count])=>'<li>'+h(TEACHER_CRITERIA.find(c=>c.id===id)?.title||id)+' — '+n(count)+' معلم</li>').join('');
-      return '<section class="card"><h3>متابعة التطوير المهني — '+h(d.academicYear)+'</h3><p class="text-sm">حسب التوزيع المخوّل في واعد؛ الخطط غير المعتمدة لا تدخل في مؤشرات التنفيذ.</p><div class="report-kpis"><div class="report-kpi"><strong>'+n(ready.length)+' / '+n(rows.length)+'</strong><small>خطط معتمدة</small></div><div class="report-kpi"><strong>'+n(sum('done'))+' / '+n(sum('total'))+'</strong><small>أنشطة مكتملة</small></div><div class="report-kpi"><strong>'+n(sum('overdue'))+'</strong><small>أهداف متأخرة</small></div><div class="report-kpi"><strong>'+n(sum('observed'))+'</strong><small>أهداف موثقة الأثر</small></div></div><h4>احتياجات الدعم المشتركة الموثقة</h4>'+(top?'<ul>'+top+'</ul>':'<p>لا توجد احتياجات دعم مسجلة بعد.</p>')+'<div style="overflow:auto"><table class="leadership-table"><thead><tr><th>المعلم</th><th>التخصص</th><th>جاهزية المتابعة</th><th>الأنشطة المكتملة</th><th>متأخر</th><th>قياس الأثر</th><th>إفادات للمراجعة</th><th>طلبات الدعم</th></tr></thead><tbody>'+rows.map(t=>'<tr><td>'+h(t.name)+'</td><td>'+h(t.subject)+'</td><td>'+h(t.status==='ready'?'خطة معتمدة':t.status==='duplicate'?'تعارض سجلات يحتاج تحققًا':'بانتظار مراجعة واعتماد')+'</td><td>'+(t.status==='ready'?n(t.done)+' / '+n(t.total):'—')+'</td><td>'+(t.status==='ready'?n(t.overdue):'—')+'</td><td>'+(t.status==='ready'?n(t.observed):'—')+'</td><td>'+(t.status==='ready'?n(t.pendingTeacher||0):'—')+'</td><td>'+(t.status==='ready'?n(t.supportRequests||0):'—')+'</td></tr>').join('')+'</tbody></table></div></section>';
+      if(state.activeTab!=='growth-leadership')return '';
+      const root=document.getElementById('tabContent');if(!root)return '';
+      const h=escapeHtml,d=growthDashboard?.scopeKey===currentGrowthDashboardScope()&&batchScopeReady()?growthDashboard:null;
+      if(!batchScopeReady()){root.innerHTML='<div class="card"><h2>لوحة قيادة التطوير المهني</h2><p>سجّل الدخول بالحساب المخوّل وانتظر التحقق من توزيع واعد لعرض الخطط الفعلية.</p><button class="primary-button" onclick="openModal(\'cloudModal\')">المزامنة السحابية</button> <a class="secondary-button" href="/growth-dashboard-demo.html" target="_blank" rel="noopener">عرض تجربة اللوحة</a></div>';return '';}
+      if(growthDashboardBusy){root.innerHTML='<div class="card" role="status">جارٍ تحميل لوحة التطوير ضمن صلاحياتك…</div>';return '';}
+      if(!d||d.error){root.innerHTML='<div class="card"><p role="status">'+h(d?.error||'اضغط تحديث لاسترجاع الخطط من السحابة.')+'</p><button class="secondary-button" onclick="loadProfessionalDashboard()">تحديث</button></div>';return '';}
+      root.innerHTML=GrowthDashboard.render(d,growthFilters,TEACHER_CRITERIA,{canOpen:true});
+      root.querySelectorAll('[data-growth-filter]').forEach(el=>el.addEventListener('change',()=>{growthFilters[el.dataset.growthFilter]=el.value;renderGrowthDashboard();}));
+      root.querySelector('[data-growth-action="refresh"]')?.addEventListener('click',loadProfessionalDashboard);
+      root.querySelector('[data-growth-action="export"]')?.addEventListener('click',()=>{if(!batchScopeReady()||d.scopeKey!==currentGrowthDashboardScope())return;const url=URL.createObjectURL(new Blob([GrowthDashboard.csv(GrowthDashboard.select(d.teachers,growthFilters))],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='متابعة-التطوير-المهني.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);});
+      root.querySelectorAll('[data-growth-record]').forEach(button=>button.addEventListener('click',()=>{
+        if(!batchScopeReady()||d.scopeKey!==currentGrowthDashboardScope())return;
+        if(activeAnalysis?.kind==='batch')return showToast('انتظر اكتمال التقدير الجماعي.','warn');
+        const row=d.teachers.find(t=>t.status==='ready'&&t.recordId===button.dataset.growthRecord),local=row&&[state.currentTeacher,...state.roster].find(r=>r.id===row.recordId&&r.waedTeacherId===row.teacherId&&batchRecordInScope(r));
+        if(!local)return showToast('اسحب السجل السحابي أولًا من المزامنة السحابية ثم افتح متابعة الخطة.','warn');
+        if(state.currentTeacher.id!==local.id)loadTeacherFromRoster(local.id);
+        switchTab('idp');
+      }));
+      return '';
     }
     async function openGrowthEvidence(id,fileId){
       const context=growthContext(),view=growthView;if(!context||view?.context!==context)return;
@@ -3634,13 +3654,13 @@
         const cards='<div class="report-kpis"><div class="report-kpi"><strong>'+n(stats?.done||0)+' / ٣٣</strong><small>أنشطة مكتملة</small></div><div class="report-kpi"><strong>'+n(stats?.overdue||0)+'</strong><small>أهداف متأخرة</small></div><div class="report-kpi"><strong>'+n(stats?.observed||0)+' / ١١</strong><small>أهداف موثقة الأثر</small></div><div class="report-kpi"><strong>'+n(stats?.followup||0)+'</strong><small>تحتاج دعمًا</small></div></div>'+GROWTH_METHODS.map(([k,label])=>'<div class="growth-bar-row"><span>'+h(label)+' · '+n(flag(k))+'/١١</span><div class="leadership-bar"><i style="width:'+Math.round(flag(k)/11*100)+'%"></i></div></div>').join('');
         body='<section class="card"><h3>متابعة الخطة المعتمدة</h3>'+cards+(view.archived?'<p>السجل المؤرشف للقراءة فقط.</p>':'<p class="text-sm">سجّل حالة التنفيذ الفعلية، ووصفًا موجزًا لشاهد الإنجاز أو نتيجة قياس الأثر دون بيانات الطلاب الشخصية.</p>')+p.plan.map(q=>{const v=p.entries[q.id],done=GROWTH_METHODS.filter(([k])=>v[k]==='done').length,disabled=view.archived?'disabled':'';return '<details class="growth-objective" id="growth-'+h(q.id)+'"><summary><strong>'+h(q.title)+'</strong> · '+n(done)+'/٣ · '+h(growthDate(q.due))+'</summary><div class="growth-fields">'+GROWTH_METHODS.map(([k,label])=>'<label><strong>'+h(label)+'</strong><span>'+h(q[k])+'</span><select data-field="'+k+'" '+disabled+'>'+growthOptions(GROWTH_STATUS,v[k])+'</select></label>').join('')+'<label><strong>مؤشر الأثر</strong><span>'+h(q.indicator)+'</span><select data-field="impact" '+disabled+'>'+growthOptions(GROWTH_IMPACT,v.impact)+'</select></label><label class="growth-note"><strong>شاهد الإنجاز / نتيجة الأثر</strong><textarea data-field="note" rows="3" maxlength="800" '+disabled+'>'+h(v.note||'')+'</textarea></label></div><small>الداعم: '+h(q.support||'')+'</small>'+renderGrowthTeacherSubmission(q.id,p.teacherSubmissions?.[q.id],view.archived)+(v.updatedAt?'<p class="text-xs">آخر تحديث: '+h(growthDate(v.updatedAt.slice(0,10)))+'</p>':'')+(view.archived?'':'<button type="button" class="primary-button" data-growth-save onclick="saveProfessionalProgress(\''+h(q.id)+'\')">حفظ المتابعة سحابيًا</button>')+'</details>';}).join('')+'</section>';
       }
-      return header+body+renderGrowthDashboard()+'<details class="card"><summary><strong>نموذج خطة التطوير الفردية ٧٠–٢٠–١٠</strong></summary>'+ministryIDPMarkup(r,reportRows(r),reportIdentity(r))+'</details>';
+      return header+body+'<details class="card"><summary><strong>نموذج خطة التطوير الفردية ٧٠–٢٠–١٠</strong></summary>'+ministryIDPMarkup(r,reportRows(r),reportIdentity(r))+'</details>';
     }
 
     function switchTab(tab) {
       state.activeTab = tab;
       renderActiveTab();
-      if(tab==='leadership')loadLeadershipDashboard();if(tab==='batch')scheduleAdvisoryCloud();if(tab==='idp'&&growthContext())void loadProfessionalProgress();if(['eval','batch'].includes(tab))void refreshDurableQueue();
+      if(tab==='leadership')loadLeadershipDashboard();if(tab==='growth-leadership')void loadProfessionalDashboard();if(tab==='batch')scheduleAdvisoryCloud();if(tab==='idp'&&growthContext())void loadProfessionalProgress();if(['eval','batch'].includes(tab))void refreshDurableQueue();
     }
 
     function renderActiveTab() {
@@ -3648,14 +3668,15 @@
       const r = state.currentTeacher;
       if (!root || !r) return;
       renderTeacherAdvisoryHeader();
-      document.querySelector('main.workspace')?.classList.toggle('leadership-active',['leadership','batch'].includes(state.activeTab));
-      const labels={batch:['التقدير الجماعي والرقابة','استكمال القراءات المحفوظة ومراجعة توزيع الدرجات'],leadership:['مركز قيادة الأداء الوظيفي','متابعة الإنجاز والفجوات على نطاق المعلمين المخوّل'],eval:['التقييم والشواهد','مراجعة المعايير الوزارية الأحد عشر'],gaps:['الفجوات والتميز','مراجعة نقاط القوة وفرص التطوير'],idp:['التطوير المهني المستمر','متابعة تنفيذ الخطة وقياس الأثر']};
+      document.querySelector('main.workspace')?.classList.toggle('leadership-active',['leadership','batch','growth-leadership'].includes(state.activeTab));
+      const labels={'growth-leadership':['قيادة التطوير المهني','مؤشرات التنفيذ الموثّق وقياس الأثر وطلبات الدعم'],batch:['التقدير الجماعي والرقابة','استكمال القراءات المحفوظة ومراجعة توزيع الدرجات'],leadership:['مركز قيادة الأداء الوظيفي','متابعة الإنجاز والفجوات على نطاق المعلمين المخوّل'],eval:['التقييم والشواهد','مراجعة المعايير الوزارية الأحد عشر'],gaps:['الفجوات والتميز','مراجعة نقاط القوة وفرص التطوير'],idp:['التطوير المهني المستمر','متابعة تنفيذ الخطة وقياس الأثر']};
       const view=labels[state.activeTab]||labels.eval;
       setTxt('activeSectionTitle',view[0]);setTxt('activeSectionSubtitle',view[1]);
       document.querySelectorAll('[data-tab]').forEach(btn=>{if(btn.dataset.tab===state.activeTab)btn.setAttribute('aria-current','page');else btn.removeAttribute('aria-current');});
 
       if(state.activeTab==='batch'){renderBatchDashboard();return;}
       if(state.activeTab==='leadership'){renderLeadershipDashboard();return;}
+      if(state.activeTab==='growth-leadership'){renderGrowthDashboard();return;}
       if(state.activeTab==='idp'){root.innerHTML=renderProfessionalGrowth(r);return;}
       if (state.activeTab === 'gaps') {
         const isGaps=state.activeTab==='gaps',identity=reportIdentity(r);
