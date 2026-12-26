@@ -535,9 +535,8 @@ export default async function handler(req, res) {
       return res.status(200).json({ok:true,scheduleConfigured:!!process.env.CRON_SECRET,...stats});
     }
     if(action==='leadership_scope'){
-      if(isPrincipal)return res.status(200).json({ok:true,all:true,academicYear:academicYear()});
-      const snapshot=await readRoster();
-      return res.status(200).json({ok:true,all:false,teacherIds:[...teacherScopeIds(snapshot,session.role)],academicYear:snapshot.year});
+      const snapshot=await readRoster(),teachers=leadershipScope.directory(snapshot,session.role);
+      return res.status(200).json({ok:true,all:isPrincipal,teacherIds:teachers.map(t=>t.id),teachers,academicYear:snapshot.year,source:'waed',checkedAt:new Date().toISOString()});
     }
     if(action==='leadership_dashboard'){
       const stage=body.stage==='final'?'final':'midyear';
@@ -571,11 +570,11 @@ export default async function handler(req, res) {
       if(result.changed){
         version++;result.next.version=version;
         const rating=computeServerWeightedScore(result.next);
-        const saved=await sbFetch(cfg,'eval_records?id=eq.'+encodeURIComponent(row.id)+'&version=eq.'+row.version+'&workflow_status=eq.'+row.workflow_status,{method:'PATCH',prefer:'return=representation',body:JSON.stringify({version,record_json:result.next,subject:result.next.subject,weighted_score:rating.score,rating_band:rating.band,last_modified_by:session.name,last_modified_role:session.role})});
+        const saved=await sbFetch(cfg,'eval_records?id=eq.'+encodeURIComponent(row.id)+'&version=eq.'+row.version+'&workflow_status=eq.'+row.workflow_status,{method:'PATCH',prefer:'return=representation',body:JSON.stringify({version,record_json:result.next,teacher_name:result.next.name,subject:result.next.subject,weighted_score:rating.score,rating_band:rating.band,last_modified_by:session.name,last_modified_role:session.role})});
         if(!Array.isArray(saved)||saved.length!==1)return res.status(409).json({ok:false,error:'تغيّرت نسخة السجل؛ أعد المزامنة.'});
         await writeAuditLog(cfg,{recordId:row.id,recordName:row.teacher_name,action:'sync_draft_scores',summary:'مزامنة درجات المسودة والتخصص دون اعتماد',changes:result.changedIds.map(id=>({field:id,from:row.record_json?.scores?.[id]??null,to:result.next.scores[id]})),actorName:session.name,actorRole:session.role});
       }
-      return res.status(200).json({ok:true,version,scores:result.next.scores,subject:result.next.subject,subjectSource:result.subjectSource,changed:result.changedIds.length,conflicts:result.conflicts,workflowStatus:row.workflow_status});
+      return res.status(200).json({ok:true,version,scores:result.next.scores,name:result.next.name,subject:result.next.subject,subjectSource:result.subjectSource,changed:result.changedIds.length,conflicts:result.conflicts,workflowStatus:row.workflow_status});
     }
     if(['save_review_session','teacher_report_link','review_report_state'].includes(action)){
       const row=await getRow(String(body.recordId||''));
@@ -632,7 +631,9 @@ export default async function handler(req, res) {
       const candidates=await sbFetch(cfg,'eval_records?stage=eq.midyear&record_json->>waedTeacherId=eq.'+encodeURIComponent(incoming.waedTeacherId)+'&select=id,record_json&limit=500');
       if(!Array.isArray(candidates)||candidates.length>=500||candidates.some(r=>normalizeYear(r.record_json?.academicYear)===year||!normalizeYear(r.record_json?.academicYear)))return res.status(409).json({ok:false,error:'يوجد سجل سحابي للمعلم؛ اسحبه قبل المزامنة لتجنب التكرار.'});
       const verifyCode=generateVerifyCode();
-      const record={...incoming,academicYear:academicYear(),modelKey:'teacher',scores:{},reportIdentity:{},reportSignatures:{},midyearBaselines:{},workflowStatus:'draft',verifyCode,version:1};
+      const rosterTeacher=leadershipScope.directory(await readRoster(),session.role).find(t=>t.id===incoming.waedTeacherId);
+      if(!rosterTeacher)return res.status(403).json({ok:false,error:'المعلم غير موجود في دليل واعد ضمن صلاحيتك.'});
+      const record={...incoming,name:rosterTeacher.name,subject:rosterTeacher.subjectSource==='waed'?rosterTeacher.subject:'',academicYear:academicYear(),modelKey:'teacher',scores:{},reportIdentity:{},reportSignatures:{},midyearBaselines:{},workflowStatus:'draft',verifyCode,version:1};
       const saved=await sbFetch(cfg,'eval_records?on_conflict=id',{method:'POST',prefer:'resolution=ignore-duplicates,return=representation',body:JSON.stringify({id:record.id,teacher_name:record.name,subject:record.subject,model_key:'teacher',stage:'midyear',workflow_status:'draft',verify_code:verifyCode,weighted_score:0,rating_band:'غير مقيم بعد',version:1,record_json:record,last_modified_by:session.name,last_modified_role:session.role})});
       if(!Array.isArray(saved)||saved.length!==1)return res.status(409).json({ok:false,error:'تعارض سجل سحابي؛ أعد المزامنة.'});
       return res.status(200).json({ok:true,changed:Object.keys(record.aiAnalyses).length,conflicts:[],academicYear:record.academicYear,aiAnalyses:record.aiAnalyses});
@@ -752,6 +753,13 @@ export default async function handler(req, res) {
       cleanedJson.modelKey=String(incoming.modelKey||'teacher');
       cleanedJson.stage=['planning','midyear','final'].includes(incoming.stage)?incoming.stage:'midyear';
       delete cleanedJson.reviewSession;delete cleanedJson.teacherRelease;delete cleanedJson.draftScoreSyncBase;delete cleanedJson.draftScoreSyncConflicts;
+      if(incoming.waedTeacherId&&cleanedJson.modelKey==='teacher'&&(!existing||draftSync.canEdit(existing))){
+        const teacher=leadershipScope.directory(await readRoster(),session.role).find(t=>t.id===incoming.waedTeacherId);
+        if(!teacher)return res.status(403).json({ok:false,error:'المعلم غير موجود في دليل واعد ضمن صلاحيتك.'});
+        const subject=teacher.subjectSource==='waed'?teacher.subject:(existing?.record_json?.subject||existing?.subject||'');
+        if(Object.values(cleanedJson.reportSignatures||{}).some(Boolean)&&(cleanedJson.name!==teacher.name||String(cleanedJson.subject||'')!==subject))return res.status(409).json({ok:false,error:'تغيرت بيانات المعلم في واعد؛ حدّث المسودة قبل التوقيع.'});
+        cleanedJson.name=teacher.name;cleanedJson.subject=subject;
+      }
       if(draftSync.canEdit(existing)){
         const old=existing.record_json?.scores||{},next=cleanedJson.scores||{};
         for(const [id,score] of Object.entries(old)){
@@ -811,7 +819,7 @@ export default async function handler(req, res) {
 
       const rowPayload = {
         id: String(incoming.id),
-        teacher_name: String(incoming.name).trim(),
+        teacher_name: String(cleanedJson.name).trim(),
         subject: String(cleanedJson.subject || '').trim(),
         model_key: String(incoming.modelKey || 'teacher'),
         stage: ['planning', 'midyear', 'final'].includes(incoming.stage) ? incoming.stage : 'midyear',
