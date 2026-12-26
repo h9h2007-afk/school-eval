@@ -18,6 +18,7 @@ import continuity from '../lib/final-continuity.cjs';
 import advisorySync from '../lib/advisory-sync.cjs';
 import background from '../lib/advisory-background.cjs';
 import durable from '../lib/advisory-queue.cjs';
+import fallback from '../lib/openai-fallback.cjs';
 import {QueueClient} from '@vercel/queue';
 import reviewReport from '../lib/review-report.cjs';
 import qrSvg from '../lib/qr.cjs';
@@ -428,6 +429,7 @@ export default async function handler(req, res) {
       proxyReached: true,
       version: CLOUD_VERSION,
       configured: isConfigured,
+      openaiFallbackConfigured:fallback.configured(),
       hasSupabaseUrl: Boolean(cfg.supabaseUrl),
       hasServiceKey: Boolean(cfg.serviceKey),
       hasRoleCodes: Object.values(roleCodes()).some(Boolean), roleAvailability:Object.fromEntries(Object.entries(roleCodes()).map(([role,code])=>[role,Boolean(code)]))
@@ -560,7 +562,7 @@ export default async function handler(req, res) {
     // Deputies never receive or modify records outside their current verified assignment.
     // Principal remains able to reconcile legacy unlinked records.
     let scope=null;
-    if(!isPrincipal&&['pull_all','upsert_record','change_status','delete_record','list_audit_logs','start_final_record','sync_advisory','enqueue_advisory','save_review_session','teacher_report_link','review_report_state','sync_draft_scores'].includes(action))scope=teacherScopeIds(await readRoster(),session.role);
+    if(!isPrincipal&&['pull_all','upsert_record','change_status','delete_record','list_audit_logs','start_final_record','sync_advisory','enqueue_advisory','preview_openai_advisory','save_review_session','teacher_report_link','review_report_state','sync_draft_scores'].includes(action))scope=teacherScopeIds(await readRoster(),session.role);
     const inScope=row=>!scope||scope.has(getRecordTeacher(row));
     const getRow=async id=>(await sbFetch(cfg,'eval_records?id=eq.'+encodeURIComponent(id)+'&select=*&limit=1'))?.[0]||null;
     async function parentIsArchived(row){
@@ -608,6 +610,12 @@ export default async function handler(req, res) {
       await writeAuditLog(cfg,{recordId:row.id,recordName:row.teacher_name,action:'review_session',summary:'توثيق جلسة المراجعة وخطة التطوير المتفق عليها',changes:[],actorName:session.name,actorRole:session.role});
       return res.status(200).json({ok:true,record,version});
     }
+    if(action==='test_openai_fallback'){
+      if(!fallback.configured())return res.status(409).json({ok:false,error:'المفتاح الاحتياطي أو سقف الإنفاق أو مدة التجربة غير مهيأة.'});
+      const probe=await fallback.syntheticProbe();
+      if(!probe.ok)return res.status(502).json({ok:false,error:'لم ينجح الاختبار الاصطناعي؛ لم تُرسل بيانات معلمين.',providerStatus:probe.status});
+      return res.status(200).json({ok:true,proof:fallback.issueProof(cfg.sessionSecret,session.role),usage:probe.usage});
+    }
     if(action==='cancel_advisory_queue'){
       if(process.env.VERCEL_ENV!=='production')return res.status(503).json({ok:false,error:'تعمل قائمة التقدير في الإنتاج فقط.'});
       const stage=body.stage==='final'?'final':'midyear',snapshot=await readRoster(),allowed=teacherScopeIds(snapshot,session.role);
@@ -622,15 +630,29 @@ export default async function handler(req, res) {
       }
       return res.status(200).json({ok:true,cancelled});
     }
-    if(action==='sync_advisory'||action==='enqueue_advisory'){
-      const enqueue=action==='enqueue_advisory';
-      if(enqueue&&process.env.VERCEL_ENV!=='production')return res.status(503).json({ok:false,error:'تعمل قائمة التقدير في الإنتاج فقط.'});
-      const incoming=advisorySync.cleanPayload(body.record,{allowPending:enqueue});
+    if(action==='sync_advisory'||action==='enqueue_advisory'||action==='preview_openai_advisory'){
+      const enqueue=action==='enqueue_advisory',preview=action==='preview_openai_advisory',paid=enqueue&&typeof body.fallbackDigest==='string';
+      if((enqueue||preview)&&process.env.VERCEL_ENV!=='production')return res.status(503).json({ok:false,error:'تعمل قائمة التقدير في الإنتاج فقط.'});
+      const incoming=advisorySync.cleanPayload(body.record,{allowPending:enqueue||preview});
       // Only the authenticated server can register jobs; client JSON never sets job metadata.
-      const admit=record=>enqueue?durable.makeJob(record,session.role,incoming):null;
+      let reviewed=null;
+      const admit=async record=>{
+        if(!enqueue&&!preview)return null;
+        const job=durable.makeJob(record,session.role,incoming);
+        if(!job)return null;
+        if(!paid&&!preview)return job;
+        if(job.state==='running'||job.paidAttempted)throw Object.assign(Error('المهمة جارية أو سبق إجراء محاولة احتياطية؛ لم يتغير شيء.'),{status:409});
+        const snapshot=await readRoster();assertTeacherScope(teacherScopeIds(snapshot,session.role),incoming.waedTeacherId);
+        const prepared=durable.previewFor(record,job,snapshot);
+        if(!prepared||!fallback.select(prepared,Object.keys(job.sources)))throw Object.assign(Error('لا توجد مقاطع آمنة كافية أو تجاوز ملخص الشواهد حد التجربة.'),{status:409});
+        if(preview){reviewed={digest:prepared.digest,text:prepared.preview,configured:fallback.configured()};return null;}
+        if(!fallback.verifyProof(body.fallbackProof,cfg.sessionSecret,session.role))throw Object.assign(Error('اختبر اتصال OpenAI ببيانات اصطناعية أولًا ضمن مدة التجربة.'),{status:409});
+        if(prepared.digest!==body.fallbackDigest)throw Object.assign(Error('تغيرت القراءات أو التنقيح؛ اعرض المقاطع مجددًا قبل الموافقة.'),{status:409});
+        return {...job,paidConsent:{digest:prepared.digest,keyTag:fallback.keyTag(cfg.sessionSecret),approvedAt:new Date().toISOString(),role:session.role},paidPending:[429,503,504].includes(job.lastStatus),...(job.state==='waiting'?{nextAt:new Date().toISOString()}:{}),updatedAt:new Date().toISOString()};
+      };
       const publish=async job=>{
         if(!job)return false;
-        try{await new QueueClient().send(durable.TOPIC,{recordId:incoming.id,jobId:job.id},{idempotencyKey:job.id,retentionSeconds:259200});return true;}
+        try{await new QueueClient().send(durable.TOPIC,{recordId:incoming.id,jobId:job.id},{idempotencyKey:job.id+(paid?'-pilot':''),retentionSeconds:259200});return true;}
         catch(_){console.warn('advisory-queue delivery not confirmed');return false;}
       };
       if(scope)assertTeacherScope(scope,incoming.waedTeacherId);
@@ -651,13 +673,13 @@ export default async function handler(req, res) {
       if(existing){
         if(!inScope(existing)||getRecordTeacher(existing)!==incoming.waedTeacherId)return res.status(403).json({ok:false,error:'السجل خارج الصلاحية.'});
         if(existing.stage!==incoming.stage||normalizeYear(existing.record_json?.academicYear)!==year||advisorySync.frozen({...existing.record_json,workflowStatus:existing.workflow_status})||await parentIsArchived(existing))return res.status(409).json({ok:false,error:'السجل مقفل أو المرحلة أو العام غير مطابق.'});
-        if(enqueue){
+        if(enqueue||preview){
           if(!durable.permittedRow(existing,year))return res.status(409).json({ok:false,error:'السجل غير مؤهل للتقدير السحابي.'});
           const peers=await sbFetch(cfg,'eval_records?stage=eq.'+encodeURIComponent(existing.stage)+'&record_json->>waedTeacherId=eq.'+encodeURIComponent(incoming.waedTeacherId)+'&select=id,record_json&limit=500');
           if(!Array.isArray(peers)||peers.length>=500||peers.filter(r=>!normalizeYear(r.record_json?.academicYear)||normalizeYear(r.record_json?.academicYear)===year).length!==1)return res.status(409).json({ok:false,error:'توجد سجلات متكررة أو غير محددة العام؛ راجع الربط قبل الجدولة.'});
         }
         const merged=advisorySync.mergeAdvisory(existing.record_json||{},incoming);
-        const job=admit(merged.next),jobChanged=job&&job.id!==existing.record_json?.advisoryQueue?.id;
+        const job=await admit(merged.next),jobChanged=job&&JSON.stringify(job)!==JSON.stringify(existing.record_json?.advisoryQueue);
         if(jobChanged)merged.next.advisoryQueue=job;
         if(merged.changed||jobChanged){
           const version=Number(existing.version||1)+1;
@@ -666,7 +688,7 @@ export default async function handler(req, res) {
           if(!Array.isArray(saved)||saved.length!==1)return res.status(409).json({ok:false,error:'تغيّر السجل خلال المزامنة؛ أعد المحاولة.'});
         }
         const deliveryConfirmed=enqueue&&job?await publish(job):false;
-        return res.status(200).json({ok:true,changed:merged.changed,conflicts:merged.conflicts,academicYear:incoming.academicYear,aiAnalyses:merged.next.aiAnalyses,...(enqueue?{advisoryQueue:merged.next.advisoryQueue||null,queued:!!job,deliveryConfirmed}: {})});
+        return res.status(200).json({ok:true,changed:merged.changed,conflicts:merged.conflicts,academicYear:incoming.academicYear,aiAnalyses:merged.next.aiAnalyses,...(enqueue?{advisoryQueue:merged.next.advisoryQueue||null,queued:!!job,deliveryConfirmed}: {}),...(preview?{preview:reviewed}: {})});
       }
       if(incoming.stage!=='midyear')return res.status(409).json({ok:false,error:'أنشئ سجل النهائي من المسار الرسمي قبل المزامنة.'});
       // No duplicate or cross-year records, and no official scores or signatures
@@ -677,11 +699,11 @@ export default async function handler(req, res) {
       const rosterTeacher=leadershipScope.directory(await specialtySnapshot(cfg,session.role),session.role).find(t=>t.id===incoming.waedTeacherId);
       if(!rosterTeacher)return res.status(403).json({ok:false,error:'المعلم غير موجود في دليل واعد ضمن صلاحيتك.'});
       const record={...incoming,name:rosterTeacher.name,subject:rosterTeacher.subjectSource!=='missing'?rosterTeacher.subject:'',academicYear:academicYear(),modelKey:'teacher',scores:{},reportIdentity:{},reportSignatures:{},midyearBaselines:{},workflowStatus:'draft',verifyCode,version:1};
-      const job=admit(record);if(job)record.advisoryQueue=job;
+      const job=await admit(record);if(job)record.advisoryQueue=job;
       const saved=await sbFetch(cfg,'eval_records?on_conflict=id',{method:'POST',prefer:'resolution=ignore-duplicates,return=representation',body:JSON.stringify({id:record.id,teacher_name:record.name,subject:record.subject,model_key:'teacher',stage:'midyear',workflow_status:'draft',verify_code:verifyCode,weighted_score:0,rating_band:'غير مقيم بعد',version:1,record_json:record,last_modified_by:session.name,last_modified_role:session.role})});
       if(!Array.isArray(saved)||saved.length!==1)return res.status(409).json({ok:false,error:'تعارض سجل سحابي؛ أعد المزامنة.'});
       const deliveryConfirmed=enqueue&&job?await publish(job):false;
-      return res.status(200).json({ok:true,changed:Object.keys(record.aiAnalyses).length,conflicts:[],academicYear:record.academicYear,aiAnalyses:record.aiAnalyses,...(enqueue?{advisoryQueue:record.advisoryQueue||null,queued:!!job,deliveryConfirmed}: {})});
+      return res.status(200).json({ok:true,changed:Object.keys(record.aiAnalyses).length,conflicts:[],academicYear:record.academicYear,aiAnalyses:record.aiAnalyses,...(enqueue?{advisoryQueue:record.advisoryQueue||null,queued:!!job,deliveryConfirmed}: {}),...(preview?{preview:reviewed}: {})});
     }
     if(action==='start_final_record'){
       const parent=await getRow(String(body.parentRecordId||''));
