@@ -561,7 +561,7 @@ export default async function handler(req, res) {
       const row=await getRow(String(body.recordId||''));
       if(!row||!reviewReport.isMid(row))return res.status(404).json({ok:false,error:'سجل المراجعة غير موجود.'});
       if(scope)assertTeacherScope(scope,getRecordTeacher(row));
-      if(action==='review_report_state')return res.status(200).json({ok:true,record:row.record_json,workflowStatus:row.workflow_status,version:row.version});
+      if(action==='review_report_state')return res.status(200).json({ok:true,record:{...row.record_json,modelKey:row.model_key||'teacher',stage:row.stage||'midyear',workflowStatus:row.workflow_status,version:row.version},workflowStatus:row.workflow_status,version:row.version});
       if(action==='teacher_report_link'){
         const c=reviewReport.credentials(row,cfg.sessionSecret);
         if(!c)return res.status(409).json({ok:false,error:'لا يصدر الرابط إلا بعد المراجعة والاعتماد.'});
@@ -729,6 +729,8 @@ export default async function handler(req, res) {
       if(reviewReport.isMid(existing)&&reviewReport.valid(existing)&&Number(incoming.version)!==Number(existing.version))return res.status(409).json({ok:false,error:'تغيرت نسخة السجل المراجع؛ حدّث حالة التقرير أولًا.'});
       if(reviewReport.isMid(existing)&&['submitted','approved'].includes(existing.workflow_status))return res.status(409).json({ok:false,error:'السجل مقفل بعد الإرسال؛ أعده للمراجعة قبل التعديل.'});
       const cleanedJson = stripHeavyBase64(incoming);
+      cleanedJson.modelKey=String(incoming.modelKey||'teacher');
+      cleanedJson.stage=['planning','midyear','final'].includes(incoming.stage)?incoming.stage:'midyear';
       delete cleanedJson.reviewSession;delete cleanedJson.teacherRelease;
       if(reviewReport.isMid(existing)&&reviewReport.valid(existing)&&reviewReport.digest(cleanedJson)===reviewReport.digest(existing.record_json))cleanedJson.reviewSession=existing.record_json.reviewSession;
       if(existing?.stage==='final'){
