@@ -11,7 +11,7 @@ const teacher='00000000-0000-4000-8000-000000000001';
 function fixture(expired=true){
   ctx.old={name:'Synthetic file',mimeType:'application/pdf',sourceUrl:object+'?token=old',teacherId:teacher,fileGrant:(Date.now()+(expired?-1000:300000))+'.old'};
   ctx.teacher=teacher;
-  run(`state.cloud.token='synthetic-role';state.cloud.user={name:'Synthetic',role:'student_vp'};state.currentTeacher=newBlankTeacherRecord();state.currentTeacher.name='Synthetic';state.currentTeacher.id='fixture';state.currentTeacher.waedTeacherId=teacher;state.currentTeacher.academicYear='1448هـ';state.currentTeacher.scores.c_duties=4;state.currentTeacher.attachments.c_duties=[old];state.currentTeacher.aiAnalyses.c_duties={totalEvidence:1,results:[{name:old.name,ok:true,visual:true,summary:'fixture'}]};`);
+  run(`state.cloud.token='synthetic-role';state.cloud.user={name:'Synthetic',role:'student_vp'};state.cloud.scopeValidated=true;state.cloud.allowedTeacherIds=[teacher];state.currentTeacher=newBlankTeacherRecord();state.currentTeacher.name='Synthetic';state.currentTeacher.id='fixture';state.currentTeacher.waedTeacherId=teacher;state.currentTeacher.academicYear='1448هـ';state.currentTeacher.scores.c_duties=4;state.currentTeacher.attachments.c_duties=[old];state.currentTeacher.aiAnalyses.c_duties={totalEvidence:1,results:[{name:old.name,ok:true,visual:true,summary:'fixture'}]};`);
 }
 function mock({missing=false,wrongTeacher=false,proxyDenied=false,oldDenied=false,large=false}={}){
   const calls=[];const fresh=object+'?token=fresh';const grant=(Date.now()+580000)+'.new';
