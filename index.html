@@ -382,7 +382,7 @@
   <script src="/review-ui.js"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.31-waed-directory';
+    const BUILD_VERSION = 'v2.32-manual-specialties';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -1684,7 +1684,7 @@
         const field=document.getElementById(id);if(field&&document.activeElement!==field)field.value=rec?.[key]||'';if(field)field.readOnly=locked||!!rec.waedTeacherId;
       }
       const directoryTeacher=waedDirectory.get(String(rec.waedTeacherId||''));
-      setTxt('waedDirectoryStatus',rec.waedTeacherId?(directoryTeacher?(directoryTeacher.subjectSource==='waed'?'التخصص والتوزيع من واعد: '+directoryTeacher.subject+' · '+directoryTeacher.reviewer:'التخصص غير مهيأ في مصدر واعد. لا يُستبدل التخصص التاريخي المحفوظ. المراجع: '+directoryTeacher.reviewer):(directoryMessage||'في انتظار التحقق من دليل واعد.')):(directoryMessage||'اربط المعلم بواعد لاستيراد اسمه وتخصصه وصلاحيته تلقائيًا.'));
+      setTxt('waedDirectoryStatus',rec.waedTeacherId?(directoryTeacher?(directoryTeacher.subjectSource==='manual'?'التخصص اليدوي المحفوظ: '+directoryTeacher.subject+(directoryTeacher.subjectConflict?' · تعارض مع تخصص واعد':'')+' · '+directoryTeacher.reviewer:directoryTeacher.subjectSource==='waed'?'التخصص والتوزيع من واعد: '+directoryTeacher.subject+' · '+directoryTeacher.reviewer:'التخصص غير مهيأ في مصدر واعد. لا يُستبدل التخصص التاريخي المحفوظ. المراجع: '+directoryTeacher.reviewer):(directoryMessage||'في انتظار التحقق من دليل واعد.')):(directoryMessage||'اربط المعلم بواعد لاستيراد اسمه وتخصصه وصلاحيته تلقائيًا.'));
       setTxt('overviewRated', res.rated + ' / ' + TEACHER_CRITERIA.length);
       setTxt('overviewEvidence', Object.values(rec?.attachments || {}).reduce((n,a)=>n+(Array.isArray(a)?a.length:0),0));
       setTxt('overviewUnmatched', rec?.unmatchedEvidence?.length || 0);
@@ -1930,7 +1930,8 @@
         if(year&&!existing)nextRec.academicYear=year;
         const tObj = payload?.teacher || payload?.profile || {};
         nextRec.name = String(tObj?.name || tObj?.fullName || teacherName || '').trim();
-        nextRec.subject = String(tObj?.subject || tObj?.specialty || teacherSubject || '').trim();
+        const dir=waedDirectory.get(String(teacherId));
+        nextRec.subject = existing&&!editableDraft(existing)?existing.subject:String((dir?.subjectSource!=='missing'?dir?.subject:'') || tObj?.subject || tObj?.specialty || existing?.subject || teacherSubject || '').trim();
         nextRec.attachments = {};
         nextRec.unmatchedEvidence = [];
         let matched = 0;
@@ -2059,7 +2060,7 @@
       if(data?.source!=='waed'||!Array.isArray(data.teachers))return false;
       const next=new Map(data.teachers.map(t=>[String(t.id),t]));
       waedDirectory=next;directoryCheckedAt=Date.now();
-      const missing=data.teachers.filter(t=>t.subjectSource!=='waed').length;
+      const missing=data.teachers.filter(t=>t.subjectSource==='missing').length;
       directoryMessage='دليل واعد: '+data.teachers.length+' معلمًا ضمن الصلاحية · '+missing+' تخصص غير متاح من المصدر.';
       let reportOpen=document.getElementById('reportModal')&&!document.getElementById('reportModal').classList.contains('hidden');
       if(!reportOpen&&!activeAnalysis&&!draftSyncRunning){
@@ -2067,7 +2068,7 @@
           const t=next.get(String(r?.waedTeacherId||''));
           if(!t||!editableDraft(r)||academicYearKey(r.academicYear)!==academicYearKey(data.academicYear))continue;
           if(t.name)r.name=t.name;
-          if(t.subjectSource==='waed'&&t.subject)r.subject=t.subject;
+          if(t.subjectSource!=='missing'&&t.subject)r.subject=t.subject;
         }
       }
       return true;
@@ -2601,7 +2602,7 @@
         for(const [id,v] of Object.entries(remoteScores))if(!conflicts.has(id)&&(!latest[id]||latest[id]===localScores[id]))copy.scores[id]=v;
         copy.draftScoreSyncBase={...base};copy.draftScoreSyncConflicts=result.conflicts||[];copy.version=result.version;
         if(result.name)copy.name=result.name;
-        if(result.subjectSource==='waed'&&result.subject)copy.subject=result.subject;
+        if(['waed','manual'].includes(result.subjectSource)&&result.subject)copy.subject=result.subject;
       }
     }
     async function syncDraftScoresAndSubjects(manual=false){
@@ -2624,7 +2625,7 @@
             const result=await req({action:'sync_draft_scores',recordId:r.id,teacherId:r.waedTeacherId,academicYear:r.academicYear,scores:manualGradeMap(localSnapshot),baseScores:localSnapshot.draftScoreSyncBase});
             if(!guard())return;
             records++;grades+=result.changed||0;conflicts+=(result.conflicts||[]).length;
-            if(result.subjectSource==='waed'&&result.subject)subjects++;
+            if(['waed','manual'].includes(result.subjectSource)&&result.subject)subjects++;
             applyDraftSyncResult(localSnapshot,result);
           }catch(e){errors++;if(e.status===401)break;}
         }
@@ -2653,9 +2654,46 @@
     function renderPlanReadiness(rows,n,h){
       const counts={};for(const t of rows)counts[t.readiness||'no_record']=(counts[t.readiness||'no_record']||0)+1;
       const localConflicts=batchRecords(true).flatMap(r=>(r.draftScoreSyncConflicts||[]).map(c=>({r,c})));
-      return '<div class="card"><h3>جاهزية الخطط التطويرية ٧٠–٢٠–١٠</h3><p>قياس الجاهزية من التخصص والدرجات الرسمية والقراءات المحفوظة فقط؛ ليس اعتمادًا للنتائج. السجل غير المكتمل يمكن معاينته مسودة دون اختلاق درجات أو تخصص.</p><div class="leadership-filters"><button class="secondary-button" onclick="refreshWaedDirectory(true)">تحديث دليل واعد</button><button class="primary-button" onclick="syncDraftScoresAndSubjects(true)" '+(draftSyncRunning?'disabled':'')+'>مزامنة المسودات والتخصصات</button><small role="status">'+h(draftSyncMessage||'لا تتغير الدرجات المعتمدة، ولا تعاد قراءة الشواهد.')+'</small></div><div class="leadership-filters">'+Object.entries(counts).map(([k,v])=>'<span class="leadership-cell">'+h(PLAN_READY_LABELS[k]||'غير محدد')+' <strong>'+n(v)+'</strong></span>').join('')+'</div><div style="overflow:auto"><table class="leadership-table"><thead><tr><th>المعلم</th><th>التخصص</th><th>مصدر التخصص</th><th>الدرجات المدخلة</th><th>القراءات المحفوظة</th><th>الجاهزية</th></tr></thead><tbody>'+rows.map(t=>'<tr><td>'+h(t.name)+'</td><td>'+h(t.subject)+(t.previousSubject?' <small>آخر محفوظ: '+h(t.previousSubject)+'</small>':'')+'</td><td>'+h(({waed:'واعد',record:'السجل المحفوظ',missing:'ناقص'})[t.subjectSource]||'غير محدد')+'</td><td>'+reportFraction(t.rated,11)+'</td><td>'+reportFraction(t.cached||0,11)+'</td><td>'+h(PLAN_READY_LABELS[t.readiness]||'غير محدد')+'</td></tr>').join('')+'</tbody></table></div>'+(localConflicts.length?'<h3>تعارضات الدرجات اليدوية — لا تستبدل تلقائيًا</h3>'+localConflicts.map(({r,c})=>'<div class="leadership-cell"><strong>'+h(r.name)+' — '+h(TEACHER_CRITERIA.find(x=>x.id===c.id)?.title||c.id)+'</strong><p>المحلية: '+n(c.local)+' · السحابية: '+n(c.cloud)+'</p><button class="secondary-button" data-id="'+h(r.id)+'" data-cid="'+h(c.id)+'" onclick="resolveDraftGradeConflict(this.dataset.id,this.dataset.cid,\'cloud\')">استخدام السحابية</button> <button class="secondary-button" data-id="'+h(r.id)+'" data-cid="'+h(c.id)+'" onclick="resolveDraftGradeConflict(this.dataset.id,this.dataset.cid,\'local\')">تأكيد المحلية كمسودة</button></div>').join(''):'')+'</div>';
+      return '<div class="card"><h3>جاهزية الخطط التطويرية ٧٠–٢٠–١٠</h3><p>قياس الجاهزية من التخصص والدرجات الرسمية والقراءات المحفوظة فقط؛ ليس اعتمادًا للنتائج. السجل غير المكتمل يمكن معاينته مسودة دون اختلاق درجات أو تخصص.</p><div class="leadership-filters"><button class="secondary-button" onclick="refreshWaedDirectory(true)">تحديث دليل واعد</button><button class="primary-button" onclick="syncDraftScoresAndSubjects(true)" '+(draftSyncRunning?'disabled':'')+'>مزامنة المسودات والتخصصات</button><small role="status">'+h(draftSyncMessage||'لا تتغير الدرجات المعتمدة، ولا تعاد قراءة الشواهد.')+'</small></div><div class="leadership-filters">'+Object.entries(counts).map(([k,v])=>'<span class="leadership-cell">'+h(PLAN_READY_LABELS[k]||'غير محدد')+' <strong>'+n(v)+'</strong></span>').join('')+'</div><div style="overflow:auto"><table class="leadership-table"><thead><tr><th>المعلم</th><th>التخصص</th><th>مصدر التخصص</th><th>الدرجات المدخلة</th><th>القراءات المحفوظة</th><th>الجاهزية</th></tr></thead><tbody>'+rows.map(t=>'<tr><td>'+h(t.name)+'</td><td>'+h(t.subject)+(t.previousSubject?' <small>آخر محفوظ: '+h(t.previousSubject)+'</small>':'')+'</td><td>'+h(({waed:'واعد',manual:'يدوي (سحابي)',record:'السجل المحفوظ',missing:'ناقص'})[t.subjectSource]||'غير محدد')+'</td><td>'+reportFraction(t.rated,11)+'</td><td>'+reportFraction(t.cached||0,11)+'</td><td>'+h(PLAN_READY_LABELS[t.readiness]||'غير محدد')+'</td></tr>').join('')+'</tbody></table></div>'+(localConflicts.length?'<h3>تعارضات الدرجات اليدوية — لا تستبدل تلقائيًا</h3>'+localConflicts.map(({r,c})=>'<div class="leadership-cell"><strong>'+h(r.name)+' — '+h(TEACHER_CRITERIA.find(x=>x.id===c.id)?.title||c.id)+'</strong><p>المحلية: '+n(c.local)+' · السحابية: '+n(c.cloud)+'</p><button class="secondary-button" data-id="'+h(r.id)+'" data-cid="'+h(c.id)+'" onclick="resolveDraftGradeConflict(this.dataset.id,this.dataset.cid,\'cloud\')">استخدام السحابية</button> <button class="secondary-button" data-id="'+h(r.id)+'" data-cid="'+h(c.id)+'" onclick="resolveDraftGradeConflict(this.dataset.id,this.dataset.cid,\'local\')">تأكيد المحلية كمسودة</button></div>').join(''):'')+'</div>';
     }
 
+    let specialtyEditorOpen=false,specialtyEdits=new Map(),specialtyToken='',specialtyBusy=false,specialtyMessage='';
+    function specialtyDrafts(){
+      if(specialtyToken!==state.cloud.token){specialtyToken=state.cloud.token;specialtyEdits.clear();specialtyEditorOpen=false;specialtyMessage='';}
+      return specialtyEdits;
+    }
+    function toggleSpecialtyEditor(){specialtyDrafts();specialtyEditorOpen=!specialtyEditorOpen;renderLeadershipDashboard();}
+    function editTeacherSpecialty(id,value){
+      const t=leadershipData?.teachers.find(x=>x.id===id);if(!t||specialtyBusy)return;
+      const edits=specialtyDrafts(),prior=edits.get(id);
+      if(value===t.subject&&!prior){return;}
+      edits.set(id,{id,subject:value,version:prior?.version??t.specialtyVersion??0});
+      const btn=document.getElementById('saveSpecialtyBtn');if(btn)btn.disabled=false;
+      const count=document.getElementById('specialtyCount');if(count)count.textContent=reportNumber(edits.size)+' تعديلات غير محفوظة';
+    }
+    function chooseWaedSpecialty(id){
+      const t=leadershipData?.teachers.find(x=>x.id===id);if(!t?.waedSubject||specialtyBusy)return;
+      specialtyDrafts().set(id,{id,useWaed:true,version:t.specialtyVersion??0});renderLeadershipDashboard();
+    }
+    async function saveTeacherSpecialties(){
+      const edits=specialtyDrafts(),token=state.cloud.token;if(!edits.size||specialtyBusy||!leadershipData)return;
+      if([...edits.values()].some(e=>!e.useWaed&&!e.subject.trim())){showToast('أدخل تخصصًا صحيحًا أو اختر تخصص واعد المتاح.','error');return;}
+      specialtyBusy=true;specialtyMessage='جاري الحفظ السحابي…';renderLeadershipDashboard();
+      try{
+        const res=await fetch('/api/cloud',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'save_teacher_specialties',academicYear:leadershipData.academicYear,updates:[...edits.values()]})});
+        const d=await res.json();if(token!==state.cloud.token)return;
+        if(!res.ok||!d.ok||!Array.isArray(d.results))throw Error(d.error||'تعذر الحفظ.');
+        let saved=0,failed=0;for(const r of d.results){if(r.ok){edits.delete(r.id);saved++;}else{failed++;edits.delete(r.id);}}
+        specialtyMessage='تم حفظ '+reportNumber(saved)+' تخصص سحابيًا.'+(failed?' لم يحفظ '+reportNumber(failed)+' تعديلًا؛ راجع القيم الحالية وأعد إدخالها.':'');
+        await refreshWaedDirectory(false);await loadLeadershipDashboard();
+      }catch(e){if(token===state.cloud.token)specialtyMessage=e.message;}
+      finally{specialtyBusy=false;if(token===state.cloud.token)renderLeadershipDashboard();}
+    }
+    function renderSpecialtyEditor(d,h,n){
+      const edits=specialtyDrafts();
+      const missing=d.teachers.filter(t=>t.subjectSource==='missing').length,manual=d.teachers.filter(t=>t.subjectSource==='manual').length,conflicts=d.teachers.filter(t=>t.subjectConflict).length;
+      return '<div class="card"><h3>إدارة تخصصات المعلمين</h3><p>المعلمون ضمن صلاحيتك: '+n(d.teachers.length)+' · يدوي: '+n(manual)+' · ناقص: '+n(missing)+' · تعارض مع واعد: '+n(conflicts)+'</p><button class="secondary-button" onclick="toggleSpecialtyEditor()">'+(specialtyEditorOpen?'إخفاء':'إدخال وتعديل التخصصات جماعيًا')+'</button>'+(specialtyMessage?'<p role="status">'+h(specialtyMessage)+'</p>':'')+(specialtyEditorOpen?'<p>يُحفظ التخصص اليدوي سحابيًا، ولا يستبدله واعد حتى تختار استخدام تخصص واعد. لا تتغير الدرجات أو الشواهد أو الاعتماد.</p><div style="overflow:auto"><table class="leadership-table"><thead><tr><th>المعلم</th><th>التخصص</th><th>المصدر / المقارنة</th></tr></thead><tbody>'+d.teachers.map(t=>{const e=edits.get(t.id),value=e?(e.useWaed?t.waedSubject:e.subject):t.subjectSource==='missing'?'':t.subject;return '<tr><td>'+h(t.name)+'</td><td><input aria-label="تخصص '+h(t.name)+'" data-teacher-id="'+h(t.id)+'" maxlength="180" value="'+h(value)+'" placeholder="أدخل التخصص" '+(specialtyBusy?'disabled':'')+' oninput="editTeacherSpecialty(this.dataset.teacherId,this.value)"></td><td>'+h(t.subjectSource==='manual'?'يدوي · سحابي':t.subjectSource==='waed'?'واعد':'ناقص')+(t.subjectConflict?' <strong>تعارض: واعد '+h(t.waedSubject)+'</strong>':'')+(t.manualSubject&&t.waedSubject?' <button class="secondary-button" data-teacher-id="'+h(t.id)+'" onclick="chooseWaedSpecialty(this.dataset.teacherId)" '+(specialtyBusy?'disabled':'')+'>استخدام واعد: '+h(t.waedSubject)+'</button>':'')+'</td></tr>';}).join('')+'</tbody></table></div><p id="specialtyCount">'+n(edits.size)+' تعديلات غير محفوظة</p><button id="saveSpecialtyBtn" class="primary-button" onclick="saveTeacherSpecialties()" '+(!edits.size||specialtyBusy?'disabled':'')+'>حفظ التخصصات سحابيًا</button>':'')+'</div>';
+    }
     function renderLeadershipDashboard(){
       const root=document.getElementById('tabContent');if(!root||state.activeTab!=='leadership')return;
       const h=escapeHtml,n=reportNumber;
@@ -2673,7 +2711,7 @@
       const distribution='<div class="card"><h3>توزيع التقديرات المسجلة</h3><p>وصف للواقع، ليس فرضًا للتوزيع الطبيعي أو تعديلًا للدرجات.</p><div class="leadership-bands">'+(bands.length?bands.map(([b,c])=>'<div><span>'+h(b)+' · '+n(c)+'</span><div class="leadership-bar"><i style="width:'+Math.round(c/complete.length*100)+'%"></i></div></div>').join(''):'<p>لا تقديرات مكتملة في هذا النطاق.</p>')+'</div></div>';
       const grid='<div class="card"><h3>خريطة الفجوات حسب عناصر الأداء</h3><p>ترتيب حسب المتوسط؛ اللون مؤشر متابعة لا حكم نهائي. لا يخلط غياب التقييم بالضعف.</p><div class="leadership-heat">'+heat.map(c=>'<div class="leadership-cell" data-tone="'+(c.average===null?'none':c.average<=2?'low':c.average<=3?'medium':'high')+'"><strong>'+h(c.title)+'</strong><div>'+ (c.average===null?'لا درجات':reportFraction(c.average.toFixed(2),5))+'</div><small>مقيم: '+n(c.sample)+' · متبقٍ: '+n(c.missing)+' · دعم: '+n(c.needsSupport)+'</small></div>').join('')+'</div></div>';
       const table='<div class="card"><h3>كشف المعلمين</h3><div style="overflow:auto"><table class="leadership-table"><thead><tr><th>المعلم</th><th>التخصص</th><th>المراجع</th><th>الحالة</th><th>المعايير</th><th>الشواهد</th><th>الموزون</th><th>الاعتماد</th></tr></thead><tbody>'+rows.map(t=>'<tr><td>'+h(t.name)+'</td><td>'+h(t.subject)+'</td><td>'+h(t.reviewer)+'</td><td>'+h(LEADERSHIP_STATUS[t.status]||'غير محدد')+'</td><td>'+reportFraction(t.rated,11)+'</td><td>'+reportFraction(t.covered,11)+'</td><td>'+(t.weighted===null?'—':reportFraction(t.weighted.toFixed(2),5))+'</td><td>'+h(LEADERSHIP_WORKFLOW[t.workflow]||'—')+'</td></tr>').join('')+'</tbody></table></div>'+(!rows.length?'<p>لا توجد نتائج مطابقة.</p>':'')+'</div>';
-      root.innerHTML='<div class="leadership-panel">'+controls+'<div class="card"><strong>العام '+h(d.academicYear)+' · '+h(d.scope)+'</strong><p>مصدر الأسماء والتوزيع: واعد. مصدر الدرجات: السجلات السحابية المحفوظة فقط.</p></div>'+filterBar+cards+status+(d.stage==='midyear'?renderPlanReadiness(rows,n,h):'')+'<div class="leadership-grid">'+distribution+grid+'</div>'+table+'</div>';
+      root.innerHTML='<div class="leadership-panel">'+controls+'<div class="card"><strong>العام '+h(d.academicYear)+' · '+h(d.scope)+'</strong><p>مصدر الأسماء والتوزيع: واعد. مصدر الدرجات: السجلات السحابية المحفوظة فقط.</p></div>'+renderSpecialtyEditor(d,h,n)+filterBar+cards+status+(d.stage==='midyear'?renderPlanReadiness(rows,n,h):'')+'<div class="leadership-grid">'+distribution+grid+'</div>'+table+'</div>';
     }
 
     const batchFilter={stage:'midyear',search:'',onlyPending:false};

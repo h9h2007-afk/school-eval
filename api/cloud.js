@@ -21,6 +21,7 @@ import reviewReport from '../lib/review-report.cjs';
 import qrSvg from '../lib/qr.cjs';
 import draftSync from '../lib/draft-sync.cjs';
 const {finalId,readFinalWaed,makeFinalRecord}=continuity;
+import specialties from '../lib/teacher-specialty.cjs';
 const { ROLE_LABELS, roleCodes, readRoster, teacherScopeIds, assertTeacherScope, getRecordTeacher, leadershipDataset, normalizeYear, academicYear, verifyRequestSession }=leadershipScope;
 
 const CLOUD_VERSION = 'phase2-v2';
@@ -315,6 +316,9 @@ async function sbFetch(cfg, path, options = {}) {
   return data;
 }
 
+async function specialtySnapshot(cfg,role){
+  return specialties.load((path,options)=>sbFetch(cfg,path,options),await readRoster(),role);
+}
 async function writeAuditLog(cfg, entry) {
   const id = `aud_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
   await sbFetch(cfg, 'eval_audit_logs', {
@@ -354,7 +358,7 @@ export default async function handler(req, res) {
     if(!background.cronAuthorized(req.headers.authorization,process.env.CRON_SECRET))return res.status(401).json({ok:false});
     if(!isConfigured)return res.status(503).json({ok:false});
     try {
-      const snapshot=await readRoster();
+      const snapshot=await specialtySnapshot(cfg,'principal');
       const stats=await background.runBackground({query:(path,options)=>sbFetch(cfg,path,options),snapshot,scope:teacherScopeIds(snapshot,'principal')});
       console.info('advisory-background',JSON.stringify(stats));
       return res.status(stats.errors||stats.pending||stats.conflicts?503:200).json({ok:!stats.errors&&!stats.pending&&!stats.conflicts,...stats});
@@ -530,17 +534,23 @@ export default async function handler(req, res) {
 
   try {
     if(action==='run_background_advisory'){
-      const snapshot=await readRoster();
+      const snapshot=await specialtySnapshot(cfg,session.role);
       const stats=await background.runBackground({query:(path,options)=>sbFetch(cfg,path,options),snapshot,scope:teacherScopeIds(snapshot,session.role)});
       return res.status(200).json({ok:true,scheduleConfigured:!!process.env.CRON_SECRET,...stats});
     }
     if(action==='leadership_scope'){
-      const snapshot=await readRoster(),teachers=leadershipScope.directory(snapshot,session.role);
+      const snapshot=await specialtySnapshot(cfg,session.role),teachers=leadershipScope.directory(snapshot,session.role);
       return res.status(200).json({ok:true,all:isPrincipal,teacherIds:teachers.map(t=>t.id),teachers,academicYear:snapshot.year,source:'waed',checkedAt:new Date().toISOString()});
+    }
+    if(action==='save_teacher_specialties'){
+      const snapshot=await specialtySnapshot(cfg,session.role);
+      if(normalizeYear(body.academicYear)!==normalizeYear(snapshot.year))return res.status(409).json({ok:false,error:'تغير العام الدراسي؛ حدث القائمة.'});
+      const results=await specialties.save((path,options)=>sbFetch(cfg,path,options),snapshot,session.role,body.updates,session);
+      return res.status(200).json({ok:true,results});
     }
     if(action==='leadership_dashboard'){
       const stage=body.stage==='final'?'final':'midyear';
-      const snapshot=await readRoster();
+      const snapshot=await specialtySnapshot(cfg,session.role);
       const rows=await sbFetch(cfg,'eval_records?select=id,stage,model_key,workflow_status,rating_band,record_json&order=updated_at.desc&limit=500');
       if(!Array.isArray(rows)||rows.length>=500)return res.status(503).json({ok:false,error:'عدد السجلات أكبر من حد القراءة الآمنة؛ يلزم تحديث آلية التحميل.'});
       return res.status(200).json({ok:true,...leadershipDataset(snapshot,session.role,rows,stage)});
@@ -562,7 +572,7 @@ export default async function handler(req, res) {
       const row=await getRow(String(body.recordId||''));
       if(!row)return res.status(404).json({ok:false,error:'احفظ المسودة السحابية أولًا.'});
       if(scope)assertTeacherScope(scope,getRecordTeacher(row));
-      const snapshot=await readRoster(),allowed=leadershipScope.scopedRoster(snapshot,session.role),teacher=allowed.find(t=>t.id===getRecordTeacher(row));
+      const snapshot=await specialtySnapshot(cfg,session.role),allowed=leadershipScope.scopedRoster(snapshot,session.role),teacher=allowed.find(t=>t.id===getRecordTeacher(row));
       if(!teacher)return res.status(403).json({ok:false,error:'المعلم خارج نطاق الصلاحية.'});
       if(await parentIsArchived(row))return res.status(409).json({ok:false,error:'السجل مؤرشف.'});
       const result=draftSync.reconcile(row,body,teacher,snapshot.year);
@@ -631,9 +641,9 @@ export default async function handler(req, res) {
       const candidates=await sbFetch(cfg,'eval_records?stage=eq.midyear&record_json->>waedTeacherId=eq.'+encodeURIComponent(incoming.waedTeacherId)+'&select=id,record_json&limit=500');
       if(!Array.isArray(candidates)||candidates.length>=500||candidates.some(r=>normalizeYear(r.record_json?.academicYear)===year||!normalizeYear(r.record_json?.academicYear)))return res.status(409).json({ok:false,error:'يوجد سجل سحابي للمعلم؛ اسحبه قبل المزامنة لتجنب التكرار.'});
       const verifyCode=generateVerifyCode();
-      const rosterTeacher=leadershipScope.directory(await readRoster(),session.role).find(t=>t.id===incoming.waedTeacherId);
+      const rosterTeacher=leadershipScope.directory(await specialtySnapshot(cfg,session.role),session.role).find(t=>t.id===incoming.waedTeacherId);
       if(!rosterTeacher)return res.status(403).json({ok:false,error:'المعلم غير موجود في دليل واعد ضمن صلاحيتك.'});
-      const record={...incoming,name:rosterTeacher.name,subject:rosterTeacher.subjectSource==='waed'?rosterTeacher.subject:'',academicYear:academicYear(),modelKey:'teacher',scores:{},reportIdentity:{},reportSignatures:{},midyearBaselines:{},workflowStatus:'draft',verifyCode,version:1};
+      const record={...incoming,name:rosterTeacher.name,subject:rosterTeacher.subjectSource!=='missing'?rosterTeacher.subject:'',academicYear:academicYear(),modelKey:'teacher',scores:{},reportIdentity:{},reportSignatures:{},midyearBaselines:{},workflowStatus:'draft',verifyCode,version:1};
       const saved=await sbFetch(cfg,'eval_records?on_conflict=id',{method:'POST',prefer:'resolution=ignore-duplicates,return=representation',body:JSON.stringify({id:record.id,teacher_name:record.name,subject:record.subject,model_key:'teacher',stage:'midyear',workflow_status:'draft',verify_code:verifyCode,weighted_score:0,rating_band:'غير مقيم بعد',version:1,record_json:record,last_modified_by:session.name,last_modified_role:session.role})});
       if(!Array.isArray(saved)||saved.length!==1)return res.status(409).json({ok:false,error:'تعارض سجل سحابي؛ أعد المزامنة.'});
       return res.status(200).json({ok:true,changed:Object.keys(record.aiAnalyses).length,conflicts:[],academicYear:record.academicYear,aiAnalyses:record.aiAnalyses});
@@ -754,9 +764,9 @@ export default async function handler(req, res) {
       cleanedJson.stage=['planning','midyear','final'].includes(incoming.stage)?incoming.stage:'midyear';
       delete cleanedJson.reviewSession;delete cleanedJson.teacherRelease;delete cleanedJson.draftScoreSyncBase;delete cleanedJson.draftScoreSyncConflicts;
       if(incoming.waedTeacherId&&cleanedJson.modelKey==='teacher'&&(!existing||draftSync.canEdit(existing))){
-        const teacher=leadershipScope.directory(await readRoster(),session.role).find(t=>t.id===incoming.waedTeacherId);
+        const teacher=leadershipScope.directory(await specialtySnapshot(cfg,session.role),session.role).find(t=>t.id===incoming.waedTeacherId);
         if(!teacher)return res.status(403).json({ok:false,error:'المعلم غير موجود في دليل واعد ضمن صلاحيتك.'});
-        const subject=teacher.subjectSource==='waed'?teacher.subject:(existing?.record_json?.subject||existing?.subject||'');
+        const subject=teacher.subjectSource!=='missing'?teacher.subject:(existing?.record_json?.subject||existing?.subject||'');
         if(Object.values(cleanedJson.reportSignatures||{}).some(Boolean)&&(cleanedJson.name!==teacher.name||String(cleanedJson.subject||'')!==subject))return res.status(409).json({ok:false,error:'تغيرت بيانات المعلم في واعد؛ حدّث المسودة قبل التوقيع.'});
         cleanedJson.name=teacher.name;cleanedJson.subject=subject;
       }
