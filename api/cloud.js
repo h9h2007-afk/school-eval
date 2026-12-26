@@ -24,6 +24,7 @@ import visual from '../lib/openai-visual.cjs';
 import {QueueClient} from '@vercel/queue';
 import reviewReport from '../lib/review-report.cjs';
 import professionalDevelopment from '../lib/professional-development.cjs';
+import growthFiles from '../lib/teacher-growth-files.cjs';
 import qrSvg from '../lib/qr.cjs';
 import draftSync from '../lib/draft-sync.cjs';
 const {finalId,readFinalWaed,makeFinalRecord}=continuity;
@@ -466,6 +467,32 @@ export default async function handler(req, res) {
     }catch{return res.status(503).json({ok:false,error:'تعذر فتح التقرير حاليًا.'});}
   }
 
+  // Teacher portal uses the very same approved-report capability on EVERY request.
+  if(['teacher_growth_read','teacher_growth_save','teacher_growth_file'].includes(action)){
+    try{
+      const id=String(body.recordId||'');
+      if(!id||id.length>180||typeof body.token!=='string'||body.token.length!==43||typeof body.pin!=='string'||body.pin.length!==10)return res.status(404).json({ok:false,error:'الرابط أو رمز الدخول غير صالح.'});
+      const row=(await sbFetch(cfg,'eval_records?id=eq.'+encodeURIComponent(id)+'&select=*&limit=1'))?.[0];
+      if(!reviewReport.access(row,cfg.sessionSecret,body.token,body.pin))return res.status(404).json({ok:false,error:'الرابط أو رمز الدخول غير صالح أو أُلغي الاعتماد.'});
+      const teacher=getRecordTeacher(row),year=normalizeYear(row.record_json?.academicYear);
+      const final=(await sbFetch(cfg,'eval_records?id=eq.'+encodeURIComponent(finalId(teacher,year))+'&select=id,record_json&limit=1'))?.[0];
+      const archived=year!==normalizeYear(academicYear())||final?.record_json?.finalParentRecordId===row.id;
+      if(action==='teacher_growth_read')return res.status(200).json({ok:true,progress:professionalDevelopment.teacherProjection(row,archived)});
+      if(action==='teacher_growth_file'){
+        const file=professionalDevelopment.findFile(row,body.criterionId,body.fileId);
+        return res.status(200).json({ok:true,file:await growthFiles.download(cfg,row.id,file.planKey,body.criterionId,file.meta)});
+      }
+      if(archived)return res.status(409).json({ok:false,error:'انتهت فترة متابعة هذا السجل؛ العرض متاح للقراءة فقط.'});
+      const file=body.file?growthFiles.parseFile(body.file):null;
+      const next=professionalDevelopment.teacherUpdate(row,body,file?.meta);
+      if(file)await growthFiles.upload(cfg,row.id,next.planKey,body.criterionId,file);
+      const version=Number(row.version)+1,record={...row.record_json,professionalProgress:next,version};
+      const saved=await sbFetch(cfg,'eval_records?id=eq.'+encodeURIComponent(row.id)+'&version=eq.'+row.version+'&workflow_status=eq.approved',{method:'PATCH',prefer:'return=representation',body:JSON.stringify({record_json:record,version})});
+      if(!Array.isArray(saved)||saved.length!==1)return res.status(409).json({ok:false,error:'تغيرت المتابعة أثناء الحفظ؛ حدّثها وأعد المحاولة.'});
+      return res.status(200).json({ok:true,progress:professionalDevelopment.teacherProjection({...row,record_json:record},false)});
+    }catch(e){return res.status(e.status&&e.status>=400&&e.status<600?e.status:503).json({ok:false,error:e.status&&e.status<500?e.message:'تعذر إتمام عملية المتابعة حاليًا.'});}
+  }
+
   // 2. تسجيل الدخول بحسب الدور (مدير المدرسة / وكيل الشؤون التعليمية / وكيل شؤون الطلاب)
   if (action === 'login') {
     const requestedRole = String(body.role || 'vice_principal').trim();
@@ -569,7 +596,7 @@ export default async function handler(req, res) {
     }
     // Independent execution tracking. Read the current verified scope, and write only
     // professionalProgress metadata on the valid approved plan, using optimistic concurrency.
-    if(['professional_progress','save_professional_progress','professional_dashboard'].includes(action)){
+    if(['professional_progress','save_professional_progress','professional_dashboard','review_teacher_growth','professional_progress_file'].includes(action)){
       const snapshot=await specialtySnapshot(cfg,session.role),allowed=teacherScopeIds(snapshot,session.role);
       const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
       if(action==='professional_dashboard'){
@@ -583,8 +610,12 @@ export default async function handler(req, res) {
       if(normalizeYear(row.record_json?.academicYear)!==normalizeYear(snapshot.year))return res.status(409).json({ok:false,error:'السجل ليس من العام الحالي.'});
       const progress=professionalDevelopment.state(row),archived=await parentIsArchived(row);
       if(action==='professional_progress')return res.status(200).json({ok:true,progress,summary:professionalDevelopment.summary(row,today),archived});
+      if(action==='professional_progress_file'){
+        const f=professionalDevelopment.findFile(row,body.criterionId,body.fileId);
+        return res.status(200).json({ok:true,file:await growthFiles.download(cfg,row.id,f.planKey,body.criterionId,f.meta)});
+      }
       if(archived)return res.status(409).json({ok:false,error:'السجل التاريخي للمتابعة للقراءة فقط.'});
-      const next=professionalDevelopment.update(row,body,session),version=Number(row.version)+1;
+      const next=action==='review_teacher_growth'?professionalDevelopment.reviewSubmission(row,body,session):professionalDevelopment.update(row,body,session),version=Number(row.version)+1;
       const record={...row.record_json,professionalProgress:next,version};
       const saved=await sbFetch(cfg,'eval_records?id=eq.'+encodeURIComponent(row.id)+'&version=eq.'+row.version+'&workflow_status=eq.approved',{method:'PATCH',prefer:'return=representation',body:JSON.stringify({record_json:record,version})});
       if(!Array.isArray(saved)||saved.length!==1)return res.status(409).json({ok:false,error:'تغيرت نسخة السجل؛ أعد تحميل المتابعة.'});
