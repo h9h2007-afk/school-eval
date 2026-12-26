@@ -439,7 +439,7 @@
   <script src="/review-ui.js"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.54-professional-growth';
+    const BUILD_VERSION = 'v2.55-rating-scale';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -1880,6 +1880,15 @@
       } catch (_) {}
     }
 
+    // Five-point scale, as in the Ministry guide p.66. Fractional results follow
+    // the existing cloud midpoint convention; incomplete records have no rating.
+    function performanceBand(score,rated,expected){
+      if(!rated)return 'غير مقيم بعد';
+      if(rated!==expected)return 'تقييم غير مكتمل';
+      const n=Math.round(Number(score)*100)/100;
+      if(!Number.isFinite(n)||n<1||n>5)return 'غير محدد';
+      return n>=4.5?'مثالي':n>=3.5?'تخطى التوقعات':n>=2.5?'وافق التوقعات':n>=1.5?'بحاجة إلى تطوير':'غير مرضٍ';
+    }
     function computeSummary(rec = state.currentTeacher) {
       let total = 0, rated = 0, strengths = 0, gaps = 0;
       for (const c of TEACHER_CRITERIA) {
@@ -1891,16 +1900,10 @@
           if (sc <= 2) gaps++;
         }
       }
+      total=Math.round(total*100)/100;
       const attainmentPct = rated > 0 ? (total / 5) * 100 : 0;
-      let band = 'غير مقيم بعد', bandCls = 'bg-slate-100 text-slate-700';
-      if (rated > 0 && rated < TEACHER_CRITERIA.length) { band = 'تقييم غير مكتمل'; }
-      if (rated === TEACHER_CRITERIA.length) {
-        if (attainmentPct >= 90) { band = 'مثالي'; bandCls = 'bg-indigo-100 text-indigo-800'; }
-        else if (attainmentPct >= 80) { band = 'تخطى التوقعات'; bandCls = 'bg-emerald-100 text-emerald-800'; }
-        else if (attainmentPct >= 70) { band = 'وافق التوقعات'; bandCls = 'bg-sky-100 text-sky-800'; }
-        else if (attainmentPct >= 60) { band = 'بحاجة إلى تطوير'; bandCls = 'bg-amber-100 text-amber-800'; }
-        else { band = 'غير مرضٍ'; bandCls = 'bg-rose-100 text-rose-800'; }
-      }
+      const band=performanceBand(total,rated,TEACHER_CRITERIA.length);
+      const bandCls=({'مثالي':'bg-indigo-100 text-indigo-800','تخطى التوقعات':'bg-emerald-100 text-emerald-800','وافق التوقعات':'bg-sky-100 text-sky-800','بحاجة إلى تطوير':'bg-amber-100 text-amber-800','غير مرضٍ':'bg-rose-100 text-rose-800'})[band]||'bg-slate-100 text-slate-700';
       return { score: total, attainmentPct, rated, strengths, gaps, band, bandCls };
     }
 
@@ -1981,6 +1984,7 @@
       setTxt('hdrEduOffice', state.schoolMeta.educationOffice || '');
       setTxt('hdrYear', state.schoolMeta.academicYear || '1448هـ');
       setTxt('topScoreVal', res.rated === TEACHER_CRITERIA.length ? `${res.score.toFixed(2)} / 5.00` : `غير مكتمل (${res.rated}/${TEACHER_CRITERIA.length})`);
+      const topScore=document.getElementById('topScoreVal');if(topScore)topScore.dir=res.rated===TEACHER_CRITERIA.length?'ltr':'rtl';
       setTxt('topBandVal', res.band);
       setTxt('topCountsVal', `قوة: ${res.strengths} • فجوات: ${res.gaps}`);
       renderTeacherAdvisoryHeader();
@@ -4300,7 +4304,7 @@
       if(mode==='gap-plan')return head+ministryGapMarkup(rec,rows,identity)+planSignature+footer;
       if(mode==='teacher-feedback')return head+ministryTeacherFeedbackMarkup(rec,rows,identity)+footer;
       if(mode==='comparison')return head+buildMidyearComparisonMarkup(rec,meta,rows,frac,h)+'<div class="report-note">التوقيعات التالية تخص بيانات السجل الحالي فقط، وليست اعتمادًا للخط الأساس أو للمقارنة.</div>'+buildReportSignatures(rec,identity)+footer;
-      const kpis='<div class="report-kpis"><div class="report-kpi"><small>الدرجة الرسمية المسجلة</small><strong>'+officialScore+'</strong><small>'+frac(official.rated,rows.length)+' معايير مقيمة</small></div><div class="report-kpi"><small>تغطية المعايير بالشواهد</small><strong>'+frac(covered,rows.length)+'</strong><small>لا تعني جودة الأداء</small></div><div class="report-kpi"><small>الشواهد المرفقة</small><strong>'+num(totalFiles)+'</strong></div></div>';
+      const kpis='<div class="report-kpis"><div class="report-kpi"><small>الدرجة الرسمية المسجلة</small><strong>'+officialScore+'</strong><small>'+h(official.band)+'</small><small>'+frac(official.rated,rows.length)+' معايير مقيمة</small></div><div class="report-kpi"><small>تغطية المعايير بالشواهد</small><strong>'+frac(covered,rows.length)+'</strong><small>لا تعني جودة الأداء</small></div><div class="report-kpi"><small>الشواهد المرفقة</small><strong>'+num(totalFiles)+'</strong></div></div>';
       const table='<table class="report-table report-overview-table"><colgroup><col style="width:55%"><col style="width:15%"><col style="width:15%"><col style="width:15%"></colgroup><thead><tr><th>المعيار الوزاري</th><th class="num">الوزن</th><th class="num">الشواهد</th><th class="num">الدرجة الرسمية</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+h(r.c.title)+'</td><td class="num">'+num(r.c.weight)+'٪</td><td class="num">'+num(r.files.length)+'</td><td class="num report-chart-cell">'+(r.sc?frac(r.sc,5)+'<span class="report-grade-track" aria-hidden="true"><i style="width:'+(r.sc*20)+'%"></i></span>':'<span class="report-grade-unrated">غير مقيم</span>')+'</td></tr>').join('')+'</tbody></table>';
       const overview=kpis+'<h2 class="report-heading">نتائج المعايير الوزارية</h2>'+table+'<div class="report-note">الدرجات الرسمية من السجل اليدوي وليست اعتمادًا نهائيًا. الشواهد غير المصنفة: '+num(unmatched)+'. '+(baseline?'خط أساس محفوظ للعام الحالي.':'خط أساس غير محفوظ؛ يُحفظ بعد اكتمال المراجعة.')+'</div>';
       const details=rows.map((r,i)=>{

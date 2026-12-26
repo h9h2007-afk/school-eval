@@ -255,14 +255,7 @@ function computeServerWeightedScore(rec) {
       rated++;
     }
   }
-  let band = 'غير مقيم بعد';
-  if (rated > 0) {
-    if (total >= 4.5) band = 'مثالي';
-    else if (total >= 3.5) band = 'تخطى التوقعات';
-    else if (total >= 2.5) band = 'وافق التوقعات';
-    else if (total >= 1.5) band = 'بحاجة إلى تطوير';
-    else band = 'غير مرضٍ';
-  }
+  const band=leadershipScope.performanceBand(total,rated,Object.keys(wMap).length);
   return { score: Number(total.toFixed(2)), band, rated };
 }
 
