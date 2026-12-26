@@ -384,7 +384,7 @@
   <div id="reportModal" class="report-overlay hidden" role="dialog" aria-modal="true" aria-label="معاينة تقرير الأداء">
     <div class="report-controls"><div><strong>معاينة التقرير</strong><div class="text-xs text-slate-600">A4 · طباعة أو حفظ PDF</div></div>
       <select id="reportMode" aria-label="نوع التقرير" onchange="changeReportMode()"><option value="summary">التقرير التنفيذي للمراجعة</option><option value="detailed">التقرير التفصيلي مع الشواهد</option><option value="development">خطة التطوير الفردية</option><option value="portfolio">ملف الإنجاز المرئي (الشواهد)</option><option value="comparison">مقارنة المراجعة بالتقييم النهائي</option><option value="teacher-preview">معاينة نسخة المعلم قبل الاعتماد</option></select>
-      <div class="flex flex-wrap gap-2"><button type="button" id="preparePortfolioButton" hidden onclick="preparePortfolio()" class="secondary-button">إعادة تحميل المعاينات</button><button type="button" id="printReportButton" onclick="printPreparedReport()" class="primary-button">طباعة / حفظ PDF</button><button type="button" onclick="closeModal('reportModal')" class="secondary-button">إغلاق</button></div>
+      <div class="flex flex-wrap gap-2"><button type="button" id="preparePortfolioButton" hidden onclick="preparePortfolio(true)" class="secondary-button">إعادة تحميل المعاينات</button><button type="button" id="printReportButton" onclick="printPreparedReport()" class="primary-button">طباعة / حفظ PDF</button><button type="button" onclick="closeModal('reportModal')" class="secondary-button">إغلاق</button></div>
     </div>
     <section id="midyearBaselinePanel" class="signature-editor" aria-label="خط أساس المراجعة النصف سنوية">
       <strong>المراجعة النصف سنوية والتقييم النهائي</strong>
@@ -415,7 +415,7 @@
   <script src="/review-ui.js"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.47-portfolio-auto-portrait';
+    const BUILD_VERSION = 'v2.48-portfolio-resilient-preview';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -2291,9 +2291,9 @@
       if(idx>=0)state.roster[idx]=rec;else state.roster.unshift(rec);
       state.currentTeacher=rec;persistLocal();syncTopSummary();renderActiveTab();
     }
-    async function getFinalEvidencePayload(rec){
+    async function getFinalEvidencePayload(rec,signal){
       if(!state.cloud.token||!rec?.waedTeacherId||rec.stage!=='final'||!rec.finalArchiveId)throw Error('اختر سجلًا نهائيًا مربوطًا بأرشيف واعد.');
-      const res=await fetch('/api/waed',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+state.cloud.token},body:JSON.stringify({action:'get_teacher_final_evidence',teacherId:rec.waedTeacherId})});
+      const res=await fetch('/api/waed',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+state.cloud.token},body:JSON.stringify({action:'get_teacher_final_evidence',teacherId:rec.waedTeacherId}),...(signal?{signal}:{})});
       const data=await res.json().catch(()=>({}));
       if(!res.ok||data.ok!==true)throw Error(data.error||'تعذر تحميل الشواهد النهائية.');
       const p=unwrapWaedPayload(data);
@@ -2635,7 +2635,8 @@
       let cached=midyearEvidenceLinkCache.get(rec);
       if(force||!cached||cached.token!==token||Date.now()-cached.at>90000){
         const pending=(async()=>{
-          const res=await fetch('/api/waed',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'get_teacher_evidence',teacherId})});
+          const timeoutSignal=typeof AbortSignal!=='undefined'&&typeof AbortSignal.timeout==='function'?AbortSignal.timeout(20000):undefined;
+          const res=await fetch('/api/waed',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'get_teacher_evidence',teacherId}),...(timeoutSignal?{signal:timeoutSignal}:{})});
           const data=await res.json().catch(()=>({}));
           if(!res.ok||data.ok!==true)throw Error(data.error||'تعذر تجديد رابط الشاهد من واعد.');
           const p=unwrapWaedPayload(data);
@@ -2657,16 +2658,16 @@
       if(!validFileGrantTime(fresh))throw Error('تعذر الحصول على تصريح صالح لفتح الشاهد.');
       return fresh;
     }
-    async function readMidyearWaedEvidence(item,rec){
+    async function readMidyearWaedEvidence(item,rec,signal){
       const token=state.cloud.token,teacherId=String(rec.waedTeacherId);
       if(!token||item.teacherId&&String(item.teacherId)!==teacherId)throw Error('سجّل الدخول بالحساب المخوّل لفتح الشاهد.');
-      const stillCurrent=()=>state.currentTeacher===rec&&state.cloud.token===token;
+      const stillCurrent=()=>state.currentTeacher===rec&&state.cloud.token===token&&!signal?.aborted;
       let fresh=item,renewed=false;
       if(!validFileGrantTime(fresh)||!waedMidyearObjectKey(getItemUrl(fresh))){fresh=await refreshMidyearEvidence(item,rec);renewed=true;}
       for(let attempt=0;attempt<2;attempt++){
         if(!stillCurrent())throw Error('تغيّر السجل أو الحساب أثناء فتح الشاهد.');
         const url=getItemUrl(fresh);
-        const res=await fetch('/api/waed',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'fetch_file',url,teacherId,evidenceId:fresh.evidenceId||undefined,fileGrant:fresh.fileGrant})});
+        const res=await fetch('/api/waed',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'fetch_file',url,teacherId,evidenceId:fresh.evidenceId||undefined,fileGrant:fresh.fileGrant}),...(signal?{signal}:{})});
         if(!stillCurrent())throw Error('تغيّر السجل أو الحساب أثناء فتح الشاهد.');
         if(res.ok){
           const type=res.headers.get('content-type')||fresh.mimeType||'application/octet-stream';
@@ -2679,7 +2680,7 @@
         if(res.status===413&&detail.tooLargeForProxy===true&&waedMidyearObjectKey(url)&&validFileGrantTime(fresh)){
           // The proxy already verified this grant and approved storage origin;
           // only its size limit was exceeded. The signed URL is still authorized.
-          const large=await fetch(url,{redirect:'error'});
+          const large=await fetch(url,{redirect:'error',...(signal?{signal}:{})});
           if(!large.ok||!stillCurrent())throw Error('تعذر فتح الملف الكبير من واعد.');
           const bytes=new Uint8Array(await large.arrayBuffer());
           if(!stillCurrent()||!bytes.length)throw Error('تعذر قراءة محتوى الشاهد.');
@@ -2693,7 +2694,7 @@
       throw Error('تعذر فتح الشاهد من واعد.');
     }
 
-    async function fetchEvidenceBytes(item) {
+    async function fetchEvidenceBytes(item,signal) {
       if (item?.dataUrl && String(item.dataUrl).startsWith('data:')) {
         const [meta, b64] = String(item.dataUrl).split(',');
         const mime = (meta.match(/data:([^;]+)/)?.[1]) || item.mimeType || 'image/jpeg';
@@ -2702,11 +2703,11 @@
       if (item?.base64) {
         return { bytes: decodeBase64ToBytes(item.base64), mimeType: item.mimeType || 'image/jpeg' };
       }
-      if(midyearWaedItem(item,state.currentTeacher))return readMidyearWaedEvidence(item,state.currentTeacher);
+      if(midyearWaedItem(item,state.currentTeacher))return readMidyearWaedEvidence(item,state.currentTeacher,signal);
       if(item?.origin&&item.evidenceId&&state.currentTeacher?.stage==='final'){
-        const source=state.currentTeacher,payload=await getFinalEvidencePayload(source);
+        const source=state.currentTeacher,payload=await getFinalEvidencePayload(source,signal);
         const fresh=payload.items.flatMap(g=>g.files).find(f=>f.evidenceId===item.evidenceId&&f.includedInFinal!==false);
-        if(!fresh||state.currentTeacher!==source||!fresh.signedUrl||!fresh.fileGrant)throw Error('الشاهد غير متاح للقراءة؛ تحقق من واعد.');
+        if(signal?.aborted||!fresh||state.currentTeacher!==source||!fresh.signedUrl||!fresh.fileGrant)throw Error('الشاهد غير متاح للقراءة؛ تحقق من واعد.');
         item={...item,sourceUrl:fresh.signedUrl,fileGrant:fresh.fileGrant,teacherId:source.waedTeacherId};
       }
       const url = getItemUrl(item);
@@ -2718,7 +2719,7 @@
         const proxyRes = await fetch('/api/waed', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-School-Code':getProxySchoolCode(),...(state.cloud.token?{Authorization:'Bearer '+state.cloud.token}:{}) },
-          body: JSON.stringify({ action: 'fetch_file', url: url || undefined, evidenceId: evidenceId || undefined, path: storagePath || undefined, teacherId:item.teacherId||state.currentTeacher?.waedTeacherId, fileGrant:item.fileGrant||'' })
+          body: JSON.stringify({ action: 'fetch_file', url: url || undefined, evidenceId: evidenceId || undefined, path: storagePath || undefined, teacherId:item.teacherId||state.currentTeacher?.waedTeacherId, fileGrant:item.fileGrant||'' }),...(signal?{signal}:{})
         });
         if (proxyRes.ok) {
           const ctype = (proxyRes.headers.get('content-type') || '').toLowerCase();
@@ -2730,7 +2731,7 @@
               if (inlineB64) return { bytes: decodeBase64ToBytes(inlineB64), mimeType: j?.mimeType || j?.data?.mimeType || item.mimeType || 'application/octet-stream' };
               const signed = j?.url || j?.signedUrl || j?.data?.url || j?.data?.signedUrl || '';
               if (isSafeHttpUrl(signed)) {
-                const sRes = await fetch(signed);
+                const sRes = await fetch(signed,signal?{signal}:undefined);
                 if (sRes.ok) {
                   const buf = await sRes.arrayBuffer();
                   if (buf.byteLength > 0) return { bytes: new Uint8Array(buf), mimeType: sRes.headers.get('content-type') || item.mimeType || 'application/octet-stream' };
@@ -2746,6 +2747,7 @@
           proxyError = errJson?.error || `البروكسي (${proxyRes.status})`;
         }
       } catch (e) { proxyError = e?.message || 'تعذر الاتصال بالبروكسي'; }
+      if(signal?.aborted)throw Error('أُلغي تحميل الشاهد.');
       if(item?.origin)throw Error('تعذر فتح الشاهد المؤرشف عبر الربط الآمن. '+proxyError);
       if (!url) throw new Error(`تعذر جلب الشاهد من الخادم (${proxyError || 'لا يوجد رابط مباشر'})`);
       const directRes = await fetch(url);
@@ -3828,24 +3830,34 @@
       return '<div class="report-reason"><strong>سند التقييم وحالة التحقق</strong><p>'+h(text)+'</p>'+(support?'<ul>'+support+'</ul>':'')+(r.adv?.missing?.length?'<p><strong>متطلبات تحتاج تحققًا:</strong> '+h(r.adv.missing.join('، '))+'</p>':'')+'</div>';
     }
     let portfolioState=null,portfolioEpoch=0;
-    function portfolioKey(rec){return JSON.stringify([rec.id,rec.waedTeacherId,rec.stage,TEACHER_CRITERIA.map(c=>(rec.attachments?.[c.id]||[]).map(f=>[f.name,f.evidenceId,f.origin,f.sourceUrl,f.dataUrl,f.base64])),(rec.unmatchedEvidence||[]).map(f=>[f.name,f.evidenceId,f.sourceUrl,f.dataUrl,f.base64]),rec.waedReferenceSnapshot?.entries||[]]);}
+    const PORTFOLIO_FILE_TIMEOUT_MS=45000,PORTFOLIO_CONCURRENCY=2;
+    function portfolioKey(rec){
+      const keys=[rec.id,rec.waedTeacherId,rec.stage,rec.finalArchiveId,rec.academicYear];
+      const fields=f=>[f.name,f.evidenceId,f.origin,f.sourceUrl,f.signedUrl,f.fileUrl,f.storagePath,f.mimeType,f.dataUrl,f.base64];
+      for(const c of TEACHER_CRITERIA){const files=rec.attachments?.[c.id]||[];keys.push(c.id,files.length);for(const f of files)keys.push(...fields(f));}
+      const unmatched=rec.unmatchedEvidence||[];keys.push(unmatched.length);for(const f of unmatched)keys.push(...fields(f));
+      const refs=rec.waedReferenceSnapshot?.entries||[];keys.push(refs.length);for(const r of refs)keys.push(r.name,r.host,r.criterionId,r.id,r.url);
+      return keys;
+    }
+    function samePortfolioKey(key,rec){const next=portfolioKey(rec);return key.length===next.length&&key.every((v,i)=>v===next[i]);}
+    function portfolioRows(rec){return TEACHER_CRITERIA.map(c=>({c,files:Array.isArray(rec.attachments?.[c.id])?rec.attachments[c.id]:[]}));}
     function portfolioAuthorized(rec){return !!rec&&(!rec.waedTeacherId||batchRecordInScope(rec));}
     function clearPortfolio(){
       portfolioEpoch++;
-      if(portfolioState){for(const url of portfolioState.urls)URL.revokeObjectURL(url);}
+      if(portfolioState){for(const c of portfolioState.controllers||[])c.abort();for(const url of portfolioState.urls)URL.revokeObjectURL(url);}
       portfolioState=null;
     }
     function portfolioGroups(rec,rows){return [...rows.filter(r=>r.files.length).map(r=>({id:r.c.id,title:r.c.title,files:r.files})),...((rec.unmatchedEvidence||[]).length?[{id:'unmatched',title:'شواهد بانتظار التصنيف',files:rec.unmatchedEvidence}]:[])];}
     function buildPortfolioMarkup(rec,rows,snapshot){
       const h=escapeHtml,num=reportNumber,groups=portfolioGroups(rec,rows),total=groups.reduce((n,g)=>n+g.files.length,0);
-      const ready=snapshot&&snapshot.record===rec&&snapshot.token===state.cloud.token&&snapshot.key===portfolioKey(rec)&&portfolioAuthorized(rec);
+      const ready=snapshot&&snapshot.record===rec&&snapshot.token===state.cloud.token&&samePortfolioKey(snapshot.key,rec)&&portfolioAuthorized(rec);
       const authorized=portfolioAuthorized(rec);
-      let out='<div class="report-note">ملف الشواهد المرفقة حسب عناصر الأداء. لا يُعد اعتمادًا أو تقديرًا للأداء. لا تُرسل الصفحات إلى نموذج ذكاء اصطناعي.</div><div class="report-kpis"><div class="report-kpi"><small>ملفات الشواهد</small><strong>'+num(total)+'</strong></div><div class="report-kpi"><small>العناصر المغطاة</small><strong>'+reportFraction(rows.filter(r=>r.files.length).length,rows.length)+'</strong></div><div class="report-kpi"><small>حالة العرض</small><strong>'+(ready?(snapshot.loading?'جاري التحميل '+num(snapshot.finished||0)+' / '+num(total):snapshot.failed?'ناقص جزئيًا':'جاهز'):authorized?'جارٍ تجهيز المعاينة':'يتطلب حسابًا مخوّلًا')+'</strong></div></div><h2 class="report-heading">فهرس ملف الإنجاز</h2><div class="portfolio-contents">'+groups.map(g=>'<p>'+h(g.title)+' · '+num(g.files.length)+' ملف</p>').join('')+'</div>';
+      let out='<div class="report-note">ملف الشواهد المرفقة حسب عناصر الأداء. لا يُعد اعتمادًا أو تقديرًا للأداء. لا تُرسل الصفحات إلى نموذج ذكاء اصطناعي.</div><div class="report-kpis"><div class="report-kpi"><small>ملفات الشواهد</small><strong>'+num(total)+'</strong></div><div class="report-kpi"><small>العناصر المغطاة</small><strong>'+reportFraction(rows.filter(r=>r.files.length).length,rows.length)+'</strong></div><div class="report-kpi"><small>حالة العرض</small><strong>'+(ready?(snapshot.loading?'جاري التحميل '+num(snapshot.finished||0)+' / '+num(total):snapshot.failed?'ناقص جزئيًا':'جاهز'):authorized?'اضغط تحميل المعاينات':'يتطلب حسابًا مخوّلًا')+'</strong></div></div><h2 class="report-heading">فهرس ملف الإنجاز</h2><div class="portfolio-contents">'+groups.map(g=>'<p>'+h(g.title)+' · '+num(g.files.length)+' ملف</p>').join('')+'</div>';
       let sheet=0;
       for(const g of groups){
         const panels=g.files.flatMap((f,i)=>{
           const label=num(i+1)+'. '+h(f.name||'شاهد'),entry=ready?snapshot.entries[g.id+':'+i]:null;
-          if(!entry||!entry.pages.length)return ['<div class="portfolio-panel"><header>'+label+'</header><div class="portfolio-placeholder">'+h(entry?.error||(authorized?'جارٍ تحميل الشاهد…':'يتطلب حسابًا مخوّلًا'))+'</div></div>'];
+          if(!entry||!entry.pages.length)return ['<div class="portfolio-panel"><header>'+label+'</header><div class="portfolio-placeholder">'+h(entry?.error||(entry?.status==='active'?entry.phase||'جارٍ جلب الملف…':ready&&snapshot.loading?'بانتظار دوره في التحميل':authorized?'لم تبدأ المعاينة؛ اضغط تحميل المعاينات':'يتطلب حسابًا مخوّلًا'))+'</div></div>'];
           return entry.pages.map((url,j)=>'<div class="portfolio-panel"><header>'+label+' · صفحة '+num(j+1)+' من '+num(entry.pages.length)+'</header><img class="portfolio-image" src="'+h(url)+'" alt="صفحة الشاهد"></div>').concat(entry.error?['<div class="portfolio-panel"><header>'+label+'</header><div class="portfolio-placeholder">'+h(entry.error)+'</div></div>']:[]);
         });
         for(let i=0;i<panels.length;i+=2)out+='<section class="portfolio-sheet"><h3>'+h(g.title)+'</h3><div class="portfolio-pair">'+panels.slice(i,i+2).join('')+'</div><div class="portfolio-page-number">ملحق الشواهد · '+num(++sheet)+'</div></section>';
@@ -3854,13 +3866,14 @@
       if(refs.length)out+='<section class="portfolio-sheet"><h3>روابط إلكترونية بانتظار التحقق — ليست ملفات شواهد</h3>'+refs.map(ref=>'<p>'+h(ref.name||'رابط')+' · '+h(TEACHER_CRITERIA.find(c=>c.id===ref.criterionId)?.title||'غير مصنف')+' · '+h(ref.host||'')+'</p>').join('')+'</section>';
       return out;
     }
-    async function renderPortfolioFile(item,snapshot,valid,entry){
+    async function renderPortfolioFile(item,snapshot,valid,entry,signal,progress){
       // Only already-attached local files or authorized Waed files. Never fetch arbitrary reference URLs.
       if(!(item.dataUrl||item.base64||midyearWaedItem(item,snapshot.record)||(item.origin&&item.evidenceId&&snapshot.record.stage==='final')))throw Error('ملف غير متاح للعرض الآمن؛ افتحه من مصدره');
-      const {bytes,mimeType}=await (midyearWaedItem(item,snapshot.record)&&!item.dataUrl&&!item.base64?readMidyearWaedEvidence(item,snapshot.record):fetchEvidenceBytes(item));
+      const {bytes,mimeType}=await (midyearWaedItem(item,snapshot.record)&&!item.dataUrl&&!item.base64?readMidyearWaedEvidence(item,snapshot.record,signal):fetchEvidenceBytes(item,signal));
       if(!valid())return;
+      progress('جارٍ تجهيز صفحات الملف…');
       if(bytes.length>50*1024*1024)throw Error('يتجاوز الملف حد العرض؛ افتح الأصل');
-      const add=blob=>{if(!valid())return;const url=URL.createObjectURL(blob);snapshot.urls.push(url);entry.pages.push(url);};
+      const add=blob=>{if(!valid())return;if(snapshot.urls.length>=400)throw Error('بلغ العرض حد ٤٠٠ صفحة؛ افتح بقية الملف الأصلي');const url=URL.createObjectURL(blob);snapshot.urls.push(url);entry.pages.push(url);progress('جارٍ تجهيز بقية الصفحات…');};
       const type=String(mimeType||'').split(';')[0].toLowerCase();
       const isPdf=bytes.length>=5&&String.fromCharCode(...bytes.slice(0,5))==='%PDF-';
       if(isPdf){
@@ -3868,6 +3881,7 @@
         pdfjs.GlobalWorkerOptions.workerSrc='/vendor/pdfjs/pdf.worker.min.mjs';
         if(!valid())return;
         const task=pdfjs.getDocument({data:bytes,isEvalSupported:false,enableXfa:false,useSystemFonts:true,disableFontFace:false});
+        const cancel=()=>{void task.destroy().catch(()=>{});};signal.addEventListener('abort',cancel,{once:true});
         try{
           const doc=await task.promise;
           for(let n=1;n<=doc.numPages;n++){
@@ -3883,45 +3897,69 @@
             if(!blob)throw Error('تعذر تحويل إحدى صفحات PDF');
             add(blob); if(snapshot.urls.length>=400&&n<doc.numPages)throw Error('بلغ العرض حد ٤٠٠ صفحة؛ افتح بقية الملف الأصلي');
           }
-        }finally{await task.destroy();}
+        }finally{signal.removeEventListener('abort',cancel);if(!signal.aborted)await task.destroy();}
       }else if(['image/png','image/jpeg','image/webp','image/gif'].includes(type)){
         const image=await createImageBitmap(new Blob([bytes],{type}));
         try{const canvas=document.createElement('canvas'),scale=Math.min(1,1400/Math.max(image.width,image.height));canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));canvas.getContext('2d',{alpha:false}).drawImage(image,0,0,canvas.width,canvas.height);const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.88));canvas.width=canvas.height=0;if(!blob)throw Error('تعذر عرض الصورة');add(blob);}finally{image.close();}
       }else throw Error('صيغة غير مدعومة في الطباعة؛ افتح الأصل');
     }
-    async function preparePortfolio(){
+    function portfolioWithDeadline(task,controller,ms=PORTFOLIO_FILE_TIMEOUT_MS){
+      let timer;
+      const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(Error('انتهت مهلة معاينة الملف؛ أعد محاولة هذا الشاهد.'));},ms);});
+      return Promise.race([Promise.resolve().then(task),timeout]).finally(()=>clearTimeout(timer));
+    }
+    async function preparePortfolio(retry=false){
       const rec=state.currentTeacher;
       if(!portfolioAuthorized(rec)){showToast('تحقق من صلاحيات حسابك قبل تحميل شواهد المعلم.','warn');return;}
-      clearPortfolio();
-      const epoch=portfolioEpoch,token=state.cloud.token,key=portfolioKey(rec);
-      const snapshot={record:rec,key,token,entries:{},urls:[],loading:true,failed:0,finished:0};
-      portfolioState=snapshot;
-      const valid=()=>portfolioEpoch===epoch&&portfolioState===snapshot&&state.currentTeacher===rec&&state.cloud.token===token&&portfolioAuthorized(rec)&&portfolioKey(rec)===key&&document.getElementById('reportMode')?.value==='portfolio'&&!document.getElementById('reportModal')?.classList.contains('hidden');
-      const button=document.getElementById('preparePortfolioButton');if(button)button.disabled=true;
+      if(portfolioState?.loading)return;
+      const token=state.cloud.token,key=portfolioKey(rec);
+      const previous=portfolioState;
+      const retryOnly=retry&&previous&&!previous.loading&&previous.failed>0&&previous.record===rec&&previous.token===token&&samePortfolioKey(previous.key,rec);
+      if(!retryOnly)clearPortfolio();
+      const epoch=portfolioEpoch;
+      const snapshot=retryOnly?previous:{record:rec,key,token,entries:{},urls:[],controllers:new Set(),loading:true,failed:0,finished:0};
+      portfolioState=snapshot;snapshot.loading=true;
+      const all=portfolioGroups(rec,portfolioRows(rec)).flatMap(g=>g.files.map((file,i)=>({file,id:g.id+':'+i})));
+      const tasks=retryOnly?all.filter(t=>snapshot.entries[t.id]?.error):all;
+      if(retryOnly){snapshot.failed=0;snapshot.finished=all.length-tasks.length;for(const t of tasks){for(const url of snapshot.entries[t.id].pages){URL.revokeObjectURL(url);snapshot.urls=snapshot.urls.filter(x=>x!==url);}delete snapshot.entries[t.id];}}
+      const valid=()=>portfolioEpoch===epoch&&portfolioState===snapshot&&state.currentTeacher===rec&&state.cloud.token===token&&portfolioAuthorized(rec)&&samePortfolioKey(key,rec)&&document.getElementById('reportMode')?.value==='portfolio'&&!document.getElementById('reportModal')?.classList.contains('hidden');
+      let index=0;
+      // Coalesce progressive paints rather than repeatedly replacing large report DOMs mid-render.
+      let paintPending=false;
+      const paint=()=>{if(!paintPending){paintPending=true;setTimeout(()=>{paintPending=false;if(valid())renderReport();},80);}};
+      const worker=async()=>{while(valid()&&index<tasks.length){
+        const t=tasks[index++],entry={pages:[],error:'',status:'active',phase:'جارٍ جلب الملف…'};
+        snapshot.entries[t.id]=entry;const controller=new AbortController();snapshot.controllers.add(controller);
+        const fileValid=()=>valid()&&!controller.signal.aborted;
+        const progress=phase=>{if(fileValid()){entry.phase=phase;paint();}};
+        paint();
+        try{
+          await portfolioWithDeadline(()=>renderPortfolioFile(t.file,snapshot,fileValid,entry,controller.signal,progress),controller);
+          if(fileValid()&&!entry.pages.length)throw Error('لم تصل صفحات قابلة للعرض؛ أعد المحاولة.');
+        }catch(e){if(valid()){entry.error=controller.signal.aborted?'انتهت مهلة معاينة الملف؛ أعد المحاولة.':String(e?.message||'تعذر عرض الملف').slice(0,160);snapshot.failed++;}}
+        finally{controller.abort();snapshot.controllers.delete(controller);}
+        if(!valid())return;
+        entry.status='done';snapshot.finished++;paint();
+      }};
       try{
         renderReport();
-        for(const g of portfolioGroups(rec,reportRows(rec)))for(let i=0;i<g.files.length;i++){
-          if(!valid())return;
-          const entry={pages:[],error:''};snapshot.entries[g.id+':'+i]=entry;
-          try{if(snapshot.urls.length>=400)throw Error('بلغ العرض حد ٤٠٠ صفحة؛ افتح الملف الأصلي');await renderPortfolioFile(g.files[i],snapshot,valid,entry);}
-          catch(e){entry.error=String(e?.message||'تعذر عرض الملف').slice(0,200);snapshot.failed++;}
-          if(!valid())return;
-          snapshot.finished++;renderReport();
-        }
-        if(valid()){snapshot.loading=false;renderReport();showToast(snapshot.failed?'اكتمل التحميل مع بيان الملفات المتعذرة.':'ملف الإنجاز جاهز للطباعة.',snapshot.failed?'warn':'success');}
-      }finally{if(!valid()&&portfolioState===snapshot)clearPortfolio();if(button&&(!portfolioState||portfolioState===snapshot))button.disabled=false;}
+        await Promise.all(Array.from({length:Math.min(PORTFOLIO_CONCURRENCY,tasks.length)},worker));
+        if(valid()){snapshot.loading=false;renderReport();showToast(snapshot.failed?'اكتمل التحميل؛ يمكنك إعادة محاولة الملفات المتعذرة فقط.':'ملف الإنجاز جاهز للطباعة.',snapshot.failed?'warn':'success');}
+      }finally{
+        if(!valid()&&portfolioState===snapshot){clearPortfolio();if(document.getElementById('reportMode')?.value==='portfolio'&&!document.getElementById('reportModal')?.classList.contains('hidden'))renderReport();}
+      }
     }
     function buildReportMarkup(rec,mode='summary',meta=state.schoolMeta,identity={}){
       identity=reportIdentity(rec,identity);
-      const rows=reportRows(rec),official=computeSummary(rec),h=escapeHtml,num=reportNumber,frac=reportFraction;
+      const rows=mode==='portfolio'?portfolioRows(rec):reportRows(rec),official=mode==='portfolio'?null:computeSummary(rec),h=escapeHtml,num=reportNumber,frac=reportFraction;
       const totalFiles=rows.reduce((n,r)=>n+r.files.length,0),unmatched=(rec.unmatchedEvidence||[]).length,totalVisual=rows.reduce((n,r)=>n+r.visual,0),covered=rows.filter(r=>r.files.length>0).length;
       const isFinal=rec.stage==='final',stage=isFinal?'التقييم النهائي':'المراجعة النصف سنوية';
       const title=mode==='comparison'?'مقارنة المراجعة النصف سنوية بالتقييم النهائي':mode==='development'?'خطة التطوير الفردية للأداء الوظيفي':mode==='portfolio'?'ملف الإنجاز المرئي — '+stage:mode==='detailed'?'التقرير التفصيلي — '+stage:'التقرير التنفيذي — '+stage;
       const date=new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura',{day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Riyadh'}).format(new Date());
-      const officialScore=official.rated===rows.length?frac(official.score.toFixed(2),5):'غير مكتمل';
-      const baseline=validMidyearBaseline(rec,meta);
-      const allSigned=SIGNATURE_ROLES.every(([key])=>signatureCurrent(rec,key,identity));
-      const status=rec.workflowStatus==='approved'&&allSigned&&official.rated===rows.length?'السجل معتمد والتوقيعات مطابقة للنسخة الحالية':'مسودة '+stage+' غير معتمدة للتقرير الحالي';
+      const officialScore=official&&official.rated===rows.length?frac(official.score.toFixed(2),5):'غير مكتمل';
+      const baseline=mode==='portfolio'?null:validMidyearBaseline(rec,meta);
+      const allSigned=mode!=='portfolio'&&SIGNATURE_ROLES.every(([key])=>signatureCurrent(rec,key,identity));
+      const status=mode==='portfolio'?'ملف إنجاز للمعاينة؛ لا يعد اعتمادًا':rec.workflowStatus==='approved'&&allSigned&&official.rated===rows.length?'السجل معتمد والتوقيعات مطابقة للنسخة الحالية':'مسودة '+stage+' غير معتمدة للتقرير الحالي';
       const metaHtml='<div class="report-meta"><div class="report-identity-name"><span>اسم المعلم</span><strong>'+h(identity.name||rec.name||'غير محدد')+'</strong></div><div><span>التخصص</span><strong>'+h(identity.subject||rec.subject||'غير محدد')+'</strong></div><div><span>تاريخ التقرير</span><strong>'+h(date)+'</strong></div><div><span>المقوّم</span><strong>'+h(identity.evaluatorName||'غير محدد')+' — '+h(identity.evaluatorRole)+'</strong></div></div><div class="report-status">'+h(status)+'</div>';
       const head='<div class="report-topline"></div><div class="report-head"><div class="report-school">المملكة العربية السعودية<br>وزارة التعليم<br>'+h(meta.educationOffice||'')+'<br>'+h(meta.schoolName||'')+'<br>العام الدراسي '+h(formatArabic(meta.academicYear||''))+'</div>'+reportLogo()+reportVisionLogo()+'</div><h1 class="report-title">'+h(title)+'</h1><p class="report-sub">إدارة الأداء الوظيفي لشاغلي الوظائف التعليمية · نموذج متابعة مدرسي</p>'+metaHtml;
       const footer='<div class="report-footer">تقرير مدرسي للمراجعة · '+h(meta.schoolName||'')+' · '+h(formatArabic(meta.academicYear||''))+'</div>';
@@ -3964,8 +4002,8 @@
       const mode=document.getElementById('reportMode')?.value||'summary';
       const prepare=document.getElementById('preparePortfolioButton');
       const print=document.getElementById('printReportButton');
-      if(mode!=='portfolio'||(portfolioState&&(portfolioState.record!==state.currentTeacher||portfolioState.token!==state.cloud.token||!portfolioAuthorized(state.currentTeacher)||portfolioState.key!==portfolioKey(state.currentTeacher))))clearPortfolio();
-      if(prepare){prepare.hidden=mode!=='portfolio';prepare.disabled=!!portfolioState?.loading;prepare.textContent=portfolioState?.loading?'جارٍ تحميل الشواهد…':portfolioState?'إعادة تحميل المعاينات':'تحميل المعاينات';}
+      if(mode!=='portfolio'||(portfolioState&&(portfolioState.record!==state.currentTeacher||portfolioState.token!==state.cloud.token||!portfolioAuthorized(state.currentTeacher)||!samePortfolioKey(portfolioState.key,state.currentTeacher))))clearPortfolio();
+      if(prepare){prepare.hidden=mode!=='portfolio';prepare.disabled=!!portfolioState?.loading;prepare.textContent=portfolioState?.loading?'جارٍ تحميل الشواهد…':portfolioState?.failed?'إعادة محاولة المتعذر فقط':portfolioState?'إعادة تحميل المعاينات':'تحميل المعاينات';}
       if(print)print.disabled=mode==='portfolio'&&(!portfolioState||portfolioState.loading||!portfolioAuthorized(state.currentTeacher));
       const identity={name:document.getElementById('teacherNameInput')?.value?.trim(),subject:document.getElementById('teacherSubjectInput')?.value?.trim()};
       if(mode==='teacher-preview'&&TeacherReviewUI.eligible(state.currentTeacher)){
@@ -4111,14 +4149,14 @@
     async function printPreparedReport(){
       if(!String(state.currentTeacher.name||'').trim()){document.getElementById('reportSignatureEditor').open=true;showToast('أدخل اسم المعلم واحفظ بيانات التقرير قبل الطباعة.','warn');return;}
       if(reportEditorRecord===state.currentTeacher){const draft=reportEditorValues(),saved=reportIdentity(state.currentTeacher);if(Object.keys(draft).some(k=>draft[k]!==saved[k])){document.getElementById('reportSignatureEditor').open=true;showToast('احفظ تعديلات بيانات التقرير قبل الطباعة.','warn');return;}}
-      if(document.getElementById('reportMode')?.value==='portfolio'){if(!portfolioState||portfolioState.record!==state.currentTeacher||portfolioState.loading||portfolioState.token!==state.cloud.token||portfolioState.key!==portfolioKey(state.currentTeacher)||!portfolioAuthorized(state.currentTeacher)){showToast('حمّل صفحات الشواهد أولًا ثم اطبع ملف الإنجاز.','warn');return;}if(portfolioState.failed&&!confirm('بعض الشواهد تعذر عرضها. هل تريد طباعة النسخة الناقصة مع بيان التعذر؟'))return;}
+      if(document.getElementById('reportMode')?.value==='portfolio'){if(!portfolioState||portfolioState.record!==state.currentTeacher||portfolioState.loading||portfolioState.token!==state.cloud.token||!samePortfolioKey(portfolioState.key,state.currentTeacher)||!portfolioAuthorized(state.currentTeacher)){showToast('حمّل صفحات الشواهد أولًا ثم اطبع ملف الإنجاز.','warn');return;}if(portfolioState.failed&&!confirm('بعض الشواهد تعذر عرضها. هل تريد طباعة النسخة الناقصة مع بيان التعذر؟'))return;}
       renderReport();await Promise.allSettled([...document.querySelectorAll('#reportPaper img')].map(img=>img.decode()));requestAnimationFrame(()=>window.print());
     }
     window.addEventListener('beforeprint',()=>{
       const mode=document.getElementById('reportMode')?.value;
       if(mode==='portfolio'){
         const r=state.currentTeacher;
-        if(!portfolioState||portfolioState.loading||portfolioState.record!==r||portfolioState.token!==state.cloud.token||portfolioState.key!==portfolioKey(r)||!portfolioAuthorized(r)){clearPortfolio();renderReport();}
+        if(!portfolioState||portfolioState.loading||portfolioState.record!==r||portfolioState.token!==state.cloud.token||!samePortfolioKey(portfolioState.key,r)||!portfolioAuthorized(r)){clearPortfolio();renderReport();}
         // Do not replace already decoded document images just before Chromium prints.
       }else if(document.getElementById('reportModal')?.classList.contains('hidden'))renderReport();
     });
