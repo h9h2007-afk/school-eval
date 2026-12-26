@@ -372,14 +372,14 @@
       <p class="text-xs text-slate-600 mt-3">يمكن لصاحب التوقيع الرسم مباشرة أو إرفاق صورة توقيعه بإذنه. توقيع المعلم يفيد الاطلاع، ولا يعني الموافقة على الدرجة. إرفاق توقيع المدير لا يغير حالة الاعتماد الرسمي في السحابة.</p>
       <div id="reportSignatureGrid" class="signature-grid"></div>
       <p class="text-xs text-slate-600 mt-3">تُحفظ التوقيعات في السجل الحالي. احفظ بالسجل قبل الانتقال إلى معلم آخر، وارفعه من المزامنة السحابية عند رغبتك في مزامنته.</p>
-    </details><article id="reportPaper" class="report-paper"></article>
+    </details><details id="reviewWorkflowPanel" class="signature-editor"></details><article id="reportPaper" class="report-paper"></article>
   </div>
 
   <div id="toastHost" class="fixed bottom-4 left-4 z-50 space-y-2 pointer-events-none"></div>
 
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.27-background-advisory';
+    const BUILD_VERSION = 'v2.28-reviewed-teacher-report';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -3147,7 +3147,7 @@
     }
     function reportEditorValues(){return {name:document.getElementById('reportTeacherName').value.trim(),evaluatorRole:document.getElementById('reportEvaluatorRole').value,evaluatorName:document.getElementById('reportEvaluatorName').value.trim(),principalName:document.getElementById('reportPrincipalName').value.trim(),teacherFeedback:document.getElementById('reportTeacherFeedback').value.trim(),evaluatorFeedback:document.getElementById('reportEvaluatorFeedback').value.trim(),schoolSupport:document.getElementById('reportSchoolSupport').value.trim()};}
     function persistReportChange(rec,changes){
-      if(isLocalArchived(rec)){showToast('المراجعة مؤرشفة للقراءة فقط.','warn');return false;}
+      if(isLocalArchived(rec)||rec?.stage==='midyear'&&['submitted','approved'].includes(rec.workflowStatus)){showToast('المراجعة مقفلة؛ أعدها للمراجعة قبل التعديل.','warn');return false;}
       if(!rec||rec!==state.currentTeacher||rec!==reportEditorRecord){showToast('تغير السجل؛ أعد فتح التقرير.','warn');return false;}
       const old={};for(const key of Object.keys(changes)){old[key]=rec[key];rec[key]=changes[key];}
       const idx=state.roster.findIndex(r=>r.id===rec.id),oldRoster=idx>=0?state.roster[idx]:null;
@@ -3199,7 +3199,65 @@
       }catch(e){showToast('تعذر فتح صورة التوقيع.','error');}finally{if(url)URL.revokeObjectURL(url);}
     }
     function removeReportSignature(key){const rec=reportEditorRecord;if(!rec?.reportSignatures?.[key])return;if(!window.confirm('حذف التوقيع من هذا السجل فقط؟'))return;const next={...rec.reportSignatures};delete next[key];if(persistReportChange(rec,{reportSignatures:next})){renderSignatureCards();renderReport();}}
-    function openReport(){const teacherField=document.getElementById('teacherNameInput'),subjectField=document.getElementById('teacherSubjectInput');if(teacherField?.value.trim())state.currentTeacher.name=teacherField.value.trim();if(subjectField?.value.trim())state.currentTeacher.subject=subjectField.value.trim();const mode=document.getElementById('reportMode');if(mode)mode.value=state.activeTab==='idp'||state.activeTab==='gaps'?'development':'summary';initReportEditor();renderReport();openModal('reportModal');}
+    let reviewBusy=false;
+    function reviewToday(){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());}
+    function reviewDateAfter(d,n){const x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10);}
+    async function reviewCall(action,extra={}){
+      const r=await fetch('/api/cloud',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+(state.cloud.token||'')},body:JSON.stringify({action,...extra})});
+      const d=await r.json();if(!r.ok||!d.ok)throw Error(d.error||'تعذر إتمام الإجراء السحابي.');return d;
+    }
+    function applyReviewRecord(rec,d){
+      if(state.currentTeacher.id!==rec.id)throw Error('تغير المعلم الحالي؛ أعد فتح التقرير.');
+      const old=state.currentTeacher;const next={...old,...d.record};
+      // Keep locally cached attachment content; cloud workflow and official data are authoritative.
+      if(JSON.stringify(Object.keys(old.attachments||{}))===JSON.stringify(Object.keys(d.record.attachments||{})))for(const [id,files] of Object.entries(next.attachments||{})){next.attachments[id]=files.map(f=>{const l=(old.attachments?.[id]||[]).find(x=>x.name===f.name&&x.sourceUrl===f.sourceUrl);return l?{...f,base64:l.base64||''}:f;});}
+      state.currentTeacher=next;reportEditorRecord=next;const idx=state.roster.findIndex(r=>r.id===next.id);if(idx<0)state.roster.unshift(next);else state.roster[idx]=next;
+      persistLocal();renderRosterSelect();initReportEditor();renderReport();renderReviewPanel();
+    }
+    function renderReviewPanel(){
+      const box=document.getElementById('reviewWorkflowPanel'),r=state.currentTeacher;
+      if(!box)return;box.hidden=r.modelKey!=='teacher'||r.stage!=='midyear';if(box.hidden)return;
+      const status=r.workflowStatus||'draft',s=r.reviewSession,locked=['submitted','approved'].includes(status),canApprove=state.cloud?.user?.role==='principal',day=s?.meetingDate||reviewToday(),esc=escapeHtml;
+      const fields=[['strengths','نقاط القوة'],['improvements','فرص التحسين'],['recommendations','التوصيات المتفق عليها'],['teacherFeedback','ملاحظات المعلم'],['schoolSupport','الدعم المدرسي المتفق عليه']];
+      box.innerHTML='<summary>التقرير الشامل وخطة التطوير ٧٠–٢٠–١٠ وإصدار QR</summary><p class="text-sm mt-2">حالة السجل: <strong>'+esc(({draft:'مسودة',submitted:'بانتظار اعتماد المدير',approved:'معتمد',returned:'معاد للمراجعة'})[status]||status)+'</strong> · لا يُصدر التقرير قبل المراجعة الحضورية أو المباشرة مع المعلم والاعتماد السحابي.</p><button class="secondary-button mt-2" type="button" onclick="reviewOperation(\'refresh\')">تحديث حالة التقرير من السحابة</button>'+
+      '<div class="signature-fields mt-3"><label>تاريخ جلسة المراجعة<input type="date" id="reviewMeetingDate" max="'+reviewToday()+'" value="'+esc(day)+'" '+(locked?'disabled':'')+'></label>'+fields.map(([k,label])=>'<label>'+label+'<textarea id="reviewNote-'+k+'" rows="2" maxlength="2000" '+(locked?'disabled':'')+'>'+esc(s?.notes?.[k]||'')+'</textarea></label>').join('')+'</div>'+
+      '<p class="text-sm mt-3">تُعدّل الأنشطة ومؤشرات الأثر والمستهدفات مع المعلم. الدرجات أدناه رسمية مدخلة يدويًا، وليست استرشادية. الأولوية للمعايير ذات الفجوات الأكبر.</p>'+
+      TEACHER_CRITERIA.map(c=>{const score=Number(r.scores?.[c.id])||0,g=REPORT_DEVELOPMENT_GUIDANCE[c.id]||[],p=s?.plan?.find(x=>x.id===c.id)||{},due=p.due||reviewDateAfter(day,score<=3?42:70);return '<details class="signature-card mt-2"><summary>'+esc(c.name||c.title||c.id)+' — '+(score||'غير محدد')+'/٥ '+(score&&score<=3?' · أولوية تحسين':'')+'</summary><div class="signature-fields mt-2"><label>المستهدف (من ٥)<input id="review-'+c.id+'-target" type="number" min="'+Math.max(score,1)+'" max="5" value="'+esc(String(p.target||Math.min(5,score+1)))+'" '+(locked?'disabled':'')+'></label><label>موعد قياس الأثر<input id="review-'+c.id+'-due" type="date" value="'+esc(due)+'" '+(locked?'disabled':'')+'></label>'+[['practice','٧٠٪ تطبيق عملي',g[0]],['peer','٢٠٪ تعلم تشاركي',g[1]],['training','١٠٪ تعلم منظم',g[2]],['indicator','مؤشر الأثر والشاهد المتوقع',g[3]],['support','مسؤول المتابعة والدعم','المعلم والمقوّم المكلف']].map(([k,label,v])=>'<label>'+label+'<textarea id="review-'+c.id+'-'+k+'" maxlength="600" rows="2" '+(locked?'disabled':'')+'>'+esc(p[k]||v||'')+'</textarea></label>').join('')+'</div></details>';}).join('')+
+      '<label class="flex gap-2 items-center mt-3"><input id="reviewAcknowledged" type="checkbox" '+(s?.acknowledged?'checked':'')+' '+(locked?'disabled':'')+'> أقر بأن جلسة المراجعة تمت فعليًا مع المعلم، وناقشنا الدرجات والخطة، ووقع المعلم والمقوّم على التقرير؛ توقيع المعلم للاطلاع وليس بالضرورة الموافقة.</label><div class="flex flex-wrap gap-2 mt-3">'+(!locked?'<button type="button" class="primary-button" onclick="reviewOperation(\'save\')">توثيق المراجعة والخطة سحابيًا</button>':'')+(!locked&&s?'<button type="button" class="primary-button" onclick="reviewOperation(\'submitted\')">إرسال للاعتماد</button>':'')+(canApprove&&status==='submitted'?'<button type="button" class="primary-button" onclick="reviewOperation(\'approved\')">اعتماد وإصدار التقرير</button><button type="button" class="secondary-button" onclick="reviewOperation(\'returned\')">إعادة للمراجعة</button>':'')+(status==='approved'?'<button type="button" class="primary-button" onclick="reviewOperation(\'link\')">عرض الرابط الخاص وQR</button>':'')+(canApprove&&status==='approved'?'<button type="button" class="secondary-button" onclick="reviewOperation(\'draft\')">إعادة فتح وإلغاء الرابط</button>':'')+'</div><div id="reviewWorkflowMessage" class="text-sm mt-3" role="status"></div><div id="reviewQrArea"></div>';
+    }
+    async function reviewOperation(op){
+      if(reviewBusy||activeAnalysis||advisoryCloudRunning)return showToast('انتظر انتهاء العملية الحالية.','warn');
+      if(!state.cloud?.token)return showToast('سجل الدخول السحابي أولًا.','warn');
+      const rec=state.currentTeacher,id=rec.id;
+      const msg=()=>document.getElementById('reviewWorkflowMessage');
+      reviewBusy=true;try{
+        if(op==='refresh'){const d=await reviewCall('review_report_state',{recordId:id});applyReviewRecord(rec,d);msg().textContent='تم تحديث الحالة السحابية.';}
+        else if(op==='save'){
+          if(!document.getElementById('reviewAcknowledged').checked)throw Error('أكد أن المراجعة تمت فعليًا مع المعلم.');
+          if(!rec.waedTeacherId||!rec.academicYear)throw Error('اربط السجل بالمعلم والعام الدراسي أولًا.');
+          const identity=reportIdentity(rec);
+          if(!signatureCurrent(rec,'teacher',identity)||!signatureCurrent(rec,'evaluator',identity))throw Error('أكمل توقيعي المعلم والمقوّم الحاليين في قسم بيانات التقرير والتوقيعات.');
+          const meetingDate=document.getElementById('reviewMeetingDate').value,notes={},plan={};
+          for(const k of ['strengths','improvements','recommendations','teacherFeedback','schoolSupport'])notes[k]=document.getElementById('reviewNote-'+k).value;
+          for(const c of TEACHER_CRITERIA){plan[c.id]={};for(const k of ['target','due','practice','peer','training','indicator','support'])plan[c.id][k]=document.getElementById('review-'+c.id+'-'+k).value;}
+          if(!confirm('توثيق جلسة حقيقية وخطة التطوير والدرجات الرسمية لهذا المعلم؟'))return;
+          const d=await reviewCall('upsert_record',{record:rec});if(state.currentTeacher.id!==id)throw Error('تغير السجل.');
+          const saved=await reviewCall('save_review_session',{recordId:id,expectedVersion:d.version,meetingDate,acknowledged:true,notes,plan});
+          applyReviewRecord(rec,saved);msg().textContent='تم توثيق المراجعة؛ الآن يمكن إرسالها للمدير للاعتماد.';
+        }else if(op==='link'){
+          const d=await reviewCall('teacher_report_link',{recordId:id});if(state.currentTeacher.id!==id)throw Error('تغير السجل.');
+          const box=document.getElementById('reviewQrArea');box.innerHTML='<div class="signature-card mt-3"><strong>رابط خاص بالمعلم — شاركه معه فقط</strong><img alt="رمز QR الخاص بالتقرير" style="width:200px;height:200px;margin:12px auto" src="'+escapeHtml(d.qr)+'"><label>رابط التقرير<input readonly id="reviewShareUrl" value="'+escapeHtml(d.url)+'"></label><label>رمز الدخول المنفصل<input readonly id="reviewSharePin" value="'+escapeHtml(d.pin)+'"></label><div class="flex flex-wrap gap-2"><button class="secondary-button" onclick="copyReviewField(\'reviewShareUrl\')">نسخ الرابط</button><button class="secondary-button" onclick="copyReviewField(\'reviewSharePin\')">نسخ رمز الدخول</button><a class="secondary-button" download="teacher-report-qr.svg" href="'+escapeHtml(d.qr)+'">حفظ QR</a><a class="secondary-button" target="_blank" rel="noopener noreferrer" href="'+escapeHtml(d.url)+'">فتح التقرير</a></div><p class="text-sm">أرسل الرمز منفصلًا عن الرابط. إعادة فتح السجل تلغي الوصول إلى النسخة السابقة.</p></div>';
+        }else{
+          if(op==='submitted'){const s=rec.reviewSession;if(!s||s.meetingDate!==document.getElementById('reviewMeetingDate').value||!document.getElementById('reviewAcknowledged').checked||Object.keys(s.notes).some(k=>s.notes[k]!==document.getElementById('reviewNote-'+k).value.trim())||s.plan.some(p=>['target','due','practice','peer','training','indicator','support'].some(k=>String(p[k])!==document.getElementById('review-'+p.id+'-'+k).value.trim())))throw Error('توجد تغييرات غير موثقة؛ احفظ جلسة المراجعة والخطة مرة أخرى.');}
+          if(!confirm(op==='approved'?'أؤكد اعتماد تقرير المراجعة بعد مناقشته مع المعلم.':op==='draft'?'إعادة فتح التقرير وإلغاء الرابط الخاص السابق؟':'تأكيد تغيير حالة المراجعة؟'))return;
+          const reviewNote=op==='returned'?prompt('سبب إعادة المراجعة:')||'':'';
+          const d=await reviewCall('change_status',{recordId:id,targetStatus:op,reviewNote,expectedVersion:rec.version});applyReviewRecord(rec,d);msg().textContent='تم تحديث الحالة السحابية.';if(op==='approved')msg().textContent='تم الاعتماد. اضغط عرض الرابط الخاص وQR.';
+        }
+      }catch(e){if(msg())msg().textContent=e.message;showToast(e.message,'error');}finally{reviewBusy=false;}
+    }
+    async function copyReviewField(id){const e=document.getElementById(id);try{await navigator.clipboard.writeText(e.value);showToast('تم النسخ.','success');}catch{e.select();document.execCommand('copy');}}
+
+    function openReport(){const teacherField=document.getElementById('teacherNameInput'),subjectField=document.getElementById('teacherSubjectInput');if(teacherField?.value.trim())state.currentTeacher.name=teacherField.value.trim();if(subjectField?.value.trim())state.currentTeacher.subject=subjectField.value.trim();const mode=document.getElementById('reportMode');if(mode)mode.value=state.activeTab==='idp'||state.activeTab==='gaps'?'development':'summary';initReportEditor();renderReport();renderReviewPanel();openModal('reportModal');}
     async function printPreparedReport(){
       if(!String(state.currentTeacher.name||'').trim()){document.getElementById('reportSignatureEditor').open=true;showToast('أدخل اسم المعلم واحفظ بيانات التقرير قبل الطباعة.','warn');return;}
       if(reportEditorRecord===state.currentTeacher){const draft=reportEditorValues(),saved=reportIdentity(state.currentTeacher);if(Object.keys(draft).some(k=>draft[k]!==saved[k])){document.getElementById('reportSignatureEditor').open=true;showToast('احفظ تعديلات بيانات التقرير قبل الطباعة.','warn');return;}}

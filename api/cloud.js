@@ -17,6 +17,8 @@ import leadershipScope from '../lib/leadership-scope.cjs';
 import continuity from '../lib/final-continuity.cjs';
 import advisorySync from '../lib/advisory-sync.cjs';
 import background from '../lib/advisory-background.cjs';
+import reviewReport from '../lib/review-report.cjs';
+import qrSvg from '../lib/qr.cjs';
 const {finalId,readFinalWaed,makeFinalRecord}=continuity;
 const { ROLE_LABELS, roleCodes, readRoster, teacherScopeIds, assertTeacherScope, getRecordTeacher, leadershipDataset, normalizeYear, academicYear, verifyRequestSession }=leadershipScope;
 
@@ -448,6 +450,17 @@ export default async function handler(req, res) {
 
   const action = String(body.action || '').trim();
 
+  // Teacher capability requires both the private QR token and separate access code.
+  if(action==='read_teacher_report'){
+    try{
+      const id=String(body.recordId||'');
+      if(!id||id.length>180||typeof body.token!=='string'||body.token.length!==43||typeof body.pin!=='string'||body.pin.length!==10)return res.status(404).json({ok:false,error:'الرابط أو رمز الدخول غير صالح.'});
+      const row=(await sbFetch(cfg,'eval_records?id=eq.'+encodeURIComponent(id)+'&select=*&limit=1'))?.[0];
+      if(!reviewReport.access(row,cfg.sessionSecret,body.token,body.pin))return res.status(404).json({ok:false,error:'الرابط أو رمز الدخول غير صالح أو أُلغي الاعتماد.'});
+      return res.status(200).json({ok:true,report:reviewReport.projection(row)});
+    }catch{return res.status(503).json({ok:false,error:'تعذر فتح التقرير حاليًا.'});}
+  }
+
   // 2. تسجيل الدخول بحسب الدور (مدير المدرسة / وكيل الشؤون التعليمية / وكيل شؤون الطلاب)
   if (action === 'login') {
     const requestedRole = String(body.role || 'vice_principal').trim();
@@ -535,7 +548,7 @@ export default async function handler(req, res) {
     // Deputies never receive or modify records outside their current verified assignment.
     // Principal remains able to reconcile legacy unlinked records.
     let scope=null;
-    if(!isPrincipal&&['pull_all','upsert_record','change_status','delete_record','list_audit_logs','start_final_record','sync_advisory'].includes(action))scope=teacherScopeIds(await readRoster(),session.role);
+    if(!isPrincipal&&['pull_all','upsert_record','change_status','delete_record','list_audit_logs','start_final_record','sync_advisory','save_review_session','teacher_report_link','review_report_state'].includes(action))scope=teacherScopeIds(await readRoster(),session.role);
     const inScope=row=>!scope||scope.has(getRecordTeacher(row));
     const getRow=async id=>(await sbFetch(cfg,'eval_records?id=eq.'+encodeURIComponent(id)+'&select=*&limit=1'))?.[0]||null;
     async function parentIsArchived(row){
@@ -543,6 +556,26 @@ export default async function handler(req, res) {
       if(!teacher||!year||row.stage==='final')return false;
       const final=await getRow(finalId(teacher,year));
       return final?.record_json?.finalParentRecordId===row.id;
+    }
+    if(['save_review_session','teacher_report_link','review_report_state'].includes(action)){
+      const row=await getRow(String(body.recordId||''));
+      if(!row||!reviewReport.isMid(row))return res.status(404).json({ok:false,error:'سجل المراجعة غير موجود.'});
+      if(scope)assertTeacherScope(scope,getRecordTeacher(row));
+      if(action==='review_report_state')return res.status(200).json({ok:true,record:row.record_json,workflowStatus:row.workflow_status,version:row.version});
+      if(action==='teacher_report_link'){
+        const c=reviewReport.credentials(row,cfg.sessionSecret);
+        if(!c)return res.status(409).json({ok:false,error:'لا يصدر الرابط إلا بعد المراجعة والاعتماد.'});
+        const url='https://school-eval-lovat.vercel.app/teacher-report.html#'+encodeURIComponent(row.id)+'.'+c.token;
+        return res.status(200).json({ok:true,url,pin:c.pin,qr:'data:image/svg+xml;base64,'+Buffer.from(qrSvg(url)).toString('base64')});
+      }
+      if(await parentIsArchived(row))return res.status(409).json({ok:false,error:'السجل مؤرشف.'});
+      if(Number(body.expectedVersion)!==Number(row.version))return res.status(409).json({ok:false,error:'تغيّرت نسخة السحابة؛ اسحب السجل وأعد المراجعة.'});
+      const reviewSession=reviewReport.prepare(row,body,session);
+      const version=Number(row.version)+1,record={...row.record_json,reviewSession,version};delete record.teacherRelease;
+      const saved=await sbFetch(cfg,'eval_records?id=eq.'+encodeURIComponent(row.id)+'&version=eq.'+row.version+'&workflow_status=eq.'+row.workflow_status,{method:'PATCH',prefer:'return=representation',body:JSON.stringify({version,record_json:record,last_modified_by:session.name,last_modified_role:session.role})});
+      if(!saved?.length)return res.status(409).json({ok:false,error:'تغير السجل أثناء الحفظ.'});
+      await writeAuditLog(cfg,{recordId:row.id,recordName:row.teacher_name,action:'review_session',summary:'توثيق جلسة المراجعة وخطة التطوير المتفق عليها',changes:[],actorName:session.name,actorRole:session.role});
+      return res.status(200).json({ok:true,record,version});
     }
     if(action==='sync_advisory'){
       const incoming=advisorySync.cleanPayload(body.record);
@@ -690,9 +723,14 @@ export default async function handler(req, res) {
 
       if(existing&&getRecordTeacher(existing)&&getRecordTeacher(existing)!==String(incoming.waedTeacherId||''))return res.status(409).json({ok:false,error:'هوية السجل المرتبط ثابتة.'});
       if(existing&&await parentIsArchived(existing))return res.status(409).json({ok:false,error:'المراجعة النصف سنوية مؤرشفة؛ عدّل سجل التقييم النهائي المستقل.'});
+      if(existing&&String(existing.model_key||'teacher')!==String(incoming.modelKey||'teacher'))return res.status(409).json({ok:false,error:'لا يجوز تغيير نموذج السجل.'});
       if(existing&&String(existing.stage||'midyear')!==String(incoming.stage||'midyear'))return res.status(409).json({ok:false,error:'لا يجوز تحويل السجل المحفوظ إلى مرحلة أخرى.'});
       if(!existing&&incoming.stage==='final')return res.status(409).json({ok:false,error:'أنشئ التقييم النهائي من المراجعة المحفوظة وأرشيف واعد.'});
+      if(reviewReport.isMid(existing)&&reviewReport.valid(existing)&&Number(incoming.version)!==Number(existing.version))return res.status(409).json({ok:false,error:'تغيرت نسخة السجل المراجع؛ حدّث حالة التقرير أولًا.'});
+      if(reviewReport.isMid(existing)&&['submitted','approved'].includes(existing.workflow_status))return res.status(409).json({ok:false,error:'السجل مقفل بعد الإرسال؛ أعده للمراجعة قبل التعديل.'});
       const cleanedJson = stripHeavyBase64(incoming);
+      delete cleanedJson.reviewSession;delete cleanedJson.teacherRelease;
+      if(reviewReport.isMid(existing)&&reviewReport.valid(existing)&&reviewReport.digest(cleanedJson)===reviewReport.digest(existing.record_json))cleanedJson.reviewSession=existing.record_json.reviewSession;
       if(existing?.stage==='final'){
         for(const key of ['finalParentRecordId','finalArchiveId','finalWaedEvaluationId','finalArchivedAt'])cleanedJson[key]=existing.record_json?.[key];
         cleanedJson.midyearBaselines=existing.record_json?.midyearBaselines||{};
@@ -757,7 +795,10 @@ export default async function handler(req, res) {
         last_modified_role: session.role
       };
 
-      await sbFetch(cfg, 'eval_records?on_conflict=id', {
+      if(reviewReport.isMid(existing)){
+        const saved=await sbFetch(cfg,'eval_records?id=eq.'+encodeURIComponent(existing.id)+'&version=eq.'+existing.version+'&workflow_status=eq.'+existing.workflow_status,{method:'PATCH',prefer:'return=representation',body:JSON.stringify(rowPayload)});
+        if(!saved?.length)return res.status(409).json({ok:false,error:'تغيرت نسخة السحابة؛ اسحب السجل قبل التعديل.'});
+      }else await sbFetch(cfg, 'eval_records?on_conflict=id', {
         method: 'POST',
         prefer: 'resolution=merge-duplicates,return=representation',
         body: JSON.stringify(rowPayload)
@@ -818,6 +859,8 @@ export default async function handler(req, res) {
 
       if(existing.stage==='final'&&existing.record_json?.finalArchiveId&&(targetStatus==='approved'&&existing.workflow_status!=='submitted'||targetStatus==='submitted'&&!['returned','draft'].includes(existing.workflow_status)))return res.status(409).json({ok:false,error:'حالة التقييم النهائي لا تسمح بالإجراء.'});
       if(existing.stage==='final'&&existing.record_json?.finalArchiveId&&['submitted','approved'].includes(targetStatus)&&computeServerWeightedScore(existing.record_json).rated!==11)return res.status(409).json({ok:false,error:'أكمل المعايير الأحد عشر قبل الإرسال أو الاعتماد.'});
+      if(reviewReport.isMid(existing)&&Number(body.expectedVersion)!==Number(existing.version))return res.status(409).json({ok:false,error:'تغيرت نسخة السحابة؛ حدّث حالة التقرير أولًا.'});
+      reviewReport.transition(existing,targetStatus);
       const nowIso = new Date().toISOString();
       const hijriNow = getHijriDateString();
       const verifyCode = existing.verify_code || generateVerifyCode();
@@ -862,12 +905,18 @@ export default async function handler(req, res) {
         updatedJson.approvedAtHijri = '';
       }
 
+      if(reviewReport.isMid(existing)){
+        delete updatedJson.teacherRelease;
+        if(targetStatus==='approved')updatedJson.teacherRelease=reviewReport.release(updatedJson);
+        if(['draft','returned'].includes(targetStatus))delete updatedJson.reviewSession;
+      }
       patch.record_json = updatedJson;
-
-      await sbFetch(cfg, `eval_records?id=eq.${encodeURIComponent(recordId)}`, {
-        method: 'PATCH',
+      const path=`eval_records?id=eq.${encodeURIComponent(recordId)}`;
+      const result=await sbFetch(cfg, reviewReport.isMid(existing)?path+'&version=eq.'+existing.version+'&workflow_status=eq.'+existing.workflow_status:path, {
+        method: 'PATCH',prefer:'return=representation',
         body: JSON.stringify(patch)
       });
+      if(reviewReport.isMid(existing)&&!result?.length)return res.status(409).json({ok:false,error:'تغير السجل أثناء الاعتماد.'});
 
       const statusLabels = {
         submitted: 'إرسال السجل للاعتماد',
