@@ -60,3 +60,13 @@ test('reimport with refreshed token or reordering retains original attachment id
   assert.equal(run("retainUnchangedWaedEvidence([old],[{...renewed,sourceUrl:renewed.sourceUrl.replace('file.pdf','new.pdf')}])"),null);
   assert.equal(run("retainUnchangedWaedEvidence([old,old],[renewed,renewed])"),null);
 });
+test('shared manifest recovers a transient timeout once for concurrent previews without mutating the record',async()=>{
+ fixture();const calls=mock(),original=ctx.fetch;let attempts=0;ctx.fetch=async(url,options)=>{const b=options?.body&&JSON.parse(options.body);if(b?.action==='get_teacher_evidence'&&++attempts===1)throw Object.assign(new Error('signal timed out'),{name:'TimeoutError'});return original(url,options);};
+ const before=run('JSON.stringify(state.currentTeacher)');const results=await Promise.all([run('fetchEvidenceBytes(old)'),run('fetchEvidenceBytes(old)'),run('fetchEvidenceBytes(old)')]);assert.equal(attempts,2);assert.equal(calls.filter(x=>x.body.action==='get_teacher_evidence').length,1);assert(results.every(r=>r.bytes.length===4));assert.equal(run('JSON.stringify(state.currentTeacher)'),before);
+});
+test('a failed shared manifest is bounded and does not restart for every remaining file; no retries on forbidden',async()=>{
+ fixture();let attempts=0;ctx.fetch=async()=>{attempts++;return new Response(JSON.stringify({error:'صلاحية غير متاحة'}),{status:403});};await Promise.allSettled([run('fetchEvidenceBytes(old)'),run('fetchEvidenceBytes(old)')]);await assert.rejects(run('fetchEvidenceBytes(old)'),/صلاحية/);assert.equal(attempts,1);
+});
+test('transient file proxy failure retries without renewing or fetching unrelated evidence',async()=>{
+ fixture();const calls=mock(),original=ctx.fetch;let attempts=0;ctx.fetch=async(url,options)=>{const b=options?.body&&JSON.parse(options.body);if(b?.action==='fetch_file'&&++attempts===1)return new Response(JSON.stringify({error:'Temporary gateway timeout'}),{status:504});return original(url,options);};assert.equal((await run('fetchEvidenceBytes(old)')).bytes.length,4);assert.equal(attempts,2);assert.equal(calls.filter(x=>x.body.action==='get_teacher_evidence').length,1);
+});

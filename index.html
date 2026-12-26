@@ -442,7 +442,7 @@
   <script src="/growth-dashboard.js"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.57-growth-leadership';
+    const BUILD_VERSION = 'v2.58-portfolio-recovery';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -492,7 +492,7 @@
 
     let activePreviewBlobUrl = '';
     let previewEpoch=0;
-    const midyearEvidenceLinkCache=new WeakMap();
+    const midyearEvidenceLinkCache=new WeakMap(),finalEvidencePreviewCache=new WeakMap();
     const multimodalReadCache = new Map();
     let waedTeachersCache = [];
     let waedDirectory=new Map(),directoryRefreshTimer=null,directoryBusy=false,directoryCheckedAt=0,directoryMessage='';
@@ -2659,23 +2659,64 @@
       if(item.mimeType&&mime&&String(item.mimeType).toLowerCase()!==mime||item.sizeBytes&&size&&Number(item.sizeBytes)!==size)return null;
       return f;
     }
+    // Read-only manifest retry; simultaneous previews share one request per record.
+    // A transient connection failure never clears attachments or cached analysis.
+    const EVIDENCE_METADATA_TIMEOUT_MS=50000;
+    const transientEvidenceStatus=status=>[408,425,429,500,502,503,504].includes(status);
+    const transientEvidenceError=e=>e?.name==='TimeoutError'||e?.name==='AbortError'||e?.name==='TypeError'||/signal timed out|time.?out|networkerror|failed to fetch|انتهت مهلة/i.test(String(e?.message||''));
+    function evidenceDelay(ms){return new Promise(resolve=>setTimeout(resolve,ms));}
+    function evidenceErrorMessage(e){return transientEvidenceError(e)?'انتهت مهلة الاتصال بالشواهد بعد المحاولة؛ أعد محاولة الملفات المتعذرة فقط.':String(e?.message||'تعذر عرض الملف').slice(0,160);}
+    async function evidenceManifestRequest(action,teacherId,token,isCurrent){
+      for(let attempt=0;attempt<2;attempt++){
+        if(!isCurrent())throw Error('تغيّر السجل أو الحساب؛ أُلغيت معاينة الشواهد.');
+        try{
+          const signal=typeof AbortSignal!=='undefined'&&typeof AbortSignal.timeout==='function'?AbortSignal.timeout(EVIDENCE_METADATA_TIMEOUT_MS):undefined;
+          const res=await fetch('/api/waed',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action,teacherId}),...(signal?{signal}:{})});
+          let data;try{data=await res.json();}catch(e){if(transientEvidenceError(e))throw e;data={};}
+          if(!res.ok||data.ok!==true){const error=Error(data.error||'تعذر تجديد روابط الشواهد من واعد ('+res.status+').');error.retryable=transientEvidenceStatus(res.status);throw error;}
+          if(!isCurrent())throw Error('تغيّر السجل أو الحساب؛ أُلغيت معاينة الشواهد.');
+          return unwrapWaedPayload(data);
+        }catch(e){
+          if(attempt||!isCurrent()||!(e.retryable===true||e.retryable===undefined&&transientEvidenceError(e)))throw e;
+          await evidenceDelay(500);
+        }
+      }
+    }
+    function evidenceCacheEntry(cache,rec,token,pending){
+      const entry={token,at:Date.now(),pending,settled:false,failed:false};cache.set(rec,entry);
+      pending.then(()=>{entry.settled=true;entry.at=Date.now();},()=>{entry.settled=true;entry.failed=true;entry.at=Date.now();});
+      return entry;
+    }
+    function evidenceCacheExpired(cached,token,force=false){
+      if(!cached||cached.token!==token)return true;
+      if(!cached.settled)return false;
+      return force||Date.now()-cached.at>(cached.failed?30000:90000);
+    }
+    async function getFinalEvidenceForPreview(rec,signal){
+      const token=state.cloud.token,teacherId=rec?.waedTeacherId,isCurrent=()=>state.currentTeacher===rec&&state.cloud.token===token&&portfolioAuthorized(rec);
+      if(!token||!teacherId||!rec.finalArchiveId||!isCurrent())throw Error('اختر سجلًا نهائيًا مرتبطًا ومخوّلًا.');
+      let cached=finalEvidencePreviewCache.get(rec);
+      if(evidenceCacheExpired(cached,token)){
+        const pending=evidenceManifestRequest('get_teacher_final_evidence',teacherId,token,isCurrent).then(p=>{
+          if(p.schema!==1||p.stage!=='final'||p.archiveState!=='sealed'||p.teacher?.id!==teacherId||academicYearKey(p.academicYear)!==yearKey(rec)||p.archiveId!==rec.finalArchiveId||p.finalEvaluationId!==rec.finalWaedEvaluationId||!Array.isArray(p.items))throw Error('استجابة أرشيف غير مطابقة؛ لم يتغير السجل.');
+          return p;
+        });
+        cached=evidenceCacheEntry(finalEvidencePreviewCache,rec,token,pending);
+      }
+      const p=await cached.pending;if(signal?.aborted||!isCurrent())throw Error('أُلغي تحميل الشاهد.');return p;
+    }
     async function refreshMidyearEvidence(item,rec,force=false){
       const teacherId=String(rec?.waedTeacherId||''),token=state.cloud.token;
       const object=waedMidyearObjectKey(getItemUrl(item)),id=String(item?.evidenceId||'');
       if(!token||!teacherId||!batchRecordInScope(rec)||item?.teacherId&&String(item.teacherId)!==teacherId)throw Error('سجّل الدخول بالحساب المخوّل وافتح سجل المعلم الصحيح.');
       let cached=midyearEvidenceLinkCache.get(rec);
-      if(force||!cached||cached.token!==token||Date.now()-cached.at>90000){
+      if(evidenceCacheExpired(cached,token,force)){
         const pending=(async()=>{
-          const timeoutSignal=typeof AbortSignal!=='undefined'&&typeof AbortSignal.timeout==='function'?AbortSignal.timeout(20000):undefined;
-          const res=await fetch('/api/waed',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'get_teacher_evidence',teacherId}),...(timeoutSignal?{signal:timeoutSignal}:{})});
-          const data=await res.json().catch(()=>({}));
-          if(!res.ok||data.ok!==true)throw Error(data.error||'تعذر تجديد رابط الشاهد من واعد.');
-          const p=unwrapWaedPayload(data);
+          const p=await evidenceManifestRequest('get_teacher_evidence',teacherId,token,()=>state.currentTeacher===rec&&state.cloud.token===token&&batchRecordInScope(rec));
           if(String(p.teacher?.id||'')!==teacherId||!academicYearKey(p.academicYear)||academicYearKey(p.academicYear)!==(yearKey(rec)||academicYearKey(state.schoolMeta.academicYear))||!Array.isArray(p.items))throw Error('استجابة واعد لا تطابق المعلم والعام؛ لم يُغيّر السجل.');
           return extractWaedEvidenceItems(p);
         })();
-        cached={token,at:Date.now(),pending};midyearEvidenceLinkCache.set(rec,cached);
-        pending.catch(()=>{if(midyearEvidenceLinkCache.get(rec)===cached)midyearEvidenceLinkCache.delete(rec);});
+        cached=evidenceCacheEntry(midyearEvidenceLinkCache,rec,token,pending);
       }
       const files=await cached.pending;
       if(state.currentTeacher!==rec||state.cloud.token!==token)throw Error('تغير السجل أو الحساب أثناء فتح الشاهد.');
@@ -2693,21 +2734,26 @@
       const token=state.cloud.token,teacherId=String(rec.waedTeacherId);
       if(!token||item.teacherId&&String(item.teacherId)!==teacherId)throw Error('سجّل الدخول بالحساب المخوّل لفتح الشاهد.');
       const stillCurrent=()=>state.currentTeacher===rec&&state.cloud.token===token&&!signal?.aborted;
-      let fresh=item,renewed=false;
+      let fresh=item,renewed=false,transportRetried=false;
       if(!validFileGrantTime(fresh)||!waedMidyearObjectKey(getItemUrl(fresh))){fresh=await refreshMidyearEvidence(item,rec);renewed=true;}
-      for(let attempt=0;attempt<2;attempt++){
+      for(let attempt=0;attempt<3;attempt++){
         if(!stillCurrent())throw Error('تغيّر السجل أو الحساب أثناء فتح الشاهد.');
         const url=getItemUrl(fresh);
-        const res=await fetch('/api/waed',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'fetch_file',url,teacherId,evidenceId:fresh.evidenceId||undefined,fileGrant:fresh.fileGrant}),...(signal?{signal}:{})});
+        let res;
+        try{res=await fetch('/api/waed',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'fetch_file',url,teacherId,evidenceId:fresh.evidenceId||undefined,fileGrant:fresh.fileGrant}),...(signal?{signal}:{})});}
+        catch(e){if(!transportRetried&&stillCurrent()&&transientEvidenceError(e)){transportRetried=true;await evidenceDelay(500);continue;}throw e;}
         if(!stillCurrent())throw Error('تغيّر السجل أو الحساب أثناء فتح الشاهد.');
         if(res.ok){
           const type=res.headers.get('content-type')||fresh.mimeType||'application/octet-stream';
           if(type.includes('application/json'))throw Error('لم يرجع خادم واعد ملفًا صالحًا.');
-          const bytes=new Uint8Array(await res.arrayBuffer());
+          let bytes;
+          try{bytes=new Uint8Array(await res.arrayBuffer());}
+          catch(e){if(!transportRetried&&stillCurrent()&&transientEvidenceError(e)){transportRetried=true;await evidenceDelay(500);continue;}throw e;}
           if(!stillCurrent()||!bytes.length)throw Error('تعذر قراءة محتوى الشاهد.');
           return {bytes,mimeType:type};
         }
         const detail=await res.json().catch(()=>({}));
+        if(transientEvidenceStatus(res.status)&&!transportRetried&&stillCurrent()){transportRetried=true;await evidenceDelay(500);continue;}
         if(res.status===413&&detail.tooLargeForProxy===true&&waedMidyearObjectKey(url)&&validFileGrantTime(fresh)){
           // The proxy already verified this grant and approved storage origin;
           // only its size limit was exceeded. The signed URL is still authorized.
@@ -2736,7 +2782,7 @@
       }
       if(midyearWaedItem(item,state.currentTeacher))return readMidyearWaedEvidence(item,state.currentTeacher,signal);
       if(item?.origin&&item.evidenceId&&state.currentTeacher?.stage==='final'){
-        const source=state.currentTeacher,payload=await getFinalEvidencePayload(source,signal);
+        const source=state.currentTeacher,payload=await getFinalEvidenceForPreview(source,signal);
         const fresh=payload.items.flatMap(g=>g.files).find(f=>f.evidenceId===item.evidenceId&&f.includedInFinal!==false);
         if(signal?.aborted||!fresh||state.currentTeacher!==source||!fresh.signedUrl||!fresh.fileGrant)throw Error('الشاهد غير متاح للقراءة؛ تحقق من واعد.');
         item={...item,sourceUrl:fresh.signedUrl,fileGrant:fresh.fileGrant,teacherId:source.waedTeacherId};
@@ -4078,7 +4124,7 @@
     }
     const isPortfolioMode=mode=>mode==='portfolio'||mode==='comprehensive-portfolio';
     let portfolioState=null,portfolioEpoch=0;
-    const PORTFOLIO_FILE_TIMEOUT_MS=45000,PORTFOLIO_CONCURRENCY=4;
+    const PORTFOLIO_FILE_TIMEOUT_MS=120000,PORTFOLIO_CONCURRENCY=3;
     function portfolioKey(rec){
       const keys=[rec.id,rec.waedTeacherId,rec.stage,rec.finalArchiveId,rec.academicYear];
       const fields=f=>[f.name,f.evidenceId,f.origin,f.sourceUrl,f.signedUrl,f.fileUrl,f.storagePath,f.mimeType,f.dataUrl,f.base64];
@@ -4152,7 +4198,7 @@
             if(!valid()||controller.signal.aborted||data.ok!==true||!Array.isArray(data.allowed))return;
             for(const n of data.allowed)if(Number.isInteger(n)&&batch[n])result.set(batch[n].id,batch[n].url);
           }
-        },controller,10000);
+        },controller,115000);
       }catch(e){if(e?.previewDenied)throw e;}finally{controller.abort();snapshot.controllers.delete(controller);}
       return result;
     }
@@ -4161,7 +4207,7 @@
       const controller=new AbortController(),abort=()=>controller.abort();outerSignal.addEventListener('abort',abort,{once:true});
       let timer;
       try{
-        timer=setTimeout(abort,10000);
+        timer=setTimeout(abort,25000);
         const res=await fetch(url,{redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal});
         if(!res.ok||!valid()||controller.signal.aborted)return null;
         const size=Number(res.headers.get('content-length')||0),type=res.headers.get('content-type')||'';
@@ -4285,14 +4331,15 @@
       const previous=portfolioState;
       const retryOnly=retry&&previous&&!previous.loading&&previous.failed>0&&previous.record===rec&&previous.token===token&&samePortfolioKey(previous.key,rec);
       if(!retryOnly)clearPortfolio();
+      for(const cache of [midyearEvidenceLinkCache,finalEvidencePreviewCache])if(cache.get(rec)?.failed)cache.delete(rec);
       const epoch=portfolioEpoch;
       const snapshot=retryOnly?previous:{record:rec,key,token,entries:{},urls:[],controllers:new Set(),loading:true,failed:0,finished:0};
       portfolioState=snapshot;snapshot.loading=true;snapshot.preparing=true;
       const all=portfolioGroups(rec,portfolioRows(rec)).flatMap(g=>g.files.map((file,i)=>({file,id:g.id+':'+i})));
-      const tasks=retryOnly?all.filter(t=>snapshot.entries[t.id]?.error):all;
+      const tasks=(retryOnly?all.filter(t=>snapshot.entries[t.id]?.error):all).slice().sort((a,b)=>Number(!(a.file.dataUrl||a.file.base64))-Number(!(b.file.dataUrl||b.file.base64)));
       if(retryOnly){snapshot.failed=0;snapshot.finished=all.length-tasks.length;for(const t of tasks){for(const url of snapshot.entries[t.id].pages){URL.revokeObjectURL(url);snapshot.urls=snapshot.urls.filter(x=>x!==url);}delete snapshot.entries[t.id];}}
       const valid=()=>portfolioEpoch===epoch&&portfolioState===snapshot&&state.currentTeacher===rec&&state.cloud.token===token&&portfolioAuthorized(rec)&&samePortfolioKey(key,rec)&&isPortfolioMode(document.getElementById('reportMode')?.value)&&!document.getElementById('reportModal')?.classList.contains('hidden');
-      let index=0,fastLinks=new Map();
+      let index=0,fastLinks=new Map(),fastPreparing=null;
       // Coalesce progressive paints rather than repeatedly replacing large report DOMs mid-render.
       let paintPending=false;
       const paint=()=>{if(!paintPending){paintPending=true;setTimeout(()=>{paintPending=false;if(valid())renderReport();},80);}};
@@ -4303,21 +4350,24 @@
         const progress=phase=>{if(fileValid()){entry.phase=phase;paint();}};
         paint();
         try{
+          if(midyearWaedItem(t.file,rec)&&!t.file.dataUrl&&!t.file.base64&&fastPreparing)await fastPreparing;
+          if(!fileValid())return;
           await portfolioWithDeadline(()=>renderPortfolioFile(t.file,snapshot,fileValid,entry,controller.signal,progress,fastLinks.get(t.id)),controller);
           if(fileValid()&&!entry.pages.length)throw Error('لم تصل صفحات قابلة للعرض؛ أعد المحاولة.');
-        }catch(e){if(valid()){entry.error=controller.signal.aborted?'انتهت مهلة معاينة الملف؛ أعد المحاولة.':String(e?.message||'تعذر عرض الملف').slice(0,160);snapshot.failed++;}}
+        }catch(e){if(valid()){entry.error=controller.signal.aborted?'انتهت مهلة معاينة الملف؛ أعد المحاولة.':evidenceErrorMessage(e);snapshot.failed++;}}
         finally{controller.abort();snapshot.controllers.delete(controller);}
         if(!valid())return;
         entry.status='done';snapshot.finished++;paint();
       }};
       try{
         renderReport();
-        try{fastLinks=await prepareFastPortfolioLinks(rec,tasks,snapshot,valid);}
-        catch(e){if(valid()){snapshot.preparing=false;snapshot.loading=false;snapshot.failed=tasks.length;snapshot.finished=all.length;for(const t of tasks)snapshot.entries[t.id]={pages:[],status:'done',error:String(e.message||'تعذر التحقق من الصلاحية')};renderReport();}return;}
-        if(!valid())return;snapshot.preparing=false;renderReport();
+        // Start local previews immediately, while authorized Waed links are prepared.
+        fastPreparing=prepareFastPortfolioLinks(rec,tasks,snapshot,valid).then(links=>{fastLinks=links;}).finally(()=>{if(valid()){snapshot.preparing=false;paint();}});
+        fastPreparing.catch(()=>{}); // remote workers handle authorization failures independently
         const slow=typeof navigator!=='undefined'&&(navigator.connection?.saveData||/2g/.test(navigator.connection?.effectiveType||''));
         const count=slow?2:PORTFOLIO_CONCURRENCY;
         await Promise.all(Array.from({length:Math.min(count,tasks.length)},worker));
+        await fastPreparing.catch(()=>{});
         if(valid()){snapshot.loading=false;renderReport();showToast(snapshot.failed?'اكتمل التحميل؛ يمكنك إعادة محاولة الملفات المتعذرة فقط.':'ملف الإنجاز جاهز للطباعة.',snapshot.failed?'warn':'success');}
       }finally{
         if(!valid()&&portfolioState===snapshot){clearPortfolio();if(isPortfolioMode(document.getElementById('reportMode')?.value)&&!document.getElementById('reportModal')?.classList.contains('hidden'))renderReport();}

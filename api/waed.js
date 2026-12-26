@@ -8,17 +8,12 @@ import leadershipScope from '../lib/leadership-scope.cjs';
 import continuity from '../lib/final-continuity.cjs';
 const {validateFinalResponse}=continuity;
 const { verifyRequestSession, readRoster, teacherScopeIds, assertTeacherScope, academicYear, fileGrant, verifyFileGrant }=leadershipScope;
-const REQUEST_TIMEOUT_MS = 25000;
+const REQUEST_TIMEOUT_MS = 30000;
 const MAX_PROXY_FILE_BYTES = 4.1 * 1024 * 1024;
 
 async function fetchWithTimeout(url, options = {}, timeoutMs = REQUEST_TIMEOUT_MS) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, { ...options, signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
-  }
+  // Keep the deadline active while consuming the upstream body, not just headers.
+  return fetch(url, { ...options, signal: AbortSignal.timeout(timeoutMs) });
 }
 
 function isAllowedWaedFileUrl(fileUrl, bridgeUrl) {
@@ -93,7 +88,7 @@ export default async function handler(req, res) {
       return res.status(502).json({
         ok: false,
         proxyReached: true,
-        error: `تعذر الوصول إلى جسر بوابة واعد: ${err.name === 'AbortError' ? 'انتهت مهلة الاتصال' : err.message}`
+        error: `تعذر الوصول إلى جسر بوابة واعد: ${['AbortError','TimeoutError'].includes(err.name) ? 'انتهت مهلة الاتصال' : err.message}`
       });
     }
   }
@@ -155,7 +150,7 @@ export default async function handler(req, res) {
       return res.status(502).json({
         ok: false,
         proxyReached: true,
-        error: `تعذر الاتصال بجسر واعد: ${err.name === 'AbortError' ? 'انتهت مهلة الاتصال' : err.message}`
+        error: `تعذر الاتصال بجسر واعد: ${['AbortError','TimeoutError'].includes(err.name) ? 'انتهت مهلة الاتصال' : err.message}`
       });
     }
   }
@@ -223,7 +218,7 @@ export default async function handler(req, res) {
       return res.status(502).json({
         ok: false,
         proxyReached: true,
-        error: `خطأ أثناء الاتصال بجسر واعد: ${err.name === 'AbortError' ? 'انتهت مهلة الاستجابة' : err.message}`
+        error: `خطأ أثناء الاتصال بجسر واعد: ${['AbortError','TimeoutError'].includes(err.name) ? 'انتهت مهلة الاستجابة' : err.message}`
       });
     }
   }
@@ -260,7 +255,7 @@ export default async function handler(req, res) {
     }
 
     try {
-      const fileRes = await fetchWithTimeout(fileUrl, { method: 'GET', redirect: 'error' }, 30000);
+      const fileRes = await fetchWithTimeout(fileUrl, { method: 'GET', redirect: 'error' }, 40000);
       if (!fileRes.ok) {
         return res.status(fileRes.status === 404 ? 410 : fileRes.status).json({
           proxyReached: true,
@@ -295,7 +290,7 @@ export default async function handler(req, res) {
     } catch (err) {
       return res.status(502).json({
         proxyReached: true,
-        error: `تعذر جلب ملف الشاهد من التخزين: ${err.name === 'AbortError' ? 'انتهت المهلة' : err.message}`
+        error: `تعذر جلب ملف الشاهد من التخزين: ${['AbortError','TimeoutError'].includes(err.name) ? 'انتهت المهلة' : err.message}`
       });
     }
   }

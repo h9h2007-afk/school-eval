@@ -17,7 +17,7 @@ with sync_playwright() as p:
     teacher="00000000-0000-4000-8000-000000000001"; object_url="https://fixture.supabase.co/storage/v1/object/sign/teacher-review-evidence/review/fixture/file.pdf"
     def route(r):
         path=r.request.url.removeprefix(URL)
-        if r.request.url==URL:r.fulfill(status=200,content_type='text/html; charset=utf-8',body=(ROOT/'index.html').read_text().replace('PORTFOLIO_FILE_TIMEOUT_MS=45000','PORTFOLIO_FILE_TIMEOUT_MS=3500'))
+        if r.request.url==URL:r.fulfill(status=200,content_type='text/html; charset=utf-8',body=(ROOT/'index.html').read_text().replace('PORTFOLIO_FILE_TIMEOUT_MS=120000','PORTFOLIO_FILE_TIMEOUT_MS=3500'))
         elif r.request.url.startswith(URL) and path in ['vendor/pdfjs/pdf.min.mjs','vendor/pdfjs/pdf.worker.min.mjs','review-ui.js','review-ui.css']:
             r.fulfill(status=200,content_type='text/css' if path.endswith('.css') else 'application/javascript',body=(ROOT/path).read_bytes())
         elif path=='api/waed':

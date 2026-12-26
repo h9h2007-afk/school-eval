@@ -33,7 +33,9 @@
     }
   ],
   "functions": {
-    "api/cloud.js": {"maxDuration": 60},
+    "api/cloud.js": {
+      "maxDuration": 60
+    },
     "api/advisory-queue.js": {
       "maxDuration": 60,
       "experimentalTriggers": [
@@ -45,6 +47,9 @@
           "retryAfterSeconds": 180
         }
       ]
+    },
+    "api/waed.js": {
+      "maxDuration": 60
     }
   }
 }
