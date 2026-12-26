@@ -384,3 +384,44 @@ test('cached peer visit with documented exchange merits 3 provisional; generic a
  assert.equal(run('cachedReconciliationWork(state.currentTeacher).length'),0);
  assert.equal(run('displayAdvisory(state.currentTeacher,pa,pc).score'),null);
 });
+test('composite rubric recognizes different demonstrated strategies across saved files, not regularity or technology alone',()=>{
+ const s1='يوثق مثال اختباري استخدام التعلم بالأقران داخل الفصل في نشاط قراءة. لا يثبت انتظام التطبيق.';
+ const s2='يوثق مثال اختباري استخدام المعلم شاشة تفاعلية لعرض رسم تعليمي. لا يثبت تنوع الاستراتيجيات.';
+ const s3='يوثق مثال اختباري تنفيذ درس في العلوم باستخدام التعلم الرقمي، وتفاعل الطلاب مع الاختبار. لا يثبت انتظام الاستراتيجيات.';
+ const s4='يوثق مثال اختباري تطبيق استراتيجية الطالب المعلم في درس العلوم حيث يقوم الطالب بتوضيح تجربة. لا يثبت انتظام التطبيق.';
+ setup({c_strategies:[s1,s2,s3,s4]});ctx.raw={criterionId:'c_strategies',proposal:0,reason:'needs review',checks:[],responseState:'unverified'};
+ run("var cc=TEACHER_CRITERIA.find(c=>c.id==='c_strategies');var aa=currentAnalysis(state.currentTeacher,cc);aa.semanticAssessment=materializeSemanticAssessmentV4(cc,raw,aa.results)");
+ assert.equal(run('displayAdvisory(state.currentTeacher,aa,cc).score'),null);
+ const prior=run('JSON.stringify([state.currentTeacher.scores,state.currentTeacher.attachments,aa.results])');
+ run('aa.semanticAssessment=cachedReconciliationWork(state.currentTeacher)[0].next');
+ assert.equal(run('aa.semanticAssessment.version'),8);assert.equal(run('displayAdvisory(state.currentTeacher,aa,cc).score'),3);
+ assert.equal(run('displayAdvisory(state.currentTeacher,aa,cc).kind'),'provisional');assert.equal(run('liveAdvisory(state.currentTeacher,cc).score'),null);
+ assert.equal(run('JSON.stringify([state.currentTeacher.scores,state.currentTeacher.attachments,aa.results])'),prior);
+ assert.equal(run('aa.semanticAssessment.checks[1].file'),4);
+ assert.equal(run('cachedReconciliationWork(state.currentTeacher).length'),0);
+ for(const arr of [[s1,s2],[s1,s1],[s2,s3],['خطة مقترحة لاستخدام التعلم بالأقران داخل الفصل الدراسي.',s4],[s1,'لا يثبت الشاهد تطبيق الطالب المعلم في درس التاريخ.']]){
+  setup({c_strategies:arr});run("aa=currentAnalysis(state.currentTeacher,cc);aa.semanticAssessment=materializeSemanticAssessmentV4(cc,raw,aa.results)");
+  assert.equal(run('cachedReconciliationWork(state.currentTeacher).length'),0);
+ }
+});
+test('remedial composite supports provisional 4 only with diagnosis, actual report, dated monitoring and before-after improvement across files',()=>{
+ const chart='يوثق سجل محاكاة مقارنة متوسط الدرجات قبل وبعد الخطة العلاجية في مادة افتراضية مع تحسن ملحوظ. لا يثبت ارتباط التحسن بجميع إجراءات التدخل.';
+ const report='يوثق تقرير اصطناعي لخطة علاجية تتضمن تحديد نقاط الضعف، وطرق وأساليب العلاج، والإجراءات العلاجية، ونتيجة التحسن (جيدة). الشاهد يثبت وجود تشخيص للمستوى وخطط علاجية ومتابعة.';
+ const monitoring='في نموذج اصطناعي يظهر تشخيص، وإجراءات علاجية مقترحة، ومتابعة تاريخية، وتدوين للملاحظات حول تحسن أداء المتعلمين. لا يثبت الشاهد الاستدامة.';
+ setup({c_improve_results:[chart,report,monitoring]});ctx.raw={criterionId:'c_improve_results',proposal:0,reason:'ورد وصف للتحسن',checks:[]};
+ run("cc=TEACHER_CRITERIA.find(c=>c.id==='c_improve_results');aa=currentAnalysis(state.currentTeacher,cc);aa.semanticAssessment=materializeSemanticAssessmentV4(cc,raw,aa.results)");
+ assert.equal(run('displayAdvisory(state.currentTeacher,aa,cc).score'),null);
+ const prior=run('JSON.stringify([state.currentTeacher.scores,state.currentTeacher.attachments,aa.results])');
+ assert.equal(run('cachedReconciliationWork(state.currentTeacher).length'),1);
+ run('aa.semanticAssessment=cachedReconciliationWork(state.currentTeacher)[0].next');
+ assert.equal(run('aa.semanticAssessment.version'),8);
+ assert.equal(run('displayAdvisory(state.currentTeacher,aa,cc).score'),4);assert.equal(run('displayAdvisory(state.currentTeacher,aa,cc).kind'),'provisional');
+ assert.equal(run('liveAdvisory(state.currentTeacher,cc).score'),null);assert.equal(run('aa.semanticAssessment.checks.filter(x=>x.level===4).length'),4);
+ assert.equal(run('JSON.stringify([state.currentTeacher.scores,state.currentTeacher.attachments,aa.results])'),prior);
+ for(const arr of [[chart],[report,monitoring],[chart,report],[chart.replace('تحسن ملحوظ','تراجع في الأداء'),report,monitoring],[chart,report.replace('ونتيجة التحسن (جيدة)','ومؤشر التحسن المتوقع'),monitoring],[chart,report,'خطة متابعة مقترحة للطلاب وتدوين للملاحظات.']]){
+  setup({c_improve_results:arr});run("aa=currentAnalysis(state.currentTeacher,cc);aa.semanticAssessment=materializeSemanticAssessmentV4(cc,raw,aa.results)");
+  assert.equal(run('cachedReconciliationWork(state.currentTeacher).length'),0);
+ }
+ setup({c_improve_results:[chart,report,monitoring]});run("aa=currentAnalysis(state.currentTeacher,cc);aa.semanticAssessment=materializeSemanticAssessmentV4(cc,raw,aa.results);state.currentTeacher.workflowStatus='approved'");
+ assert.equal(run('cachedReconciliationWork(state.currentTeacher).length'),0);
+});
