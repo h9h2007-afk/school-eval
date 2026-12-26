@@ -168,7 +168,7 @@ test('completed OpenAI record shows preliminary grades at top independently of o
  const r=fixture();
  for(const w of durable.secondWork(r))w.a.openaiSecondOpinion={sourceKey:sync.sourceKey(w.results),at:new Date().toISOString(),outcome:'needs-review'};
  r.advisoryQueue={state:'review',lastProvider:'openai',lastStatus:200,completed:4,newGrades:1,updatedAt:new Date().toISOString()};
- r.scores={};
+ r.scores={};r.openaiVisualTrial={state:'done',read:1,grades:0};
  const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8'),js=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(m=>m[1]).join('\n');
  let scrolled=0;const header={innerHTML:''},result={scrollIntoView(){scrolled++}},official={textContent:''};
  const ctx=vm.createContext({console,Intl,URL,Date,Response,Uint8Array,setTimeout,clearTimeout,window:{location:{origin:'https://fixture.invalid'},addEventListener(){}},document:{addEventListener(){},getElementById:()=>null,querySelector:()=>null},localStorage:{getItem(){return null},setItem(){}},fetch:()=>{throw Error('must not request another paid call')}});
