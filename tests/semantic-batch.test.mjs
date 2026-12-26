@@ -340,3 +340,23 @@ test('legacy year confirmation affects only the chosen editable record',()=>{
  const before=run('JSON.stringify(state.roster.map(x=>x.scores))');run("confirmLegacyAdvisoryYear('a')");
  assert.equal(run('state.roster[0].academicYear'),'1448هـ');assert.equal(run('state.currentTeacher.academicYear'),'1448هـ');assert.equal(run('state.roster[1].academicYear'),'');assert.equal(run('JSON.stringify(state.roster.map(x=>x.scores))'),before);
 });
+test('40 synthetic teachers × 11 criteria resume after provider outage without reading files or changing official grades',async()=>{
+ setup();batchSetup();ctx.data=fixtures;
+ run(`state.cloud.allowedTeacherIds=Array.from({length:40},(_,i)=>'test-'+i);
+ state.roster=state.cloud.allowedTeacherIds.map((id,i)=>{const r=newBlankTeacherRecord();r.id=id;r.waedTeacherId=id;r.name='Synthetic '+i;r.workflowStatus='draft';
+ for(const [cid,summaries] of Object.entries(data)){r.scores[cid]=i%5+1;r.attachments[cid]=summaries.map((_,j)=>({name:'synthetic '+j}));r.aiAnalyses[cid]={auditVersion:4,totalEvidence:summaries.length,results:summaries.map((summary,j)=>({name:'synthetic '+j,ok:true,visual:true,summary,score:null})),auditInput:{checks:[]},summary:'cached'};}return r;});
+ state.currentTeacher=JSON.parse(JSON.stringify(state.roster[0]));`);
+ assert.equal(run('batchViewRows().length'),40);
+ const frozen=run('JSON.stringify(state.roster.map(r=>[r.scores,r.attachments,Object.values(r.aiAnalyses).map(a=>a.results),r.workflowStatus]))');
+ let calls=0,failed=false;ctx.fetch=async(url,opts)=>{
+  const req=JSON.parse(opts.body);assert.equal(url,'/api/gemini');assert.equal(req.contents[0].parts.length,1);assert(!req.contents[0].parts[0].inlineData);
+  const items=JSON.parse(req.contents[0].parts[0].text.split('بيانات القراءة المحفوظة: ').pop());assert.equal(items.length,11);
+  calls++;if(calls===6&&!failed){failed=true;return new Response(JSON.stringify({error:{code:'PROVIDER_UNAVAILABLE'}}),{status:503});}
+  return new Response(JSON.stringify({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(response())}]}}]}),{status:200});
+ };
+ await run('runBatchAdvisory(true)');assert.equal(calls,6);assert.equal(run('batchRun.success'),55);
+ await run('runBatchAdvisory(true)');assert.equal(calls,41);
+ assert.equal(run('batchViewRows().reduce((n,r)=>n+r.complete,0)'),440);assert.equal(run('batchViewRows().reduce((n,r)=>n+r.graded,0)'),440);
+ assert.equal(run('JSON.stringify(state.roster.map(r=>[r.scores,r.attachments,Object.values(r.aiAnalyses).map(a=>a.results),r.workflowStatus]))'),frozen);
+ await run('runBatchAdvisory(true)');assert.equal(calls,41);
+});
