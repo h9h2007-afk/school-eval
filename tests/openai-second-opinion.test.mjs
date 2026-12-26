@@ -163,3 +163,19 @@ test('one confirmation from the selected teacher page queues OpenAI without synt
  assert.equal(calls[1].reviewTicket,'ticket');assert.equal(calls[1].record.id,r.id);
  assert.equal(r.advisoryQueue.state,'queued');
 });
+
+test('completed OpenAI record shows preliminary grades at top independently of official grades; action opens results without new paid request',async()=>{
+ const r=fixture();
+ for(const w of durable.secondWork(r))w.a.openaiSecondOpinion={sourceKey:sync.sourceKey(w.results),at:new Date().toISOString(),outcome:'needs-review'};
+ r.advisoryQueue={state:'review',lastProvider:'openai',lastStatus:200,completed:4,newGrades:1,updatedAt:new Date().toISOString()};
+ r.scores={};
+ const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8'),js=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(m=>m[1]).join('\n');
+ let scrolled=0;const header={innerHTML:''},result={scrollIntoView(){scrolled++}},official={textContent:''};
+ const ctx=vm.createContext({console,Intl,URL,Date,Response,Uint8Array,setTimeout,clearTimeout,window:{location:{origin:'https://fixture.invalid'},addEventListener(){}},document:{addEventListener(){},getElementById:()=>null,querySelector:()=>null},localStorage:{getItem(){return null},setItem(){}},fetch:()=>{throw Error('must not request another paid call')}});
+ vm.runInContext(js,ctx);ctx.fixture=r;ctx.document.getElementById=id=>id==='teacherAdvisorySummary'?header:id==='advisoryResultPanel'?result:id==='topScoreVal'?official:null;
+ vm.runInContext("state.cloud.token='synthetic';state.cloud.user={role:'principal'};state.cloud.scopeValidated=true;state.currentTeacher=fixture;state.roster=[fixture];state.activeTab='eval';renderTeacherAdvisoryHeader();",ctx);
+ assert.match(header.innerHTML,/٢ \/ ١١/);assert.match(header.innerHTML,/٣ \/ ٥/);
+ assert.match(header.innerHTML,/عرض نتيجة التقدير \(OpenAI\)/);assert.doesNotMatch(header.innerHTML,/disabled/);
+ assert.equal(vm.runInContext('computeSummary().rated',ctx),0);
+ await vm.runInContext('openTeacherAdvisoryAction()',ctx);assert.equal(scrolled,1);
+});
