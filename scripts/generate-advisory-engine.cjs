@@ -6,12 +6,13 @@ const out=["// Generated from index.html by scripts/generate-advisory-engine.cjs
 section('    const RUBRIC_SUMMARIES =','\n'),
 section('    function normalizeArabic(raw)','    function showToast'),
 section('    const SCORE_REQUIREMENTS=','    const RUBRIC_RESPONSE_SCHEMA='),
+section('    const RUBRIC_RESPONSE_SCHEMA=','    async function requestSemanticRubricOnce(work)'),
 section('    function advisory(a,c)','    function autoAdvisoryState'),
 "// The background caller independently excludes archived rows before invoking this engine.",
 "function isLocalArchived(){return false;}",
 "const {CRITERIA}=require('./leadership-scope.cjs');",
 "const TEACHER_CRITERIA=CRITERIA.map(([id,title,weight])=>({id,title,weight}));",
 section('    function cachedReconciliationWork(r)','    function reconcileAllCached()'),
-"module.exports={cachedReconciliationWork,displayAdvisory,currentAnalysis,materializeSemanticAssessmentV4,semanticSourceKey};",""].join('\n');
+"module.exports={cachedReconciliationWork,displayAdvisory,currentAnalysis,materializeSemanticAssessmentV4,semanticSourceKey,semanticCompleted,currentSemanticAssessment,buildRubricRequest,parseRubricReply};",""].join('\n');
 const file=path.join(root,'lib/advisory-engine.cjs');
 if(process.argv.includes('--check')){if(fs.readFileSync(file,'utf8')!==out)throw Error('Generated advisory engine is stale');}else fs.writeFileSync(file,out);

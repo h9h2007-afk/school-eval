@@ -31,5 +31,19 @@
         }
       ]
     }
-  ]
+  ],
+  "functions": {
+    "api/advisory-queue.js": {
+      "maxDuration": 60,
+      "experimentalTriggers": [
+        {
+          "type": "queue/v2beta",
+          "topic": "school-eval-advisory-v1",
+          "maxConcurrency": 1,
+          "maxDeliveries": 10,
+          "retryAfterSeconds": 180
+        }
+      ]
+    }
+  }
 }

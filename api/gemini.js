@@ -167,10 +167,16 @@ export default async function handler(req, res) {
     });
   }
 
+  return runProvider(geminiBody,res,{rubricSynthesis:req.headers['x-analysis-purpose']==='rubric-synthesis'&&!hasInlineImages(geminiBody.contents)});
+}
+
+// Internal provider entry only; the public route above still requires authentication.
+export async function runProvider(geminiBody,res,{rubricSynthesis=false,queued=false}={}){
+  const apiKeys=getConfiguredApiKeys();
+  if(!apiKeys.length)return res.status(502).json({error:{code:'PROVIDER_AUTH_FAILED'}});
   const requestStart = Date.now();
-  const totalBudgetMs = 52000;
+  const totalBudgetMs = queued?35000:52000;
   const containsImages = hasInlineImages(geminiBody.contents);
-  const rubricSynthesis=req.headers['x-analysis-purpose']==='rubric-synthesis'&&!containsImages;
 
   // ترتيب النماذج حسب السرعة وتوفر الحصص المستقلة، مع مهلة واقعية للصور والنصوص
   const imageModels = [
@@ -191,6 +197,10 @@ export default async function handler(req, res) {
     {name:'gemini-3.5-flash-lite',thinkingLevel:'low',timeoutMs:12000,retryOn503:false},
     {name:'gemini-3.8-flash',thinkingLevel:'low',timeoutMs:12000,retryOn503:false}
   ]:imageModels;
+  if(queued&&rubricSynthesis){
+    const fast=models.find(m=>m.name==='gemini-3.1-flash-lite');
+    models.splice(models.indexOf(fast),1);models.unshift(fast);
+  }
   function logRubric(status,model,finishReason,elapsedMs,replyText=''){
     if(!rubricSynthesis)return;
     let rows=null,checks=null;
@@ -210,7 +220,7 @@ export default async function handler(req, res) {
 
     for (const model of models) {
       const remainingMs = totalBudgetMs - (Date.now() - requestStart);
-      if (remainingMs < 5000) break;
+      if (remainingMs < 5000 || queued&&providerCalls>=2) break;
 
       // تخطي فوري للنموذج إذا استنفد حصته اليومية مؤخرًا على نفس المفتاح
       const cooldownKey = `${keyIdx}:${model.name}`;
@@ -225,7 +235,7 @@ export default async function handler(req, res) {
 
       for (let tryNum = 1; tryNum <= maxTries; tryNum++) {
         const tryRemainingMs = totalBudgetMs - (Date.now() - requestStart);
-        if (tryRemainingMs < 5000) break;
+        if (tryRemainingMs < 5000 || queued&&providerCalls>=2) break;
 
         const perModelTimeout = Math.min(model.timeoutMs, tryRemainingMs);
         const baseGenConfig = {
@@ -270,7 +280,7 @@ export default async function handler(req, res) {
             if(/schema/i.test(data?.error?.message||'')){delete cleanConfig.responseJsonSchema;delete cleanConfig.responseSchema;}
             const retryRemaining = totalBudgetMs - (Date.now() - requestStart);
             // Do not consume the entire route budget on a schema negotiation.
-            if (rubricSynthesis && retryRemaining < 5000) {
+            if (rubricSynthesis && (retryRemaining < 5000||queued&&providerCalls>=2)) {
               lastStatus=504;
               lastErrorMsg='انتهت مهلة خدمة التقدير';
               break;
@@ -372,6 +382,7 @@ export default async function handler(req, res) {
     proxyReached: true,
     version: PROXY_VERSION,
     attempts,
+    quota:sawDailyQuotaLimit,
     error: {
       code:providerAuthFailed?'PROVIDER_AUTH_FAILED':'PROVIDER_UNAVAILABLE',
       message: `تعذر الاستجابة من نماذج Gemini — التفاصيل: ${attempts.join(' | ') || lastErrorMsg}.${quotaHint}`

@@ -17,6 +17,8 @@ import leadershipScope from '../lib/leadership-scope.cjs';
 import continuity from '../lib/final-continuity.cjs';
 import advisorySync from '../lib/advisory-sync.cjs';
 import background from '../lib/advisory-background.cjs';
+import durable from '../lib/advisory-queue.cjs';
+import {QueueClient} from '@vercel/queue';
 import reviewReport from '../lib/review-report.cjs';
 import qrSvg from '../lib/qr.cjs';
 import draftSync from '../lib/draft-sync.cjs';
@@ -44,7 +46,7 @@ function normalizeSupabaseUrl(raw) {
   } catch (_) { return ''; }
 }
 
-function getEnvConfig() {
+export function getEnvConfig() {
   const supabaseUrl = normalizeSupabaseUrl(process.env.SUPABASE_URL);
   const serviceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
   const principalCode = (process.env.PRINCIPAL_CODE || '').trim();
@@ -286,7 +288,7 @@ function buildRecordDiffs(prevJson, nextJson) {
   return changes;
 }
 
-async function sbFetch(cfg, path, options = {}) {
+export async function sbFetch(cfg, path, options = {}) {
   const url = `${cfg.supabaseUrl}/rest/v1/${path}`;
   const res = await fetch(url, {
     ...options,
@@ -558,7 +560,7 @@ export default async function handler(req, res) {
     // Deputies never receive or modify records outside their current verified assignment.
     // Principal remains able to reconcile legacy unlinked records.
     let scope=null;
-    if(!isPrincipal&&['pull_all','upsert_record','change_status','delete_record','list_audit_logs','start_final_record','sync_advisory','save_review_session','teacher_report_link','review_report_state','sync_draft_scores'].includes(action))scope=teacherScopeIds(await readRoster(),session.role);
+    if(!isPrincipal&&['pull_all','upsert_record','change_status','delete_record','list_audit_logs','start_final_record','sync_advisory','enqueue_advisory','save_review_session','teacher_report_link','review_report_state','sync_draft_scores'].includes(action))scope=teacherScopeIds(await readRoster(),session.role);
     const inScope=row=>!scope||scope.has(getRecordTeacher(row));
     const getRow=async id=>(await sbFetch(cfg,'eval_records?id=eq.'+encodeURIComponent(id)+'&select=*&limit=1'))?.[0]||null;
     async function parentIsArchived(row){
@@ -606,8 +608,31 @@ export default async function handler(req, res) {
       await writeAuditLog(cfg,{recordId:row.id,recordName:row.teacher_name,action:'review_session',summary:'توثيق جلسة المراجعة وخطة التطوير المتفق عليها',changes:[],actorName:session.name,actorRole:session.role});
       return res.status(200).json({ok:true,record,version});
     }
-    if(action==='sync_advisory'){
-      const incoming=advisorySync.cleanPayload(body.record);
+    if(action==='cancel_advisory_queue'){
+      if(process.env.VERCEL_ENV!=='production')return res.status(503).json({ok:false,error:'تعمل قائمة التقدير في الإنتاج فقط.'});
+      const stage=body.stage==='final'?'final':'midyear',snapshot=await readRoster(),allowed=teacherScopeIds(snapshot,session.role);
+      const query=(path,options)=>sbFetch(cfg,path,options);
+      const rows=await query('eval_records?stage=eq.'+stage+'&select=*&limit=500');
+      if(!Array.isArray(rows)||rows.length>=500)return res.status(503).json({ok:false,error:'تعذر التحقق من جميع المهام.'});
+      let cancelled=0;
+      for(const row of rows){
+        if(!allowed.has(getRecordTeacher(row))||!durable.permittedRow(row,snapshot.year)||!durable.active(row.record_json?.advisoryQueue)||await durable.archived(query,row,snapshot.year))continue;
+        const r=row.record_json,q=r.advisoryQueue;
+        if(await durable.patchRecord(query,row,{...r,advisoryQueue:{...q,state:'cancelled',updatedAt:new Date().toISOString()}}))cancelled++;
+      }
+      return res.status(200).json({ok:true,cancelled});
+    }
+    if(action==='sync_advisory'||action==='enqueue_advisory'){
+      const enqueue=action==='enqueue_advisory';
+      if(enqueue&&process.env.VERCEL_ENV!=='production')return res.status(503).json({ok:false,error:'تعمل قائمة التقدير في الإنتاج فقط.'});
+      const incoming=advisorySync.cleanPayload(body.record,{allowPending:enqueue});
+      // Only the authenticated server can register jobs; client JSON never sets job metadata.
+      const admit=record=>enqueue?durable.makeJob(record,session.role,incoming):null;
+      const publish=async job=>{
+        if(!job)return false;
+        try{await new QueueClient().send(durable.TOPIC,{recordId:incoming.id,jobId:job.id},{idempotencyKey:job.id,retentionSeconds:259200});return true;}
+        catch(_){console.warn('advisory-queue delivery not confirmed');return false;}
+      };
       if(scope)assertTeacherScope(scope,incoming.waedTeacherId);
       else assertTeacherScope(teacherScopeIds(await readRoster(),session.role),incoming.waedTeacherId);
       const existing=await getRow(incoming.id);
@@ -626,14 +651,22 @@ export default async function handler(req, res) {
       if(existing){
         if(!inScope(existing)||getRecordTeacher(existing)!==incoming.waedTeacherId)return res.status(403).json({ok:false,error:'السجل خارج الصلاحية.'});
         if(existing.stage!==incoming.stage||normalizeYear(existing.record_json?.academicYear)!==year||advisorySync.frozen({...existing.record_json,workflowStatus:existing.workflow_status})||await parentIsArchived(existing))return res.status(409).json({ok:false,error:'السجل مقفل أو المرحلة أو العام غير مطابق.'});
+        if(enqueue){
+          if(!durable.permittedRow(existing,year))return res.status(409).json({ok:false,error:'السجل غير مؤهل للتقدير السحابي.'});
+          const peers=await sbFetch(cfg,'eval_records?stage=eq.'+encodeURIComponent(existing.stage)+'&record_json->>waedTeacherId=eq.'+encodeURIComponent(incoming.waedTeacherId)+'&select=id,record_json&limit=500');
+          if(!Array.isArray(peers)||peers.length>=500||peers.filter(r=>!normalizeYear(r.record_json?.academicYear)||normalizeYear(r.record_json?.academicYear)===year).length!==1)return res.status(409).json({ok:false,error:'توجد سجلات متكررة أو غير محددة العام؛ راجع الربط قبل الجدولة.'});
+        }
         const merged=advisorySync.mergeAdvisory(existing.record_json||{},incoming);
-        if(merged.changed){
+        const job=admit(merged.next),jobChanged=job&&job.id!==existing.record_json?.advisoryQueue?.id;
+        if(jobChanged)merged.next.advisoryQueue=job;
+        if(merged.changed||jobChanged){
           const version=Number(existing.version||1)+1;
           merged.next.version=version;
-          const saved=await sbFetch(cfg,'eval_records?id=eq.'+encodeURIComponent(incoming.id)+'&version=eq.'+encodeURIComponent(existing.version||1)+'&workflow_status=eq.'+encodeURIComponent(existing.workflow_status),{method:'PATCH',body:JSON.stringify({record_json:merged.next,version,last_modified_by:session.name,last_modified_role:session.role})});
+          const saved=await sbFetch(cfg,'eval_records?id=eq.'+encodeURIComponent(incoming.id)+'&version=eq.'+encodeURIComponent(existing.version||1)+'&workflow_status=eq.'+encodeURIComponent(existing.workflow_status)+'&updated_at=eq.'+encodeURIComponent(existing.updated_at),{method:'PATCH',body:JSON.stringify({record_json:merged.next,version,last_modified_by:session.name,last_modified_role:session.role})});
           if(!Array.isArray(saved)||saved.length!==1)return res.status(409).json({ok:false,error:'تغيّر السجل خلال المزامنة؛ أعد المحاولة.'});
         }
-        return res.status(200).json({ok:true,changed:merged.changed,conflicts:merged.conflicts,academicYear:incoming.academicYear,aiAnalyses:merged.next.aiAnalyses});
+        const deliveryConfirmed=enqueue&&job?await publish(job):false;
+        return res.status(200).json({ok:true,changed:merged.changed,conflicts:merged.conflicts,academicYear:incoming.academicYear,aiAnalyses:merged.next.aiAnalyses,...(enqueue?{advisoryQueue:merged.next.advisoryQueue||null,queued:!!job,deliveryConfirmed}: {})});
       }
       if(incoming.stage!=='midyear')return res.status(409).json({ok:false,error:'أنشئ سجل النهائي من المسار الرسمي قبل المزامنة.'});
       // No duplicate or cross-year records, and no official scores or signatures
@@ -644,9 +677,11 @@ export default async function handler(req, res) {
       const rosterTeacher=leadershipScope.directory(await specialtySnapshot(cfg,session.role),session.role).find(t=>t.id===incoming.waedTeacherId);
       if(!rosterTeacher)return res.status(403).json({ok:false,error:'المعلم غير موجود في دليل واعد ضمن صلاحيتك.'});
       const record={...incoming,name:rosterTeacher.name,subject:rosterTeacher.subjectSource!=='missing'?rosterTeacher.subject:'',academicYear:academicYear(),modelKey:'teacher',scores:{},reportIdentity:{},reportSignatures:{},midyearBaselines:{},workflowStatus:'draft',verifyCode,version:1};
+      const job=admit(record);if(job)record.advisoryQueue=job;
       const saved=await sbFetch(cfg,'eval_records?on_conflict=id',{method:'POST',prefer:'resolution=ignore-duplicates,return=representation',body:JSON.stringify({id:record.id,teacher_name:record.name,subject:record.subject,model_key:'teacher',stage:'midyear',workflow_status:'draft',verify_code:verifyCode,weighted_score:0,rating_band:'غير مقيم بعد',version:1,record_json:record,last_modified_by:session.name,last_modified_role:session.role})});
       if(!Array.isArray(saved)||saved.length!==1)return res.status(409).json({ok:false,error:'تعارض سجل سحابي؛ أعد المزامنة.'});
-      return res.status(200).json({ok:true,changed:Object.keys(record.aiAnalyses).length,conflicts:[],academicYear:record.academicYear,aiAnalyses:record.aiAnalyses});
+      const deliveryConfirmed=enqueue&&job?await publish(job):false;
+      return res.status(200).json({ok:true,changed:Object.keys(record.aiAnalyses).length,conflicts:[],academicYear:record.academicYear,aiAnalyses:record.aiAnalyses,...(enqueue?{advisoryQueue:record.advisoryQueue||null,queued:!!job,deliveryConfirmed}: {})});
     }
     if(action==='start_final_record'){
       const parent=await getRow(String(body.parentRecordId||''));
@@ -760,6 +795,8 @@ export default async function handler(req, res) {
       if(reviewReport.isMid(existing)&&reviewReport.valid(existing)&&Number(incoming.version)!==Number(existing.version))return res.status(409).json({ok:false,error:'تغيرت نسخة السجل المراجع؛ حدّث حالة التقرير أولًا.'});
       if(reviewReport.isMid(existing)&&['submitted','approved'].includes(existing.workflow_status))return res.status(409).json({ok:false,error:'السجل مقفل بعد الإرسال؛ أعده للمراجعة قبل التعديل.'});
       const cleanedJson = stripHeavyBase64(incoming);
+      delete cleanedJson.advisoryQueue;
+      if(existing?.record_json?.advisoryQueue)cleanedJson.advisoryQueue=existing.record_json.advisoryQueue;
       // Older clients and locked records must not discard the separate
       // reference inventory. It is never part of a visual evidence result.
       const oldRefs=existing?.record_json?.waedReferenceSnapshot;
@@ -818,6 +855,12 @@ export default async function handler(req, res) {
         const prior=existing.record_json||{};
         for(const [cid,a] of Object.entries(prior.aiAnalyses||{})){
           const current=cleanedJson.aiAnalyses?.[cid],oldVersion=a?.semanticAssessment?.version,newVersion=current?.semanticAssessment?.version;
+          // Keep the raw source of an explicitly queued criterion if a legacy
+          // client saves the same files without their reading summaries.
+          if(durable.active(prior.advisoryQueue)&&prior.advisoryQueue.sources?.[cid]&&a?.results?.length&&!current?.results?.length&&advisorySync.fileKey(prior.attachments?.[cid])===advisorySync.fileKey(cleanedJson.attachments?.[cid])){
+            if(advisorySync.frozen(cleanedJson))return res.status(409).json({ok:false,error:'اسحب القراءة المحفوظة قبل توقيع السجل.'});
+            cleanedJson.aiAnalyses={...(cleanedJson.aiAnalyses||{}),[cid]:a};continue;
+          }
           if(![4,5,6,7,8].includes(oldVersion)||advisorySync.fileKey(prior.attachments?.[cid])!==advisorySync.fileKey(cleanedJson.attachments?.[cid])||
             current?.results?.length&&advisorySync.sourceKey(current.results)!==advisorySync.sourceKey(a.results)||newVersion>=oldVersion)continue;
           if(advisorySync.frozen(cleanedJson))return res.status(409).json({ok:false,error:'استرشاد السجل السحابي أحدث من النسخة الموقعة؛ اسحب السجل قبل التحديث.'});
@@ -858,7 +901,7 @@ export default async function handler(req, res) {
         last_modified_role: session.role
       };
 
-      if(reviewReport.isMid(existing)){
+      if(reviewReport.isMid(existing)||existing?.record_json?.advisoryQueue){
         const saved=await sbFetch(cfg,'eval_records?id=eq.'+encodeURIComponent(existing.id)+'&version=eq.'+existing.version+'&workflow_status=eq.'+existing.workflow_status,{method:'PATCH',prefer:'return=representation',body:JSON.stringify(rowPayload)});
         if(!saved?.length)return res.status(409).json({ok:false,error:'تغيرت نسخة السحابة؛ اسحب السجل قبل التعديل.'});
       }else await sbFetch(cfg, 'eval_records?on_conflict=id', {
