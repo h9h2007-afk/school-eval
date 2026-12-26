@@ -46,3 +46,16 @@ test('concurrent revision or newly archived parent cannot be overwritten',async(
 test('no cached reading or changed file name remains ungraded, never a default score',()=>{
  const r=row().record_json;r.attachments.c_parents[0].name='replacement';assert.equal(bg.reconcileRecord(r).changed,0);
 });
+test('cloud recovers peer observation from cached draft only, preserves attachments and official score',async()=>{
+ const r=row(),id='c_plc',c={id};
+ const results=[{name:'synthetic peer visit',ok:true,visual:true,summary:'يوضح الشاهد قيام المعلم بزيارة تبادلية لزميل وتوثيق تبادل الملاحظات والتغذية الراجعة حول سير الحصة وأساليب التدريس. لا يثبت الشاهد تكرار هذه العملية بانتظام.'}];
+ r.record_json.attachments={[id]:results.map(r=>({name:r.name}))};
+ r.record_json.scores={[id]:5};r.record_json.aiAnalyses={[id]:{totalEvidence:1,results,semanticAssessment:engine.materializeSemanticAssessmentV4(c,{criterionId:id,proposal:0,reason:'needs review',checks:[]},results),summary:'cached'}};
+ const before=structuredClone(r);const settled=bg.reconcileRecord(r.record_json);
+ assert.equal(settled.changed,1);assert.equal(settled.next.aiAnalyses[id].semanticAssessment.version,7);
+ assert.equal(settled.next.aiAnalyses[id].suggestedScore,3);assert.equal(engine.displayAdvisory(settled.next,settled.next.aiAnalyses[id],c).kind,'provisional');
+ assert.deepEqual(settled.next.scores,before.record_json.scores);assert.deepEqual(settled.next.attachments,before.record_json.attachments);assert.deepEqual(settled.next.aiAnalyses[id].results,results);
+ assert.equal(bg.reconcileRecord(settled.next).changed,0);
+ assert.equal(bg.reconcileRecord({...r.record_json,workflowStatus:'submitted'}).changed,0);
+ assert.equal(bg.reconcileRecord({...r.record_json,workflowStatus:'approved'}).changed,0);
+});
