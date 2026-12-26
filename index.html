@@ -262,6 +262,7 @@
     </aside>
     <main class="workspace">
       <section class="hero"><div><div class="hero-kicker">الأداء الوظيفي · النمو المهني</div><h2>لوحة تقييم المعلم</h2><p>استيراد الشواهد من واعد، مراجعة عناصر الأداء، وإعداد خطة تطوير فردية.</p></div><div class="hero-score"><small>الدرجة الرسمية المدخلة</small><strong id="topScoreVal">غير مكتمل</strong><span id="topBandVal">غير مقيم بعد</span><small id="topCountsVal">قوة: 0 • فجوات: 0</small></div></section>
+      <section class="card advisory-overview" id="teacherAdvisorySummary" aria-label="ملخص الدرجات الاسترشادية للمعلم"></section>
       <section class="teacher-card card"><h2>بيانات المعلم</h2>
         <div class="teacher-fields">
           <label>اسم المعلم<input id="teacherNameInput" type="text" placeholder="اسم المعلم / شاغل الوظيفة..." /></label>
@@ -382,7 +383,7 @@
   <script src="/review-ui.js"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.39-simple-advisory';
+    const BUILD_VERSION = 'v2.40-visible-advisory';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -1752,6 +1753,30 @@
       return { score: total, attainmentPct, rated, strengths, gaps, band, bandCls };
     }
 
+    function teacherAdvisoryAction(r){
+      const summary=batchRecordSummary(r);
+      if(queueActive(r))return {label:'متابعة نتيجة OpenAI',note:'التقدير جارٍ؛ تُحدّث النتائج تلقائيًا.',mode:'track'};
+      if(batchRecordInScope(r)&&!summary.locked&&summary.secondOpinion>0)return {label:'استكمال الدرجات الاسترشادية (OpenAI)',note:summary.secondOpinion+' عنصر جاهز للتقدير من القراءات المحفوظة.',mode:'start'};
+      const note=summary.locked?'السجل مقفل؛ تُعرض النتائج المحفوظة فقط.':summary.read===0?'لا توجد قراءات بصرية محفوظة جاهزة للتقدير.':summary.graded===TEACHER_CRITERIA.length?'جميع الدرجات الاسترشادية متوفرة.':r.advisoryQueue?.lastProvider==='openai'&&r.advisoryQueue?.lastStatus===200?'اكتمل طلب OpenAI؛ العناصر المتبقية تحتاج سندًا إضافيًا. لا حاجة لإعادة الطلب.':!batchRecordInScope(r)?'سجّل الدخول بالحساب المخوّل للاستكمال.':'لا توجد عناصر جديدة مؤهلة للتقدير الآن.';
+      return {label:'عرض نتيجة التقدير (OpenAI)',note,mode:'view'};
+    }
+    function renderTeacherAdvisoryHeader(){
+      const host=document.getElementById('teacherAdvisorySummary'),r=state.currentTeacher;if(!host||!r)return;
+      const a=batchRecordSummary(r),action=teacherAdvisoryAction(r),n=reportNumber,h=escapeHtml;
+      const graded=a.criteria.filter(c=>c.score!=null),ungradedRead=a.criteria.filter(c=>c.read&&c.score==null).length;
+      host.innerHTML='<div class="advisory-overview-title flex-wrap"><div><strong>الدرجات الاسترشادية المتاحة — '+h(r.name||'اختر معلمًا')+'</strong><p class="text-sm">مستقلة عن الدرجة الرسمية المدخلة أعلاه</p></div><div class="text-sm font-bold" role="status">'+n(a.graded)+' / '+n(TEACHER_CRITERIA.length)+' • '+n(a.supported)+' مدعومة • '+n(a.provisional)+' أولية</div></div>'+
+        (graded.length?'<div class="advisory-grid">'+graded.map(c=>'<div class="advisory-cell '+(c.kind==='supported'?'advisory-good':'advisory-provisional')+'"><small>'+h(c.title)+'</small><strong>'+n(c.score)+' / ٥</strong><small>'+(c.kind==='supported'?'مدعومة':'أولية للمناقشة')+'</small></div>').join('')+'</div>':'<p>لا توجد درجات استرشادية محفوظة بعد.</p>')+
+        '<div class="flex gap-2 flex-wrap items-center mt-3"><button type="button" class="primary-button" onclick="openTeacherAdvisoryAction()">'+h(action.label)+'</button><span class="text-sm">'+h(action.note)+' • '+n(ungradedRead)+' مقروء بلا درجة • '+n(TEACHER_CRITERIA.length-a.read)+' بلا قراءة بصرية</span></div>';
+    }
+    async function openTeacherAdvisoryAction(){
+      const r=state.currentTeacher,action=teacherAdvisoryAction(r);
+      if(action.mode==='start')return previewOpenAITrial('second-opinion',r);
+      if(action.mode==='track')await refreshDurableQueue(true);
+      if(state.currentTeacher!==r)return;
+      if(state.activeTab!=='eval')switchTab('eval');
+      document.getElementById('advisoryResultPanel')?.scrollIntoView?.({block:'start',behavior:'smooth'});
+      showToast(action.note,'info');
+    }
     function syncTopSummary() {
       const res = computeSummary();
       const bars = document.getElementById('performanceBars');
@@ -1779,6 +1804,7 @@
       setTxt('topScoreVal', res.rated === TEACHER_CRITERIA.length ? `${res.score.toFixed(2)} / 5.00` : `غير مكتمل (${res.rated}/${TEACHER_CRITERIA.length})`);
       setTxt('topBandVal', res.band);
       setTxt('topCountsVal', `قوة: ${res.strengths} • فجوات: ${res.gaps}`);
+      renderTeacherAdvisoryHeader();
       applySavedLogoState();
       setTxt('buildVersionBadge', `🏷️ ${BUILD_VERSION} (${BUILD_REF_COMMIT})`);
       syncCloudBadges();
@@ -3245,6 +3271,7 @@
       const root = document.getElementById('tabContent');
       const r = state.currentTeacher;
       if (!root || !r) return;
+      renderTeacherAdvisoryHeader();
       document.querySelector('main.workspace')?.classList.toggle('leadership-active',['leadership','batch'].includes(state.activeTab));
       const labels={batch:['التقدير الجماعي والرقابة','استكمال القراءات المحفوظة ومراجعة توزيع الدرجات'],leadership:['مركز قيادة الأداء الوظيفي','متابعة الإنجاز والفجوات على نطاق المعلمين المخوّل'],eval:['التقييم والشواهد','مراجعة المعايير الوزارية الأحد عشر'],gaps:['الفجوات والتميز','مراجعة نقاط القوة وفرص التطوير'],idp:['خطة التطوير الفردية','أهداف تطويرية مرتبطة بالمعايير']};
       const view=labels[state.activeTab]||labels.eval;
@@ -3373,15 +3400,15 @@
             <button type="button" onclick="analyzeAllCriteria()" ${activeAnalysis||advisoryReadOnly(r)?'disabled':''} class="px-4 py-2 rounded-xl bg-indigo-600 text-white font-bold disabled:opacity-50">🔬 إعادة تحليل جميع العناصر</button>
             <button type="button" onclick="analyzeMissingCriteria()" ${activeAnalysis||advisoryReadOnly(r)?'disabled':''} class="px-3 py-2 rounded-xl bg-teal-700 text-white font-bold disabled:opacity-50">استكمال التحليل الناقص</button>
             <button type="button" onclick="switchTab('batch')" class="px-3 py-2 rounded-xl bg-emerald-800 text-white font-bold">التقدير الجماعي والرقابة</button>
-            <button type="button" onclick="previewOpenAITrial('second-opinion',state.currentTeacher)" ${activeAnalysis||advisoryCloudRunning||durableBusy||!batchRecordInScope(r)||advisoryReadOnly(r)||queueActive(r)||!batchRecordSummary(r).secondOpinion?'disabled':''} class="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold disabled:opacity-50">استكمال الدرجات الاسترشادية (OpenAI)</button>
+            <button type="button" onclick="openTeacherAdvisoryAction()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold">${escapeHtml(teacherAdvisoryAction(r).label)}</button>
             <button type="button" onclick="reAuditScores()" ${activeAnalysis||advisoryReadOnly(r)?'disabled':''} class="px-3 py-2 rounded-xl bg-slate-700 text-white font-bold disabled:opacity-50">التقدير من القراءات المحفوظة (Gemini)</button>
             ${activeAnalysis?'<button type="button" onclick="stopAnalysis()" class="px-3 py-2 rounded-xl bg-amber-700 text-white">إيقاف التحليل</button>':''}
-            <span>الدرجة الاسترشادية الموزونة: ${aiWeighted} ${aiConfidence!==null?' • مؤشر السند الموزون: '+aiConfidence+'%':''} • للمناقشة فقط، مستقلة عن التقييم الرسمي.</span>
+            <span>المجموع الاسترشادي المدعوم (عند اكتمال ١١ عنصرًا): ${aiWeighted} ${aiConfidence!==null?' • مؤشر السند الموزون: '+aiConfidence+'%':''} • للمناقشة فقط، مستقلة عن التقييم الرسمي.</span>
           </div>
           ${r.advisoryQueue?'<div class="w-full bg-slate-700 rounded-lg p-2" role="status">'+escapeHtml(queueLabel(r))+' • '+(r.advisoryQueue.completed||0)+' من '+(r.advisoryQueue.total||0)+(r.advisoryQueue.newGrades!=null?' • درجات مضافة: '+r.advisoryQueue.newGrades:'')+' <button class="underline" onclick="refreshDurableQueue(true)">تحديث</button></div>':''}
           ${durableStatus&&state.activeTab==='eval'?'<p class="w-full" role="status">'+escapeHtml(durableStatus)+'</p>':''}
           ${activeAnalysis?'<div class="w-full"><p id="analysisProgress" role="status" class="mb-1"></p><div class="h-2 rounded bg-slate-700"><div id="analysisBar" class="h-2 rounded bg-emerald-400" style="width:0%"></div></div></div>':''}
-          <div class="advisory-overview w-full"><div class="advisory-overview-title"><strong>الدرجات الاسترشادية التلقائية</strong><span>تم تحليل ${analyzedLevels.length} من 11 • درجة مدعومة ${aiLevels.length} من 11 • أولية ${provisionalLevels.length} • تقدير موحد ${synthesizedLevels.length}/${analyzedLevels.length}</span></div><div class="advisory-grid">${TEACHER_CRITERIA.map(c=>{const x=autoAdvisoryState(r,c);return `<div class="advisory-cell ${x.cls}"><small>${escapeHtml(c.title)}</small><strong>${x.label}</strong><small>${x.note}</small></div>`;}).join('')}</div><p>${(useLegacyAdvisory(r)||useVersionFive(r)||useVersionSix(r)||useVersionSeven(r)||useVersionEight(r))?'تم حفظ منهجية الاسترشاد السابقة لهذا التقرير الموقّع أو المعتمد؛ لا يعاد احتسابه حفاظًا على النسخة السابقة.':'التقدير الدلالي المتقدم يراجع معنى الشواهد مع وصف الدليل، ويميّز وثيقة الخطة عن التنفيذ والأثر. يُحفظ لكل معيار، ويستكمل فقط ما ينقص. الدرجة الأولية اقتراح للمناقشة وتظهر مع سندها وما ينقصها؛ لا تدخل في المجموع. الشرطة تعني أن لا درجة قابلة للاقتراح، لا أن الأداء صفر. الدرجات الرسمية مستقلة. لاستكمال الدرجات من القراءات السابقة اضغط زر الاستكمال؛ لا تُعاد قراءة الملفات.'}</p></div>
+          <div class="advisory-overview w-full" id="advisoryResultPanel"><div class="advisory-overview-title"><strong>الدرجات الاسترشادية التلقائية</strong><span>تم تحليل ${analyzedLevels.length} من 11 • درجة مدعومة ${aiLevels.length} من 11 • أولية ${provisionalLevels.length} • تقدير موحد ${synthesizedLevels.length}/${analyzedLevels.length}</span></div><div class="advisory-grid">${TEACHER_CRITERIA.map(c=>{const x=autoAdvisoryState(r,c);return `<div class="advisory-cell ${x.cls}"><small>${escapeHtml(c.title)}</small><strong>${x.label}</strong><small>${x.note}</small></div>`;}).join('')}</div><p>${(useLegacyAdvisory(r)||useVersionFive(r)||useVersionSix(r)||useVersionSeven(r)||useVersionEight(r))?'تم حفظ منهجية الاسترشاد السابقة لهذا التقرير الموقّع أو المعتمد؛ لا يعاد احتسابه حفاظًا على النسخة السابقة.':'التقدير الدلالي المتقدم يراجع معنى الشواهد مع وصف الدليل، ويميّز وثيقة الخطة عن التنفيذ والأثر. يُحفظ لكل معيار، ويستكمل فقط ما ينقص. الدرجة الأولية اقتراح للمناقشة وتظهر مع سندها وما ينقصها؛ لا تدخل في المجموع. الشرطة تعني أن لا درجة قابلة للاقتراح، لا أن الأداء صفر. الدرجات الرسمية مستقلة. لاستكمال الدرجات من القراءات السابقة اضغط زر الاستكمال؛ لا تُعاد قراءة الملفات.'}</p></div>
           <div class="w-full text-slate-200">مؤشر سند التحليل = 90 × نسبة الشروط المدعومة × نسبة القراءة البصرية، بحد أقصى 60 عند الاعتماد على شاهد واحد. ليس احتمال صحة الدرجة. لا تتحول الدرجات الأولية إلى تقييم رسمي.</div><div class="font-bold">🧾 ورقة التحقق البصري (A4): العناصر المحللة ذكيًا ${analyzedLevels.length} من ${TEACHER_CRITERIA.length}</div>
           <div class="text-emerald-300">إجمالي الشواهد المصنّفة: ${Object.values(r.attachments || {}).reduce((acc, arr) => acc + (Array.isArray(arr) ? arr.length : 0), 0)} • بانتظار التصنيف: ${unmatchedList.length}</div>
         </div>
