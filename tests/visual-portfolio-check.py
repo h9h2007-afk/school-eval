@@ -150,5 +150,27 @@ with sync_playwright() as p:
     info=subprocess.check_output(['pdfimages','-list',str(orientation_pdf)],text=True)
     assert len([line for line in info.splitlines() if 'jpeg' in line])==4,info
     print('PASS automatic rotated text, natural landscape, manual scan rotation, actual PDF')
+    # Ministry models must work on the reported edge case: 39 attachments,
+    # 11 criteria covered, no official grades. No evidence URLs or AI calls.
+    page.emulate_media(media='screen')
+    page.evaluate("""() => {closeModal('reportModal');const r=newBlankTeacherRecord();r.id='ministry-fixture';r.name='معلم افتراضي';r.subject='التاريخ';r.scores={};r.attachments=Object.fromEntries(TEACHER_CRITERIA.map((c,i)=>[c.id,Array.from({length:i<6?4:3},(_,j)=>({name:'شاهد اصطناعي '+j}))]));state.currentTeacher=r;state.roster=[r];syncTopSummary();openReport();}""")
+    before=q("()=>JSON.stringify(state.currentTeacher)")
+    for mode in ['development','gap-plan','teacher-feedback']:
+        page.select_option('#reportMode',mode)
+        if mode=='development':
+            assert q("()=>document.querySelectorAll('#reportPaper .ministry-plan-card').length===11&&document.querySelector('#reportPaper').textContent.includes('ص ٦٧–٦٨')")
+        elif mode=='gap-plan':
+            assert q("()=>document.querySelectorAll('#reportPaper .ministry-plan-card').length===11&&document.querySelector('#reportPaper').textContent.includes('ص ١١')")
+        else:
+            assert q("()=>document.querySelector('#reportPaper').textContent.includes('٣٩')&&!document.querySelector('#reportPaper').textContent.includes('سند الآلة')&&!document.querySelector('#reportPaper').textContent.includes('القراءات الناجحة')")
+        page.emulate_media(media='print')
+        dest=out/('ministry-'+mode+'.pdf');page.pdf(path=str(dest),print_background=True,prefer_css_page_size=True)
+        info=subprocess.check_output(['pdfinfo',str(dest)],text=True)
+        print('MINISTRY',mode,next(x for x in info.splitlines() if x.startswith('Pages:')))
+        pg=int(next(x.split(':')[1] for x in info.splitlines() if x.startswith('Pages:')))
+        assert 1<=pg<=15,info
+        page.emulate_media(media='screen')
+    assert q("()=>JSON.stringify(state.currentTeacher)")==before
+    print('PASS Ministry p.11 and p.67–68 PDFs and teacher-facing draft, 39 evidence items, no official grade')
     assert not errors,errors
     print('PDF output',out)
