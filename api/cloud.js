@@ -16,6 +16,7 @@ import crypto from 'node:crypto';
 import leadershipScope from '../lib/leadership-scope.cjs';
 import continuity from '../lib/final-continuity.cjs';
 import advisorySync from '../lib/advisory-sync.cjs';
+import advisoryEngine from '../lib/advisory-engine.cjs';
 import background from '../lib/advisory-background.cjs';
 import durable from '../lib/advisory-queue.cjs';
 import fallback from '../lib/openai-fallback.cjs';
@@ -563,7 +564,7 @@ export default async function handler(req, res) {
     // Deputies never receive or modify records outside their current verified assignment.
     // Principal remains able to reconcile legacy unlinked records.
     let scope=null;
-    if(!isPrincipal&&['pull_all','upsert_record','change_status','delete_record','list_audit_logs','start_final_record','sync_advisory','enqueue_advisory','preview_openai_advisory','preview_openai_visual','run_openai_visual','save_review_session','teacher_report_link','review_report_state','sync_draft_scores'].includes(action))scope=teacherScopeIds(await readRoster(),session.role);
+    if(!isPrincipal&&['pull_all','upsert_record','change_status','delete_record','list_audit_logs','start_final_record','sync_advisory','enqueue_advisory','preview_openai_advisory','preview_openai_visual','run_openai_visual','save_review_session','teacher_report_link','review_report_state','sync_draft_scores','confirm_partial_execution'].includes(action))scope=teacherScopeIds(await readRoster(),session.role);
     const inScope=row=>!scope||scope.has(getRecordTeacher(row));
     const getRow=async id=>(await sbFetch(cfg,'eval_records?id=eq.'+encodeURIComponent(id)+'&select=*&limit=1'))?.[0]||null;
     async function parentIsArchived(row){
@@ -630,6 +631,22 @@ export default async function handler(req, res) {
         if(await durable.patchRecord(query,row,{...r,advisoryQueue:{...q,state:'cancelled',updatedAt:new Date().toISOString()}}))cancelled++;
       }
       return res.status(200).json({ok:true,cancelled});
+    }
+    // Explicit evaluator attestation; never a provider call or official degree.
+    if(action==='confirm_partial_execution'){
+      const row=await getRow(String(body.recordId||''));
+      if(!row)return res.status(404).json({ok:false,error:'احفظ سجل المعلم في السحابة أولًا.'});
+      const snapshot=await readRoster();
+      assertTeacherScope(teacherScopeIds(snapshot,session.role),getRecordTeacher(row));
+      if(!durable.permittedRow(row,academicYear())||await parentIsArchived(row))return res.status(409).json({ok:false,error:'السجل مقفل أو غير مطابق للعام الحالي.'});
+      const r=row.record_json;
+      if(durable.active(r.advisoryQueue)||r.openaiVisualTrial?.state==='running'&&Date.now()-Date.parse(r.openaiVisualTrial.at)<90000)return res.status(409).json({ok:false,error:'انتظر انتهاء التقدير الجاري.'});
+      const version=Number(row.version)+1;
+      const next=advisoryEngine.preparePartialConfirmation(r,body,session,version);
+      const saved=await sbFetch(cfg,'eval_records?id=eq.'+encodeURIComponent(row.id)+'&version=eq.'+row.version+'&workflow_status=eq.'+encodeURIComponent(row.workflow_status)+'&updated_at=eq.'+encodeURIComponent(row.updated_at),{method:'PATCH',prefer:'return=representation',body:JSON.stringify({record_json:{...next,version},version,last_modified_by:session.name,last_modified_role:session.role})});
+      if(!Array.isArray(saved)||saved.length!==1)return res.status(409).json({ok:false,error:'تغيّر السجل؛ حدّث الصفحة وأعد التحقق.'});
+      await writeAuditLog(cfg,{recordId:row.id,recordName:row.teacher_name,action:body.confirm?'confirm_partial_execution':'revoke_partial_execution',summary:body.confirm?'تحقق المقوّم من شروط المستوى الثالث لشاهد جزئي؛ استرشاد فقط':'إلغاء تحقق المقوّم من الشاهد الجزئي',changes:[{field:body.criterionId,from:body.confirm?null:'مؤكد',to:body.confirm?'مؤكد':null}],actorName:session.name,actorRole:session.role});
+      return res.status(200).json({ok:true,record:saved[0].record_json});
     }
     // Original evidence is sent only after a single explicit, local privacy review.
     // A CAS reservation prevents duplicate paid attempts and races with other providers.
@@ -850,6 +867,9 @@ export default async function handler(req, res) {
       if(reviewReport.isMid(existing)&&['submitted','approved'].includes(existing.workflow_status))return res.status(409).json({ok:false,error:'السجل مقفل بعد الإرسال؛ أعده للمراجعة قبل التعديل.'});
       const cleanedJson = stripHeavyBase64(incoming);
       delete cleanedJson.openaiVisualTrial;
+      // Never trust a client-created confirmation; dedicated authenticated endpoint is sole writer.
+      delete cleanedJson.advisoryConfirmations;delete cleanedJson.advisoryConfirmationRevision;
+      if(existing?.record_json?.advisoryConfirmationRevision){cleanedJson.advisoryConfirmations=existing.record_json.advisoryConfirmations||{};cleanedJson.advisoryConfirmationRevision=existing.record_json.advisoryConfirmationRevision;}
       for(const a of Object.values(cleanedJson.aiAnalyses||{}))if(a&&typeof a==='object')delete a.openaiVisual;
       if(existing?.record_json?.openaiVisualTrial)cleanedJson.openaiVisualTrial=existing.record_json.openaiVisualTrial;
       if(existing?.record_json?.openaiVisualTrial?.state==='running'&&Date.now()-Date.parse(existing.record_json.openaiVisualTrial.at)<90000)return res.status(409).json({ok:false,error:'القراءة البصرية جارية؛ انتظر انتهاءها.'});
@@ -967,7 +987,7 @@ export default async function handler(req, res) {
         last_modified_role: session.role
       };
 
-      if(reviewReport.isMid(existing)||existing?.record_json?.advisoryQueue||existing?.record_json?.openaiVisualTrial){
+      if(reviewReport.isMid(existing)||existing?.record_json?.advisoryQueue||existing?.record_json?.openaiVisualTrial||existing?.record_json?.advisoryConfirmationRevision){
         const saved=await sbFetch(cfg,'eval_records?id=eq.'+encodeURIComponent(existing.id)+'&version=eq.'+existing.version+'&workflow_status=eq.'+existing.workflow_status,{method:'PATCH',prefer:'return=representation',body:JSON.stringify(rowPayload)});
         if(!saved?.length)return res.status(409).json({ok:false,error:'تغيرت نسخة السحابة؛ اسحب السجل قبل التعديل.'});
       }else await sbFetch(cfg, 'eval_records?on_conflict=id', {
