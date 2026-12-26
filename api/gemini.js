@@ -13,7 +13,7 @@ import leadershipScope from '../lib/leadership-scope.cjs';
 const {verifyRequestSession,safeEqual}=leadershipScope;
 
 export const maxDuration = 60;
-const PROXY_VERSION = 'evidence-quality-v10';
+const PROXY_VERSION = 'evidence-quality-v11';
 
 // ذاكرة مؤقتة داخل الحاوية لتخطي النماذج التي استنفدت حصتها اليومية (429 Daily) فورًا
 const dailyQuotaCooldown = new Map();
@@ -185,10 +185,11 @@ export default async function handler(req, res) {
   // than the minimum-image-reading configuration. Keep the existing models
   // as bounded fallbacks; no new provider or credential is introduced.
   const models=rubricSynthesis?[
-    {name:'gemini-3.6-flash',thinkingLevel:'medium',timeoutMs:32000,retryOn503:false},
-    {name:'gemini-3.5-flash-lite',thinkingLevel:'low',timeoutMs:24000,retryOn503:false},
-    {name:'gemini-3.1-flash-lite',thinkingLevel:'low',timeoutMs:22000,retryOn503:false},
-    {name:'gemini-3.8-flash',thinkingLevel:'low',timeoutMs:26000,retryOn503:false}
+    {name:'gemini-3.6-flash',thinkingLevel:'medium',timeoutMs:14000,retryOn503:false},
+    // Production telemetry shows this fallback returning all 11 rows in 5–10s.
+    {name:'gemini-3.1-flash-lite',thinkingLevel:'low',timeoutMs:18000,retryOn503:false},
+    {name:'gemini-3.5-flash-lite',thinkingLevel:'low',timeoutMs:12000,retryOn503:false},
+    {name:'gemini-3.8-flash',thinkingLevel:'low',timeoutMs:12000,retryOn503:false}
   ]:imageModels;
   function logRubric(status,model,finishReason,elapsedMs,replyText=''){
     if(!rubricSynthesis)return;
@@ -201,6 +202,7 @@ export default async function handler(req, res) {
   let lastStatus = 500;
   let lastErrorMsg = 'فشل الاتصال بنماذج الذكاء الاصطناعي';
   let sawDailyQuotaLimit = false;
+  let providerCalls = 0;
 
   for (let keyIdx = 0; keyIdx < apiKeys.length; keyIdx++) {
     const apiKey = apiKeys[keyIdx];
@@ -250,6 +252,7 @@ export default async function handler(req, res) {
         };
 
         try {
+          providerCalls++;
           let { response, data, elapsedMs } = await callSingleGeminiModel(
             apiKey,
             model.name,
@@ -265,7 +268,15 @@ export default async function handler(req, res) {
             const cleanConfig = { ...baseGenConfig };
             delete cleanConfig.mediaResolution;
             if(/schema/i.test(data?.error?.message||'')){delete cleanConfig.responseJsonSchema;delete cleanConfig.responseSchema;}
-            const retryTimeout = Math.max(5000, totalBudgetMs - (Date.now() - requestStart));
+            const retryRemaining = totalBudgetMs - (Date.now() - requestStart);
+            // Do not consume the entire route budget on a schema negotiation.
+            if (rubricSynthesis && retryRemaining < 5000) {
+              lastStatus=504;
+              lastErrorMsg='انتهت مهلة خدمة التقدير';
+              break;
+            }
+            const retryTimeout = rubricSynthesis ? Math.min(6000,retryRemaining) : Math.max(5000,retryRemaining);
+            providerCalls++;
             ({ response, data, elapsedMs } = await callSingleGeminiModel(
               apiKey,
               model.name,
@@ -336,7 +347,7 @@ export default async function handler(req, res) {
           break;
         } catch (err) {
           const isAbort = err.name === 'AbortError';
-          lastStatus = isAbort ? 504 : 500;
+          lastStatus = isAbort ? 504 : (rubricSynthesis ? 503 : 500);
           logRubric(lastStatus,model.name,isAbort?'TIMEOUT':'NETWORK_ERROR',Math.round(perModelTimeout));
           lastErrorMsg = isAbort
             ? `تجاوز المهلة (${Math.round(perModelTimeout / 1000)}ث)`
@@ -352,8 +363,12 @@ export default async function handler(req, res) {
     ? ' 💡 ملاحظة: الباقة المجانية في Google AI Studio محدودة بـ 20 طلبًا يوميًا لبعض النماذج؛ للعمل المستقر بلا انقطاع يُنصح بتفعيل الفوترة (Tier 1) أو إضافة مفتاح ثانٍ في Vercel باسم GEMINI_API_KEY_2.'
     : '';
 
+  // A warm instance can skip every exhausted model; this is quota, not an internal 500.
+  if (rubricSynthesis && providerCalls===0 && sawDailyQuotaLimit) lastStatus=429;
   const providerAuthFailed=[401,403].includes(lastStatus);
-  return res.status(providerAuthFailed||lastStatus===404 ? 502 : lastStatus).json({
+  const finalStatus=providerAuthFailed||lastStatus===404 ? 502 : (rubricSynthesis&&lastStatus===500?503:lastStatus);
+  if(rubricSynthesis) console.info(JSON.stringify({event:'rubric_synthesis_failed',status:finalStatus,providerCalls,quota:sawDailyQuotaLimit,elapsedMs:Date.now()-requestStart}));
+  return res.status(finalStatus).json({
     proxyReached: true,
     version: PROXY_VERSION,
     attempts,
