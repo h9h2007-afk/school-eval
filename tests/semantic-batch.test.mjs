@@ -93,7 +93,7 @@ test('partial provider response retries only missing criteria within three-reque
   assert.equal(calls.length,3);
   assert.deepEqual(calls[0],['c_plc','c_parents','c_tech']);
   assert.deepEqual(calls.slice(1).flat(),['c_parents','c_tech']);
-  assert.equal(run("TEACHER_CRITERIA.filter(c=>currentSemanticAssessment(state.currentTeacher.aiAnalyses[c.id],c)?.version===3).length"),3);
+  assert.equal(run("TEACHER_CRITERIA.filter(c=>currentSemanticAssessment(state.currentTeacher.aiAnalyses[c.id],c)?.version===4).length"),3);
 });
 test('signed policy v7 keeps the original v1 assessment and signature after v2 is introduced',()=>{
   setup({c_plc:fixtures.c_plc});
@@ -144,4 +144,35 @@ test('provider auth error kept distinct from school auth error; cached readings 
  assert.equal(run("pendingSemanticWork(state.currentTeacher).length"),1);
  assert.equal(run("state.currentTeacher.aiAnalyses.c_plc.results.length"),2);
  assert.equal(run("state.currentTeacher.scores.c_plc"),4);
+});
+
+test('actual environment reading yields only a provisional preparation estimate, never implementation credit',()=>{
+ setup({c_environment:['يظهر المحتوى تقريراً لتحليل أنماط تعلم الطلاب باستخدام مقياس (VARK)، ويتضمن توزيعاً إحصائياً للأنماط (بصري، سمعي، حركي، قرائي) مع وضع منهجية للتحليل وإجراءات مقترحة للتدريس المتمايز بناءً على هذه النتائج. ما لا يثبته المحتوى هو التطبيق الفعلي لهذه الإجراءات داخل البيئة الصفية أو أثرها على انضباط وتفاعل الطلاب.']});
+ ctx.raw={criterionId:'c_environment',proposal:0,reason:'لا توجد أدلة على التنفيذ',checks:[]};
+ run("var envc=TEACHER_CRITERIA.find(c=>c.id==='c_environment');var enva=state.currentTeacher.aiAnalyses.c_environment;enva.semanticAssessment=materializeSemanticAssessment(envc,raw,enva.results)");
+ assert.equal(run("displayAdvisory(state.currentTeacher,enva,envc).score"),3);
+ assert.equal(run("displayAdvisory(state.currentTeacher,enva,envc).kind"),'provisional');
+ assert.equal(run("liveAdvisory(state.currentTeacher,envc).score"),null);
+ assert.equal(run("state.currentTeacher.scores.c_environment"),4);
+});
+test('explicit observed levels 1 or 2 are provisional; missing documents cannot earn a low grade',()=>{
+ for(const [level,quote] of [[1,'رصدت متابعة ميدانية إهمال الواجبات الوظيفية وتأخر الحصص دون مبرر.'],[2,'وثقت متابعة ميدانية مشاركة متقطعة ومحدودة في لقاء مهني مع الزملاء.']]){
+  const id=level===1?'c_duties':'c_plc';setup({[id]:[quote]});
+  ctx.id=id;ctx.raw={criterionId:id,proposal:level,reason:'ملاحظة مباشرة',checks:[{level,index:1,file:1,quote,kind:'practice',explanation:'الملاحظة الميدانية تسجل ممارسة مرتبطة بالمعيار'}]};
+  run("var tc=TEACHER_CRITERIA.find(c=>c.id===id);var ta=state.currentTeacher.aiAnalyses[id];ta.semanticAssessment=materializeSemanticAssessment(tc,raw,ta.results)");
+  assert.equal(run("displayAdvisory(state.currentTeacher,ta,tc).score"),level);
+  assert.equal(run("displayAdvisory(state.currentTeacher,ta,tc).kind"),'provisional');
+  assert.equal(run("state.currentTeacher.scores[id]"),4);
+ }
+ setup({c_plc:['لا يثبت الشاهد التعاون مع الزملاء أو المشاركة المنتظمة.']});
+ ctx.raw={criterionId:'c_plc',proposal:1,reason:'نقص',checks:[{level:1,index:1,file:1,quote:'لا يثبت الشاهد التعاون مع الزملاء أو المشاركة المنتظمة.',kind:'practice',explanation:'غياب الشاهد'}]};
+ assert.equal(run("materializeSemanticAssessment(TEACHER_CRITERIA[1],raw,state.currentTeacher.aiAnalyses.c_plc.results).checks.length"),0);
+});
+test('complete level 4 or 5 distinguishes higher documented practices without defaulting to 3',()=>{
+ for(const [level,quotes] of [[4,['نظم المعلم أنشطة مهنية للزملاء في المدرسة.','قدم المعلم ورش نقل الخبرات لفريق المادة.','طور المعلم حلولًا مشتركة مع الزملاء وطبقها.']],[5,['قاد المعلم مبادرات مهنية واعتمد الزملاء الأدوات التي طورها.','وثقت مقارنة نتائج تطبيق الزملاء نقل أثر المشاركة وتحسن الممارسات.']]]){
+  setup({c_plc:quotes});ctx.raw={criterionId:'c_plc',proposal:level,reason:'موثق',checks:quotes.map((quote,i)=>({level,index:i+1,file:i+1,quote,kind:level===5&&i===1?'outcome':'practice',explanation:'توثق القراءة الشرط المتعلق بالمستوى'}))};
+  run("var pc=TEACHER_CRITERIA[1];var pa=state.currentTeacher.aiAnalyses.c_plc;pa.semanticAssessment=materializeSemanticAssessment(pc,raw,pa.results)");
+  assert.equal(run("liveAdvisory(state.currentTeacher,pc).score"),level);
+  assert.equal(run("state.currentTeacher.scores.c_plc"),4);
+ }
 });
