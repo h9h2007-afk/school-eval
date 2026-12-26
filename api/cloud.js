@@ -760,6 +760,15 @@ export default async function handler(req, res) {
       if(reviewReport.isMid(existing)&&reviewReport.valid(existing)&&Number(incoming.version)!==Number(existing.version))return res.status(409).json({ok:false,error:'تغيرت نسخة السجل المراجع؛ حدّث حالة التقرير أولًا.'});
       if(reviewReport.isMid(existing)&&['submitted','approved'].includes(existing.workflow_status))return res.status(409).json({ok:false,error:'السجل مقفل بعد الإرسال؛ أعده للمراجعة قبل التعديل.'});
       const cleanedJson = stripHeavyBase64(incoming);
+      // Older clients and locked records must not discard the separate
+      // reference inventory. It is never part of a visual evidence result.
+      const oldRefs=existing?.record_json?.waedReferenceSnapshot;
+      if(incoming.waedReferenceSnapshot&&incoming.stage!=='final'&&(!existing||!advisorySync.frozen({...existing.record_json,workflowStatus:existing.workflow_status}))){
+        const refs=advisorySync.cleanReferenceSnapshot(incoming.waedReferenceSnapshot);
+        if(refs&&String(refs.importedAt)>=String(oldRefs?.importedAt||''))cleanedJson.waedReferenceSnapshot=refs;
+        else if(oldRefs)cleanedJson.waedReferenceSnapshot=oldRefs;
+      }else if(oldRefs)cleanedJson.waedReferenceSnapshot=oldRefs;
+      else delete cleanedJson.waedReferenceSnapshot;
       cleanedJson.modelKey=String(incoming.modelKey||'teacher');
       cleanedJson.stage=['planning','midyear','final'].includes(incoming.stage)?incoming.stage:'midyear';
       delete cleanedJson.reviewSession;delete cleanedJson.teacherRelease;delete cleanedJson.draftScoreSyncBase;delete cleanedJson.draftScoreSyncConflicts;
