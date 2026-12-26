@@ -64,6 +64,12 @@ test('HTTP handlers with synthetic data enforce scope on all sensitive routes',a
   const grant=evidence.data.data.items[0].files[0].fileGrant;
   assert.equal((await request(waed,{action:'fetch_file',teacherId:uuid(26),fileGrant:grant,url:fixtureURL},token)).code,403);
   assert.equal((await request(waed,{action:'fetch_file',teacherId:uuid(1),fileGrant:grant,url:fixtureURL},token)).code,200);
+  const previewURL='https://mock-waed.invalid/storage/v1/object/sign/teacher-review-evidence/review/fixture.pdf?token=synthetic';
+  const previewGrant=fileGrant(previewURL,uuid(1),'student_vp');
+  const batch={action:'authorize_preview_files',teacherId:uuid(1),files:[{url:previewURL,fileGrant:previewGrant},{url:previewURL,fileGrant:'invalid'},{url:'https://evil.invalid/storage/v1/object/sign/teacher-review-evidence/test',fileGrant:fileGrant('https://evil.invalid/storage/v1/object/sign/teacher-review-evidence/test',uuid(1),'student_vp')},{url:fixtureURL,fileGrant:grant}]};
+  const authorized=await request(waed,batch,token);assert.equal(authorized.code,200);assert.deepEqual(authorized.data,{ok:true,allowed:[0]});assert(!JSON.stringify(authorized.data).includes('synthetic'));
+  assert.equal((await request(waed,{...batch,teacherId:uuid(26)},token)).code,403);
+  assert.equal((await request(waed,batch)).code,401);
   bridgeDown=true;assert.equal((await request(cloud,{action:'pull_all'},token)).code,503);assert.equal((await request(waed,{action:'list_teachers'},token)).code,503);
  }finally{globalThis.fetch=original}
 });

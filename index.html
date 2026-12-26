@@ -415,7 +415,7 @@
   <script src="/review-ui.js"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.48-portfolio-resilient-preview';
+    const BUILD_VERSION = 'v2.49-portfolio-fast-preview';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -3830,7 +3830,7 @@
       return '<div class="report-reason"><strong>سند التقييم وحالة التحقق</strong><p>'+h(text)+'</p>'+(support?'<ul>'+support+'</ul>':'')+(r.adv?.missing?.length?'<p><strong>متطلبات تحتاج تحققًا:</strong> '+h(r.adv.missing.join('، '))+'</p>':'')+'</div>';
     }
     let portfolioState=null,portfolioEpoch=0;
-    const PORTFOLIO_FILE_TIMEOUT_MS=45000,PORTFOLIO_CONCURRENCY=2;
+    const PORTFOLIO_FILE_TIMEOUT_MS=45000,PORTFOLIO_CONCURRENCY=4;
     function portfolioKey(rec){
       const keys=[rec.id,rec.waedTeacherId,rec.stage,rec.finalArchiveId,rec.academicYear];
       const fields=f=>[f.name,f.evidenceId,f.origin,f.sourceUrl,f.signedUrl,f.fileUrl,f.storagePath,f.mimeType,f.dataUrl,f.base64];
@@ -3852,7 +3852,7 @@
       const h=escapeHtml,num=reportNumber,groups=portfolioGroups(rec,rows),total=groups.reduce((n,g)=>n+g.files.length,0);
       const ready=snapshot&&snapshot.record===rec&&snapshot.token===state.cloud.token&&samePortfolioKey(snapshot.key,rec)&&portfolioAuthorized(rec);
       const authorized=portfolioAuthorized(rec);
-      let out='<div class="report-note">ملف الشواهد المرفقة حسب عناصر الأداء. لا يُعد اعتمادًا أو تقديرًا للأداء. لا تُرسل الصفحات إلى نموذج ذكاء اصطناعي.</div><div class="report-kpis"><div class="report-kpi"><small>ملفات الشواهد</small><strong>'+num(total)+'</strong></div><div class="report-kpi"><small>العناصر المغطاة</small><strong>'+reportFraction(rows.filter(r=>r.files.length).length,rows.length)+'</strong></div><div class="report-kpi"><small>حالة العرض</small><strong>'+(ready?(snapshot.loading?'جاري التحميل '+num(snapshot.finished||0)+' / '+num(total):snapshot.failed?'ناقص جزئيًا':'جاهز'):authorized?'اضغط تحميل المعاينات':'يتطلب حسابًا مخوّلًا')+'</strong></div></div><h2 class="report-heading">فهرس ملف الإنجاز</h2><div class="portfolio-contents">'+groups.map(g=>'<p>'+h(g.title)+' · '+num(g.files.length)+' ملف</p>').join('')+'</div>';
+      let out='<div class="report-note">ملف الشواهد المرفقة حسب عناصر الأداء. لا يُعد اعتمادًا أو تقديرًا للأداء. لا تُرسل الصفحات إلى نموذج ذكاء اصطناعي.</div><div class="report-kpis"><div class="report-kpi"><small>ملفات الشواهد</small><strong>'+num(total)+'</strong></div><div class="report-kpi"><small>العناصر المغطاة</small><strong>'+reportFraction(rows.filter(r=>r.files.length).length,rows.length)+'</strong></div><div class="report-kpi"><small>حالة العرض</small><strong>'+(ready?(snapshot.loading?(snapshot.preparing?'جاري تجهيز الروابط الآمنة':'جاري التحميل '+num(snapshot.finished||0)+' / '+num(total)):snapshot.failed?'ناقص جزئيًا':'جاهز'):authorized?'اضغط تحميل المعاينات':'يتطلب حسابًا مخوّلًا')+'</strong></div></div><h2 class="report-heading">فهرس ملف الإنجاز</h2><div class="portfolio-contents">'+groups.map(g=>'<p>'+h(g.title)+' · '+num(g.files.length)+' ملف</p>').join('')+'</div>';
       let sheet=0;
       for(const g of groups){
         const panels=g.files.flatMap((f,i)=>{
@@ -3866,10 +3866,58 @@
       if(refs.length)out+='<section class="portfolio-sheet"><h3>روابط إلكترونية بانتظار التحقق — ليست ملفات شواهد</h3>'+refs.map(ref=>'<p>'+h(ref.name||'رابط')+' · '+h(TEACHER_CRITERIA.find(c=>c.id===ref.criterionId)?.title||'غير مصنف')+' · '+h(ref.host||'')+'</p>').join('')+'</section>';
       return out;
     }
-    async function renderPortfolioFile(item,snapshot,valid,entry,signal,progress){
+    // Ask the same authenticated Waed proxy to approve the fresh scoped grants
+    // in one request. The browser can then stream from authorized storage directly.
+    // On unsupported CORS or transient errors, the established proxy path remains.
+    async function prepareFastPortfolioLinks(rec,tasks,snapshot,valid){
+      if(rec.stage==='final'||!rec.waedTeacherId||!portfolioAuthorized(rec))return new Map();
+      const candidates=tasks.filter(t=>midyearWaedItem(t.file,rec)&&!t.file.dataUrl&&!t.file.base64);
+      if(!candidates.length)return new Map();
+      const controller=new AbortController();snapshot.controllers.add(controller);
+      const result=new Map();
+      try{
+        await portfolioWithDeadline(async()=>{
+          const fresh=await Promise.all(candidates.map(async t=>{try{
+            const f=validFileGrantTime(t.file)&&waedMidyearObjectKey(getItemUrl(t.file))?t.file:await refreshMidyearEvidence(t.file,rec);
+            return valid()&&!controller.signal.aborted&&waedMidyearObjectKey(getItemUrl(f))?{id:t.id,url:getItemUrl(f),fileGrant:f.fileGrant}:null;
+          }catch{return null}}));
+          if(!valid()||controller.signal.aborted)return;
+          const links=fresh.filter(Boolean);
+          for(let i=0;i<links.length;i+=40){
+            const batch=links.slice(i,i+40);
+            const res=await fetch('/api/waed',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+snapshot.token},body:JSON.stringify({action:'authorize_preview_files',teacherId:rec.waedTeacherId,files:batch.map(({url,fileGrant})=>({url,fileGrant}))}),signal:controller.signal});
+            if([401,403].includes(res.status))throw Object.assign(Error('لا يملك الحساب صلاحية معاينة الشواهد؛ تحقق من تسجيل الدخول.'),{previewDenied:true});
+            if(!res.ok)return;
+            const data=await res.json();
+            if(!valid()||controller.signal.aborted||data.ok!==true||!Array.isArray(data.allowed))return;
+            for(const n of data.allowed)if(Number.isInteger(n)&&batch[n])result.set(batch[n].id,batch[n].url);
+          }
+        },controller,10000);
+      }catch(e){if(e?.previewDenied)throw e;}finally{controller.abort();snapshot.controllers.delete(controller);}
+      return result;
+    }
+    async function fastPortfolioBytes(url,valid,outerSignal){
+      if(!url||!valid()||outerSignal.aborted)return null;
+      const controller=new AbortController(),abort=()=>controller.abort();outerSignal.addEventListener('abort',abort,{once:true});
+      let timer;
+      try{
+        timer=setTimeout(abort,10000);
+        const res=await fetch(url,{redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal});
+        if(!res.ok||!valid()||controller.signal.aborted)return null;
+        const size=Number(res.headers.get('content-length')||0),type=res.headers.get('content-type')||'';
+        if(size>50*1024*1024||type.includes('application/json'))return null;
+        const bytes=new Uint8Array(await res.arrayBuffer());
+        if(!valid()||controller.signal.aborted||!bytes.length||bytes.length>50*1024*1024)return null;
+        return {bytes,mimeType:type};
+      }catch{return null}finally{clearTimeout(timer);outerSignal.removeEventListener('abort',abort);controller.abort();}
+    }
+    async function renderPortfolioFile(item,snapshot,valid,entry,signal,progress,fastUrl){
       // Only already-attached local files or authorized Waed files. Never fetch arbitrary reference URLs.
       if(!(item.dataUrl||item.base64||midyearWaedItem(item,snapshot.record)||(item.origin&&item.evidenceId&&snapshot.record.stage==='final')))throw Error('ملف غير متاح للعرض الآمن؛ افتحه من مصدره');
-      const {bytes,mimeType}=await (midyearWaedItem(item,snapshot.record)&&!item.dataUrl&&!item.base64?readMidyearWaedEvidence(item,snapshot.record,signal):fetchEvidenceBytes(item,signal));
+      // Fast path never follows a link that wasn't authorized by the server.
+      const direct=await fastPortfolioBytes(fastUrl,valid,signal);
+      if(!valid())return;
+      const {bytes,mimeType}=direct||await (midyearWaedItem(item,snapshot.record)&&!item.dataUrl&&!item.base64?readMidyearWaedEvidence(item,snapshot.record,signal):fetchEvidenceBytes(item,signal));
       if(!valid())return;
       progress('جارٍ تجهيز صفحات الملف…');
       if(bytes.length>50*1024*1024)throw Error('يتجاوز الملف حد العرض؛ افتح الأصل');
@@ -3918,12 +3966,12 @@
       if(!retryOnly)clearPortfolio();
       const epoch=portfolioEpoch;
       const snapshot=retryOnly?previous:{record:rec,key,token,entries:{},urls:[],controllers:new Set(),loading:true,failed:0,finished:0};
-      portfolioState=snapshot;snapshot.loading=true;
+      portfolioState=snapshot;snapshot.loading=true;snapshot.preparing=true;
       const all=portfolioGroups(rec,portfolioRows(rec)).flatMap(g=>g.files.map((file,i)=>({file,id:g.id+':'+i})));
       const tasks=retryOnly?all.filter(t=>snapshot.entries[t.id]?.error):all;
       if(retryOnly){snapshot.failed=0;snapshot.finished=all.length-tasks.length;for(const t of tasks){for(const url of snapshot.entries[t.id].pages){URL.revokeObjectURL(url);snapshot.urls=snapshot.urls.filter(x=>x!==url);}delete snapshot.entries[t.id];}}
       const valid=()=>portfolioEpoch===epoch&&portfolioState===snapshot&&state.currentTeacher===rec&&state.cloud.token===token&&portfolioAuthorized(rec)&&samePortfolioKey(key,rec)&&document.getElementById('reportMode')?.value==='portfolio'&&!document.getElementById('reportModal')?.classList.contains('hidden');
-      let index=0;
+      let index=0,fastLinks=new Map();
       // Coalesce progressive paints rather than repeatedly replacing large report DOMs mid-render.
       let paintPending=false;
       const paint=()=>{if(!paintPending){paintPending=true;setTimeout(()=>{paintPending=false;if(valid())renderReport();},80);}};
@@ -3934,7 +3982,7 @@
         const progress=phase=>{if(fileValid()){entry.phase=phase;paint();}};
         paint();
         try{
-          await portfolioWithDeadline(()=>renderPortfolioFile(t.file,snapshot,fileValid,entry,controller.signal,progress),controller);
+          await portfolioWithDeadline(()=>renderPortfolioFile(t.file,snapshot,fileValid,entry,controller.signal,progress,fastLinks.get(t.id)),controller);
           if(fileValid()&&!entry.pages.length)throw Error('لم تصل صفحات قابلة للعرض؛ أعد المحاولة.');
         }catch(e){if(valid()){entry.error=controller.signal.aborted?'انتهت مهلة معاينة الملف؛ أعد المحاولة.':String(e?.message||'تعذر عرض الملف').slice(0,160);snapshot.failed++;}}
         finally{controller.abort();snapshot.controllers.delete(controller);}
@@ -3943,7 +3991,12 @@
       }};
       try{
         renderReport();
-        await Promise.all(Array.from({length:Math.min(PORTFOLIO_CONCURRENCY,tasks.length)},worker));
+        try{fastLinks=await prepareFastPortfolioLinks(rec,tasks,snapshot,valid);}
+        catch(e){if(valid()){snapshot.preparing=false;snapshot.loading=false;snapshot.failed=tasks.length;snapshot.finished=all.length;for(const t of tasks)snapshot.entries[t.id]={pages:[],status:'done',error:String(e.message||'تعذر التحقق من الصلاحية')};renderReport();}return;}
+        if(!valid())return;snapshot.preparing=false;renderReport();
+        const slow=typeof navigator!=='undefined'&&(navigator.connection?.saveData||/2g/.test(navigator.connection?.effectiveType||''));
+        const count=slow?2:PORTFOLIO_CONCURRENCY;
+        await Promise.all(Array.from({length:Math.min(count,tasks.length)},worker));
         if(valid()){snapshot.loading=false;renderReport();showToast(snapshot.failed?'اكتمل التحميل؛ يمكنك إعادة محاولة الملفات المتعذرة فقط.':'ملف الإنجاز جاهز للطباعة.',snapshot.failed?'warn':'success');}
       }finally{
         if(!valid()&&portfolioState===snapshot){clearPortfolio();if(document.getElementById('reportMode')?.value==='portfolio'&&!document.getElementById('reportModal')?.classList.contains('hidden'))renderReport();}
