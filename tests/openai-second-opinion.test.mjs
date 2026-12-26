@@ -86,3 +86,36 @@ test('actual dashboard enables second opinion for exactly one eligible filtered 
  assert.match(root.innerHTML,/onclick="previewOpenAITrial\(&#39;second-opinion&#39;\)" >رأي ثانٍ/);
  assert.match(root.innerHTML,/٤ عناصر مؤهلة للرأي الثاني/);
 });
+
+test('duplicate queue delivery during a paid second opinion cannot dismiss its live claim',async()=>{
+ const r=fixture(),q=durable.makeSecondJob(r,'principal',sync.cleanPayload(r,{allowPending:true}));
+ q.paidConsent={digest:durable.previewFor(r,q,snapshot).digest,role:'principal'};q.paidPending=true;r.advisoryQueue=q;
+ const db=database(r);let calls=0;
+ let started,finish;
+ const inFlight=new Promise(resolve=>{started=resolve});
+ const release=new Promise(resolve=>{finish=resolve});
+ const params={message:{recordId:r.id,jobId:q.id},query:db.query,roster:async()=>snapshot,provider:async()=>{throw Error('unexpected Gemini call')},paidReady:()=>true,paidProvider:async selected=>{
+  calls++;started();await release;
+  return {status:200,answer:fallback.filterReply(JSON.stringify({assessments:[result('c_strategies',r.aiAnalyses.c_strategies.results)]}),selected)};
+ }};
+ const first=durable.consume(params);
+ await inFlight;
+ try {
+  const duplicate=await durable.consume(params);
+  assert.equal(db.get().record_json.advisoryQueue.state,'running');
+  assert(duplicate.retryAfter>0);
+ } finally {finish();}
+ const out=await first;
+ assert.equal(calls,1);
+ assert.equal(out.newGrades,1);
+ assert.equal(engine.displayAdvisory(db.get().record_json,db.get().record_json.aiAnalyses.c_strategies,criterion('c_strategies')).score,3);
+});
+
+test('expired paid execution lease requires review without issuing a second paid call',async()=>{
+ const r=fixture(),q=durable.makeSecondJob(r,'principal',sync.cleanPayload(r,{allowPending:true}));
+ q.paidConsent={digest:durable.previewFor(r,q,snapshot).digest,role:'principal'};
+ Object.assign(q,{state:'running',paidAttempted:true,attempts:1,nextAt:new Date(Date.now()-1000).toISOString()});r.advisoryQueue=q;
+ const db=database(r);let calls=0;
+ const out=await durable.consume({message:{recordId:r.id,jobId:q.id},query:db.query,roster:async()=>snapshot,provider:async()=>{calls++},paidReady:()=>true,paidProvider:async()=>{calls++}});
+ assert.equal(calls,0);assert.equal(out.state,'review');assert.equal(db.get().record_json.advisoryQueue.state,'review');
+});
