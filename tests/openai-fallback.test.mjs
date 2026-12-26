@@ -74,3 +74,19 @@ test('unconsented jobs and changed redaction digest never call paid model; paid 
  const failed=fixture();await run(failed,provider,paid);await run(failed,provider,paid,()=>Date.now()+30000);assert.equal(p,1);
  await run(failed,provider,paid,()=>Date.now()+900000);assert.equal(p,1);
 });
+
+test('review ticket requires no synthetic probe and binds exact consent to record, mode, role, digest, time and key',()=>{
+ const secret='test-secret',now=Date.now(),digest=prepared().digest;
+ const ticket=fallback.issueReviewTicket(secret,'principal','record1','second-opinion',digest,env,now);
+ assert(ticket);assert(fallback.verifyReviewTicket(ticket,secret,'principal','record1','second-opinion',digest,env,now));
+ for(const [role,id,mode,d,config,time] of [
+  ['student_vp','record1','second-opinion',digest,env,now],
+  ['principal','record2','second-opinion',digest,env,now],
+  ['principal','record1','fallback',digest,env,now],
+  ['principal','record1','second-opinion','changed',env,now],
+  ['principal','record1','second-opinion',digest,{...env,OPENAI_EVAL_FALLBACK_KEY:'different'},now],
+  ['principal','record1','second-opinion',digest,env,now+901000]
+ ])assert(!fallback.verifyReviewTicket(ticket,secret,role,id,mode,d,config,time));
+ assert(!fallback.verifyReviewTicket(ticket+'x',secret,'principal','record1','second-opinion',digest,env,now));
+ assert.equal(fallback.issueReviewTicket(secret,'principal','record1','second-opinion',digest,{...env,OPENAI_EVAL_FALLBACK_ENABLED:'false'},now),'');
+});
