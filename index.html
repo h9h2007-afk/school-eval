@@ -48,6 +48,10 @@
     .nav-icon{display:grid;place-items:center;font-size:16px;min-width:25px;color:#4D7DB3;font-weight:800}
     .side-foot{margin-top:auto;border-top:1px solid var(--line);padding:15px 10px 0;color:var(--muted);font-size:11px;line-height:1.7}
     .side-foot a{text-decoration:underline;color:#315f96}
+    .site-copyright{background:#fff;border-top:1px solid var(--line);padding:15px clamp(16px,3vw,40px);display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 12px;color:var(--muted);text-align:center;font-size:12px;line-height:1.7}
+    .site-copyright strong{color:var(--accent);font-weight:700}
+    @media(max-width:480px){.site-copyright{flex-direction:column;gap:2px;padding:13px 12px}}
+    @media print{.site-copyright{display:none!important}}
     .workspace{min-width:0;padding:clamp(16px,2.6vw,36px);display:flex;flex-direction:column;gap:18px}
     .card{background:white;border:1px solid var(--line);border-radius:var(--radius);padding:20px;box-shadow:0 4px 18px #1d273905}
     .hero{background:var(--navy);color:white;border-radius:20px;padding:26px 28px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:24px;position:relative;overflow:hidden}
@@ -347,6 +351,10 @@
       <div id="tabContent" class="space-y-3"></div>
     </main>
   </div>
+  <footer class="site-copyright no-print" aria-label="حقوق المنصة">
+    <span>جميع الحقوق محفوظة © <bdi>2027</bdi></span>
+    <strong>وكيل شؤون الطلاب: أ/ حسن بن طالب آل هاشم</strong>
+  </footer>
 
   <div id="waedImportModal" class="modal-shell hidden fixed inset-0 z-50 bg-slate-950/70 p-4 flex items-center justify-center">
     <div class="bg-white rounded-2xl w-full max-w-xl p-5 space-y-4 shadow-2xl">
@@ -451,7 +459,7 @@
   <script src="/evidence-incremental.js"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.63-one-time-budget';
+    const BUILD_VERSION = 'v2.64-copyright';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
