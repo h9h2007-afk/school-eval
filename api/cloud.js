@@ -21,6 +21,7 @@ import advisoryEngine from '../lib/advisory-engine.cjs';
 import background from '../lib/advisory-background.cjs';
 import durable from '../lib/advisory-queue.cjs';
 import fallback from '../lib/openai-fallback.cjs';
+import openaiBudget from '../lib/openai-budget.cjs';
 import visual from '../lib/openai-visual.cjs';
 import {QueueClient} from '@vercel/queue';
 import reviewReport from '../lib/review-report.cjs';
@@ -422,12 +423,14 @@ export default async function handler(req, res) {
       }
     }
 
+    const budgetStatus=isConfigured?await openaiBudget.make((path,options)=>sbFetch(cfg,path,options)).status():null;
     return res.status(200).json({
       ok: true,
       proxyReached: true,
       version: CLOUD_VERSION,
       configured: isConfigured,
-      openaiFallbackConfigured:fallback.configured(),
+      openaiBudgetGuardReady:!!budgetStatus,
+      openaiFallbackConfigured:fallback.configured()&&budgetStatus?.available===true,
       hasSupabaseUrl: Boolean(cfg.supabaseUrl),
       hasServiceKey: Boolean(cfg.serviceKey),
       hasRoleCodes: Object.values(roleCodes()).some(Boolean), roleAvailability:Object.fromEntries(Object.entries(roleCodes()).map(([role,code])=>[role,Boolean(code)]))
@@ -662,9 +665,14 @@ export default async function handler(req, res) {
       await writeAuditLog(cfg,{recordId:row.id,recordName:row.teacher_name,action:'review_session',summary:'توثيق جلسة المراجعة وخطة التطوير المتفق عليها',changes:[],actorName:session.name,actorRole:session.role});
       return res.status(200).json({ok:true,record,version});
     }
+    if(action==='openai_budget_status'){
+      const budget=await openaiBudget.make((path,options)=>sbFetch(cfg,path,options)).status();
+      return res.status(200).json({ok:true,configured:fallback.configured(),budget});
+    }
     if(action==='test_openai_fallback'){
-      if(!fallback.configured())return res.status(409).json({ok:false,error:'المفتاح الاحتياطي أو سقف الإنفاق أو مدة التجربة غير مهيأة.'});
-      const probe=await fallback.syntheticProbe();
+      const budget=openaiBudget.make((path,options)=>sbFetch(cfg,path,options));
+      if(!fallback.configured()||!(await budget.status())?.available)return res.status(409).json({ok:false,error:'المفتاح أو رصيد الميزانية غير متاح.'});
+      const probe=await fallback.syntheticProbe({budget});
       if(!probe.ok)return res.status(502).json({ok:false,error:'لم ينجح الاختبار الاصطناعي؛ لم تُرسل بيانات معلمين.',providerStatus:probe.status});
       return res.status(200).json({ok:true,proof:fallback.issueProof(cfg.sessionSecret,session.role),usage:probe.usage});
     }
@@ -706,25 +714,11 @@ export default async function handler(req, res) {
       const snapshot=await readRoster();
       assertTeacherScope(teacherScopeIds(snapshot,session.role),getRecordTeacher(row));
       if(!durable.permittedRow(row,academicYear())||await parentIsArchived(row))return res.status(409).json({ok:false,error:'السجل مقفل أو غير مطابق للعام الحالي.'});
-      const r=row.record_json,query=(path,opts)=>sbFetch(cfg,path,opts);
+      const r=row.record_json,query=(path,opts)=>sbFetch(cfg,path,opts),budget=openaiBudget.make(query);
+      const budgetAvailable=(await budget.status())?.available===true;
       if(durable.active(r.advisoryQueue))return res.status(409).json({ok:false,error:'انتظر انتهاء التقدير الجاري.'});
-      if(action==='preview_openai_visual')return res.status(200).json({ok:true,configured:fallback.configured(),attempt:r.openaiVisualTrial||null,candidates:visual.candidates(r)});
-      if(!fallback.configured())return res.status(412).json({ok:false,error:'انتهت صلاحية الربط المحدود مع OpenAI أو لم يفعّل.'});
-      if(r.openaiVisualTrial||body.approved!==true)return res.status(409).json({ok:false,error:'سبق حجز محاولة القراءة البصرية أو لم تتم الموافقة.'});
-      let items;try{items=visual.validate(r,body.items);}catch(e){return res.status(400).json({ok:false,error:e.message});}
-      const peers=await sbFetch(cfg,'eval_records?stage=eq.'+encodeURIComponent(row.stage)+'&record_json->>waedTeacherId=eq.'+encodeURIComponent(getRecordTeacher(row))+'&select=id,record_json&limit=500');
-      if(!Array.isArray(peers)||peers.length>=500||peers.filter(p=>!normalizeYear(p.record_json?.academicYear)||normalizeYear(p.record_json?.academicYear)===normalizeYear(academicYear())).length!==1)return res.status(409).json({ok:false,error:'راجع عدم تكرار سجل المعلم أولًا.'});
-      const attempt={state:'running',at:new Date().toISOString(),count:items.length};
-      const claimed=await durable.patchRecord(query,row,{...r,openaiVisualTrial:attempt});
-      if(!claimed)return res.status(409).json({ok:false,error:'تغير السجل؛ أعد فتح المعاينة.'});
-      const out=await visual.callVisual(items,[...(snapshot.roster||[]).map(t=>t.name),r.name].filter(Boolean));
-      const latest=await getRow(row.id);
-      if(!latest||!durable.permittedRow(latest,academicYear())||await parentIsArchived(latest)||latest.record_json?.openaiVisualTrial?.at!==attempt.at||durable.active(latest.record_json?.advisoryQueue))return res.status(409).json({ok:false,error:'تغيّر السجل أثناء القراءة؛ لم تُستبدل أي درجة.'});
-      const result=out.status===200?visual.apply(latest.record_json,items,out.readings):{next:latest.record_json,read:0,grades:0};
-      const done={...attempt,state:out.status===200?'done':'failed',status:out.status,read:result.read,grades:result.grades,finishedAt:new Date().toISOString()};
-      const saved=await durable.patchRecord(query,latest,{...result.next,openaiVisualTrial:done});
-      if(!saved)return res.status(409).json({ok:false,error:'تغيرت نسخة السجل؛ اسحب الحالة قبل أي طلب آخر.'});
-      return res.status(200).json({ok:true,attempt:done,record:saved.record_json});
+      if(action==='preview_openai_visual')return res.status(200).json({ok:true,configured:false,attempt:r.openaiVisualTrial||null,candidates:visual.candidates(r)});
+      return res.status(412).json({ok:false,error:'قراءة الملفات الخام عبر OpenAI غير مفعلة؛ البديل الدلالي يستخدم القراءات المنقحة المحفوظة فقط.'});
     }
     if(action==='sync_advisory'||action==='enqueue_advisory'||action==='preview_openai_advisory'){
       const enqueue=action==='enqueue_advisory',preview=action==='preview_openai_advisory',paid=enqueue&&typeof body.fallbackDigest==='string',second=(preview||paid)&&body.fallbackMode==='second-opinion';
@@ -743,9 +737,10 @@ export default async function handler(req, res) {
         const prepared=durable.previewFor(record,job,snapshot);
         if(!prepared||!fallback.select(prepared,Object.keys(job.sources)))throw Object.assign(Error('لا توجد مقاطع آمنة كافية أو تجاوز ملخص الشواهد حد التجربة.'),{status:409});
         const mode=second?'second-opinion':'fallback';
-        if(preview){reviewed={digest:prepared.digest,text:prepared.preview,configured:fallback.configured(),reviewTicket:fallback.issueReviewTicket(cfg.sessionSecret,session.role,incoming.id,mode,prepared.digest)};return null;}
+        const available=fallback.configured()&&(await openaiBudget.make((path,options)=>sbFetch(cfg,path,options)).status())?.available===true;
+        if(preview){reviewed={digest:prepared.digest,text:prepared.preview,configured:available,reviewTicket:available?fallback.issueReviewTicket(cfg.sessionSecret,session.role,incoming.id,mode,prepared.digest):''};return null;}
         if(prepared.digest!==body.fallbackDigest)throw Object.assign(Error('تغيرت القراءات أو التنقيح؛ اعرض المقاطع مجددًا قبل الموافقة.'),{status:409});
-        if(!fallback.configured())throw Object.assign(Error('اتصال OpenAI غير مهيأ أو انتهت مدة المفتاح المحدود.'),{status:409});
+        if(!available)throw Object.assign(Error('ربط OpenAI أو رصيد الميزانية غير متاح.'),{status:409});
         if(!fallback.verifyReviewTicket(body.reviewTicket,cfg.sessionSecret,session.role,incoming.id,mode,prepared.digest)&&!fallback.verifyProof(body.fallbackProof,cfg.sessionSecret,session.role))throw Object.assign(Error('انتهت صلاحية معاينة المقاطع؛ افتحها مجددًا ثم وافق على الإرسال.'),{status:409});
         return {...job,paidConsent:{digest:prepared.digest,keyTag:fallback.keyTag(cfg.sessionSecret),approvedAt:new Date().toISOString(),role:session.role},paidPending:second||durable.fallbackEligible(job.lastStatus),...(job.state==='waiting'?{nextAt:new Date().toISOString()}:{}),updatedAt:new Date().toISOString()};
       };

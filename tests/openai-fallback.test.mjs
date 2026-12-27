@@ -9,7 +9,7 @@ const c={id:'c_plc',title:'التفاعل مع المجتمع المهني'};
 const summary='يوثق التقرير تنفيذ زيارة تبادلية بين المعلمين وتبادل الملاحظات والتغذية الراجعة لتحسين الدرس. البريد fake@example.invalid، الرابط https://example.invalid/id، رقم الهوية: 1234567890، اسم المعلم: اسم تجريبي.';
 const raw={name:'synthetic confidential filename.pdf',ok:true,visual:true,summary};
 const work=[{c,results:[raw]}];
-const env={VERCEL_ENV:'production',OPENAI_EVAL_FALLBACK_ENABLED:'true',OPENAI_EVAL_KEY_LIMIT_USD:'1',OPENAI_EVAL_FALLBACK_KEY:'fake-api-token',OPENAI_EVAL_TRIAL_UNTIL:new Date(Date.now()+3600000).toISOString()};
+const env={VERCEL_ENV:'production',OPENAI_EVAL_FALLBACK_ENABLED:'true',OPENAI_EVAL_KEY_LIMIT_USD:'5',OPENAI_EVAL_FALLBACK_KEY:'fake-api-token',OPENAI_EVAL_BUDGET_MODE:'one-time-v1'};
 const prepared=()=>fallback.prepare(work,[staff,'اسم تجريبي']);
 function response(selected){
  const passage=selected.items[0].passages[0].passage;
@@ -24,14 +24,17 @@ test('preview omits full observations, identifiers, names, URLs, filenames and p
  assert(selected.schema.additionalProperties===false);
  assert(selected.schema.properties.assessments.items.additionalProperties===false);
 });
-test('provider never runs without capped, unexpired trial; actual payload is text-only and no guessed citation survives',async()=>{
+test('provider never runs without configured lifetime budget; actual payload is text-only and no guessed citation survives',async()=>{
  const selected=fallback.select(prepared(),[c.id]),calls=[];
  const fetcher=async(url,opts)=>{calls.push({url,body:JSON.parse(opts.body)});return new Response(JSON.stringify({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(response(selected))}]}],usage:{input_tokens:350,output_tokens:120}}),{status:200});};
- for(const config of [{...env,OPENAI_EVAL_KEY_LIMIT_USD:'2'},{...env,OPENAI_EVAL_FALLBACK_ENABLED:'false'},{...env,OPENAI_EVAL_TRIAL_UNTIL:'2020-01-01'},{...env,VERCEL_ENV:'preview'}]){
+ for(const config of [{...env,OPENAI_EVAL_KEY_LIMIT_USD:'2'},{...env,OPENAI_EVAL_FALLBACK_ENABLED:'false'},{...env,OPENAI_EVAL_BUDGET_MODE:'monthly'},{...env,VERCEL_ENV:'preview'}]){
   assert.equal((await fallback.callOpenAI(selected,{fetcher,env:config})).status,412);
  }
  assert.equal(calls.length,0);
- const result=await fallback.callOpenAI(selected,{fetcher,env});
+ assert.equal((await fallback.callOpenAI(selected,{fetcher,env})).status,402);
+ assert.equal(calls.length,0);
+ const budget={reserve:async()=> 'fixture',settle:async()=>true};
+ const result=await fallback.callOpenAI(selected,{fetcher,env,budget});
  assert.equal(result.status,200);assert.equal(calls.length,1);assert.equal(calls[0].url,'https://api.openai.com/v1/responses');assert.equal(calls[0].body.store,false);assert.equal(calls[0].body.max_output_tokens,4096);
  assert.equal(JSON.parse(result.answer).assessments[0].checks.length,1);
  assert(!JSON.stringify(calls[0].body).includes('1234567890'));
@@ -42,7 +45,7 @@ test('synthetic proof is bound to capped key, role, validity, and cannot be forg
  assert(!fallback.verifyProof(proof+'x','fixture-secret','principal',env));
  assert(!fallback.verifyProof(proof,'fixture-secret','student_vp',env));
  assert(!fallback.verifyProof(proof,'fixture-secret','principal',{...env,OPENAI_EVAL_FALLBACK_KEY:'new-fake'}));
- assert(!fallback.verifyProof(proof,'fixture-secret','principal',env,Date.now()+7200000));
+ assert(!fallback.verifyProof(proof,'fixture-secret','principal',env,Date.now()+90000000));
 });
 const snapshot={year:'1448/1449هـ',roster:[{id:'teacher-fixture',name:staff,assignments:[]}]};
 function fixture(approve=true){

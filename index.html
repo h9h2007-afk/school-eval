@@ -451,7 +451,7 @@
   <script src="/evidence-incremental.js"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.62-incremental-evidence';
+    const BUILD_VERSION = 'v2.63-one-time-budget';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -3551,7 +3551,7 @@
           const d=await durableRequest({action:'enqueue_advisory',record:cloudAdvisoryPayload(r,true)},token);
           if(state.cloud.token!==token)return;
           for(const copy of [...state.roster,state.currentTeacher])if(copy?.id===r.id){if(d.advisoryQueue)copy.advisoryQueue=d.advisoryQueue;mergeCloudAdvisory(copy,{...r,aiAnalyses:d.aiAnalyses,advisoryQueue:d.advisoryQueue});}
-          persistLocal();durableStatus=d.deliveryConfirmed?'تمت جدولة Gemini؛ OpenAI غير مهيأ أو انتهت صلاحية الربط الاحتياطي.':'لم يتأكد تسليم مهمة التقدير؛ أعد المحاولة.';
+          persistLocal();durableStatus=d.deliveryConfirmed?'تمت جدولة Gemini؛ OpenAI غير مهيأ أو رصيد الميزانية غير متاح.':'لم يتأكد تسليم مهمة التقدير؛ أعد المحاولة.';
           showToast(durableStatus,d.deliveryConfirmed?'info':'warn');scheduleDurablePoll();return;
         }
         const overlay=document.createElement('div');overlay.className='modal-shell fixed inset-0 z-50 flex items-center justify-center p-4';overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');
@@ -3864,12 +3864,17 @@
       host.innerHTML=GuidedWorkflow.renderJourney({named:guidedCurrent(),name:guidedCurrent()?r.name:'',linked:!!r.waedTeacherId,year:!!yearKey(r),stage:r.stage,workflow:r.workflowStatus,documented:!!r.reviewSession?.acknowledged,rated:computeSummary(r).rated,files,read,archived:isLocalArchived(r),principal:state.cloud.user?.role==='principal'});
       guidedSaveText();bindGuided(host);
     }
+    async function showOpenAIBudget(){
+      if(!batchScopeReady())return openModal('cloudModal');
+      const token=state.cloud.token,el=document.getElementById('openaiBudgetStatus');if(el)el.textContent='جارٍ التحقق من الميزانية…';
+      try{const d=await durableRequest({action:'openai_budget_status'},token);if(state.cloud.token!==token||state.activeTab!=='settings')return;const b=d.budget;const out=document.getElementById('openaiBudgetStatus');if(!out)return;const money=n=>new Intl.NumberFormat('ar-SA',{style:'currency',currency:'USD'}).format(n/1000000);out.textContent=b?'السقف الإجمالي '+money(b.capMicros)+' · المستهلك أو المحجوز '+money(b.committedMicros)+' · المتبقي '+money(b.remainingMicros)+' · '+(d.configured&&b.available?'الربط الاحتياطي جاهز':'الربط الاحتياطي متوقف؛ لا يُجدد السقف تلقائيًا'):'تعذر التحقق من العداد؛ لا ترسل طلبات OpenAI.';}catch(e){if(el&&state.cloud.token===token)el.textContent=e.message;}
+    }
     function renderGuidedView(){
       if(!guidedView()&&state.activeTab!=='settings')return;
       const root=document.getElementById('tabContent');if(!root||typeof GuidedWorkflow==='undefined')return;
       const data=guidedDataset(),opts={user:state.cloud.user,year:state.schoolMeta.academicYear,resume:guidedCurrent(),reports:state.activeTab==='reports'};
       if(state.activeTab==='settings'){
-        root.innerHTML='<div class="guided-settings"><section class="card"><h3>الحساب والمزامنة</h3><p class="guided-caption">تسجيل الدخول والسحب والحفظ السحابي وصلاحيات واعد.</p><button class="primary-button" data-guided-action="cloud">الحساب والمزامنة</button> <button class="secondary-button" data-guided-action="scope-refresh">تحديث التخصصات والتوزيع</button><p class="guided-caption">'+escapeHtml(draftSyncMessage||'المزامنة السحابية لا تعني اعتماد النتائج.')+'</p></section><section class="card"><h3>أدوات الإدارة</h3><div class="guided-actions"><button class="secondary-button" data-guided-action="leadership">مركز قيادة الأداء</button><button class="secondary-button" data-guided-action="batch">التقدير الجماعي</button><button class="secondary-button" data-guided-action="logo">تخصيص الشعار</button></div></section></div>';bindGuided(root);return;
+        root.innerHTML='<div class="guided-settings"><section class="card"><h3>الحساب والمزامنة</h3><p class="guided-caption">تسجيل الدخول والسحب والحفظ السحابي وصلاحيات واعد.</p><button class="primary-button" data-guided-action="cloud">الحساب والمزامنة</button> <button class="secondary-button" data-guided-action="scope-refresh">تحديث التخصصات والتوزيع</button><p class="guided-caption">'+escapeHtml(draftSyncMessage||'المزامنة السحابية لا تعني اعتماد النتائج.')+'</p></section><section class="card"><h3>أدوات الإدارة</h3><div class="guided-actions"><button class="secondary-button" data-guided-action="leadership">مركز قيادة الأداء</button><button class="secondary-button" data-guided-action="batch">التقدير الجماعي</button><button class="secondary-button" data-guided-action="logo">تخصيص الشعار</button></div></section></div>';root.insertAdjacentHTML('beforeend','<section class="card"><h3>ميزانية OpenAI الاحتياطية</h3><p id="openaiBudgetStatus" role="status">٥ دولارات إجماليًا دون تجديد تلقائي. Gemini هو النموذج الأساسي.</p><button class="secondary-button" data-guided-action="budget">عرض الرصيد وتحديثه</button></section>');bindGuided(root);return;
       }
       let markup=state.activeTab==='home'?GuidedWorkflow.home(data,opts):data?GuidedWorkflow.table(data,guidedFilter,opts):'';
       if(!data)markup+='<section class="card"><p role="status">'+escapeHtml(guidedBusy?'جارٍ تحميل المعلمين المخوّلين…':guidedError||(!batchScopeReady()?'سجل الدخول بالحساب المخوّل لعرض قائمة المعلمين.':'اضغط تحديث لعرض المعلمين من السحابة.'))+'</p><button type="button" class="secondary-button" data-guided-action="'+(batchScopeReady()?'refresh':'cloud')+'">'+(batchScopeReady()?'تحديث':'تسجيل الدخول')+'</button></section>';
@@ -3886,6 +3891,7 @@
         if(a==='growth')return switchTab('growth-leadership');
         if(a==='refresh')return void loadGuidedRoster();
         if(a==='cloud')return openModal('cloudModal');
+        if(a==='budget')return void showOpenAIBudget();
         if(a==='scope-refresh')return void refreshWaedDirectory(true);
         if(a==='logo')return document.getElementById('moeLogoUpload')?.click();
         if(a==='resume')return guidedResume();
