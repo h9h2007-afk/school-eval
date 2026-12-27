@@ -48,3 +48,10 @@ test('five main routes, legacy actions accessible and read-only initial load',()
  assert.match(html,/if\(\(pulled\|\|state.currentTeacher.id!==local.id\)/);
  for(const match of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g))new vm.Script(match[1]);
 });
+test('expired session is never marked connected and allows login again',()=>{
+ assert.match(html,/connected=remembered&&state.cloud.scopeValidated===true&&!guidedLoginRequired/);
+ assert.match(html,/return !guidedLoginRequired&&!!state.cloud.token/);
+ assert.match(html,/\[401,403\]\.includes\(e.status\)\)\{guidedLoginRequired=true/);
+ assert.match(html,/cloudLoginForm'\)\?\.classList.toggle\('hidden',connected\)/);
+ assert.match(html,/guidedLoginRequired=false;state.cloud.token = data.token/);
+});

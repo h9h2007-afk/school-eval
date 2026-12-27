@@ -450,7 +450,7 @@
   <script src="/guided-workflow.js"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.60-guided-workflow';
+    const BUILD_VERSION = 'v2.61-guided-workflow';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -498,7 +498,7 @@
       currentTeacher: newBlankTeacherRecord()
     };
 
-    let guidedSaveNotice='',guidedSaveRecord='';
+    let guidedSaveNotice='',guidedSaveRecord='',guidedLoginRequired=false;
     let activePreviewBlobUrl = '';
     let previewEpoch=0;
     const midyearEvidenceLinkCache=new WeakMap(),finalEvidencePreviewCache=new WeakMap();
@@ -2052,10 +2052,11 @@
     }
     function syncCloudBadges() {
       syncSchoolCodeControls();
-      const connected=!!(state.cloud?.token&&state.cloud?.user?.name)&&!pendingAnalysisLogin;
+      const remembered=!!(state.cloud?.token&&state.cloud?.user?.name);
+      const connected=remembered&&state.cloud.scopeValidated===true&&!guidedLoginRequired&&!pendingAnalysisLogin;
       document.getElementById('accountDot')?.classList.toggle('is-connected',connected);
       setTxt('accountName',connected?state.cloud.user.name:'تسجيل الدخول');
-      setTxt('accountStatus',connected?(state.cloud.user.roleLabel||'متصل بالسحابة'):'وضع محلي');
+      setTxt('accountStatus',connected?(state.cloud.user.roleLabel||'متصل بالسحابة'):remembered?'يلزم تجديد الدخول أو التحقق':'وضع محلي');
       document.getElementById('cloudLoginForm')?.classList.toggle('hidden',connected);
       document.getElementById('cloudConnectedPanel')?.classList.toggle('hidden',!connected);
       if(connected)setTxt('cloudConnectedName',state.cloud.user.name+' — '+(state.cloud.user.roleLabel||state.cloud.user.role||'متصل'));
@@ -2066,8 +2067,8 @@
         if (dot) dot.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400"></span> متصل سحابيًا';
         if (role) role.textContent = `☁️ ${state.cloud.user.name} (${state.cloud.user.roleLabel || state.cloud.user.role})`;
       } else {
-        if (dot) dot.innerHTML = '<span class="w-2 h-2 rounded-full bg-slate-400"></span> وضع محلي';
-        if (role) role.textContent = '💻 المستخدم المحلي';
+        if (dot) dot.textContent = remembered?'الاتصال غير مؤكد · جدّد الدخول':'وضع محلي';
+        if (role) role.textContent = remembered?'حساب محفوظ؛ الصلاحية غير مؤكدة':'💻 المستخدم المحلي';
       }
     }
 
@@ -2443,13 +2444,14 @@
           if(!applyLocalLeadershipScope(d.teacherIds,d.all))throw Error('تعذر فصل نطاق المعلمين؛ لم تُحذف السجلات.');
           state.cloud.allowedTeacherIds=d.all?null:d.teacherIds;state.cloud.scopeValidated=true;waedTeachersCache=[];
         }
-        installWaedDirectory(d);persistLocal();syncTopSummary();
+        guidedLoginRequired=false;installWaedDirectory(d);persistLocal();syncTopSummary();
         if(state.activeTab==='leadership')await loadLeadershipDashboard();else if(state.activeTab==='growth-leadership')await loadProfessionalDashboard();else if(guidedView()&&(changed||!guidedDataset()&&!guidedBusy))await loadGuidedRoster();else if(changed)renderActiveTab();
         if(manual){showToast(directoryMessage,'success');scheduleDraftSync();}
       }catch(e){
         if(token!==state.cloud.token)return;
         directoryMessage=e.message+'؛ لا تُعرض البيانات السابقة بوصفها تحديثًا مؤكّدًا.';
         waedDirectory.clear();directoryCheckedAt=0;
+        if([401,403].includes(e.status)){guidedLoginRequired=true;guidedData=null;syncCloudBadges();if(guidedView())renderGuidedView();}
         if([401,403].includes(e.status)&&state.cloud.user?.role!=='principal'){
           if(applyLocalLeadershipScope([],false,true)){state.cloud.scopeValidated=false;state.cloud.allowedTeacherIds=[];waedTeachersCache=[];leadershipData=null;persistLocal();renderActiveTab();}
         }
@@ -2495,7 +2497,7 @@
         waedTeachersCache=[];leadershipData=null;waedDirectory.clear();
         state.cloud.allowedTeacherIds=scope.all?null:scope.teacherIds;
         state.cloud.scopeValidated=true;
-        state.cloud.token = data.token;
+        guidedLoginRequired=false;state.cloud.token = data.token;
         state.cloud.user = data.user;
         installWaedDirectory(scope);scheduleDirectoryRefresh();
         const resume=pendingAnalysisLogin;pendingAnalysisLogin=null;
@@ -2517,7 +2519,7 @@
       if(activeAnalysis?.kind==='batch')activeAnalysis.cancelled=true;batchRun=null;clearTimeout(durableTimer);++durableEpoch;durableStatus='';paidTrialProof='';paidTrialToken='';clearTimeout(advisoryCloudTimer);advisoryCloudStatus='';advisoryCloudToken='';
       pendingAnalysisLogin=null;
       if(!applyLocalLeadershipScope([],false,true)){showToast('تعذر أرشفة السجلات المحلية؛ احفظها قبل تسجيل الخروج.','warn');return;}
-      waedTeachersCache=[];leadershipData=null;waedDirectory.clear();clearTimeout(directoryRefreshTimer);directoryCheckedAt=0;directoryMessage='';state.cloud.allowedTeacherIds=null;state.cloud.scopeValidated=false;state.cloud.token='';state.cloud.user=null;const codeInput=document.getElementById('waedSchoolCodeInput');if(codeInput)codeInput.value='';persistLocal();syncCloudBadges();syncTopSummary();renderActiveTab();setTxt('cloudStatusMsg','تم تسجيل الخروج. أُرشفت السجلات المحلية ويعاد عرض ما يخص حسابك عند تسجيل الدخول.');
+      waedTeachersCache=[];leadershipData=null;waedDirectory.clear();clearTimeout(directoryRefreshTimer);directoryCheckedAt=0;directoryMessage='';state.cloud.allowedTeacherIds=null;state.cloud.scopeValidated=false;guidedLoginRequired=false;state.cloud.token='';state.cloud.user=null;const codeInput=document.getElementById('waedSchoolCodeInput');if(codeInput)codeInput.value='';persistLocal();syncCloudBadges();syncTopSummary();renderActiveTab();setTxt('cloudStatusMsg','تم تسجيل الخروج. أُرشفت السجلات المحلية ويعاد عرض ما يخص حسابك عند تسجيل الدخول.');
       showToast('تم تسجيل الخروج','info');if(['leadership','growth-leadership'].includes(state.activeTab))renderActiveTab();
     }
 
@@ -2591,7 +2593,7 @@
       const m = document.getElementById(id);
       if (m) m.classList.remove('hidden');
       if(id==='waedImportModal')syncSchoolCodeControls();
-      if(id==='cloudModal'){syncCloudBadges();setTxt('cloudStatusMsg',pendingAnalysisLogin?'جدّد تسجيل الدخول لاستكمال التقدير المحفوظ.':state.cloud.token&&state.cloud.user?'متصل بالسحابة؛ اختر الإجراء المطلوب.':'غير متصل بالسحابة بعد.');}
+      if(id==='cloudModal'){syncCloudBadges();setTxt('cloudStatusMsg',pendingAnalysisLogin?'جدّد تسجيل الدخول لاستكمال التقدير المحفوظ.':batchScopeReady()?'متصل بالسحابة؛ اختر الإجراء المطلوب.':state.cloud.token?'جدّد تسجيل الدخول للتحقق من الصلاحية.':'غير متصل بالسحابة بعد.');}
     }
 
     function decodeBase64ToBytes(rawBase64) {
@@ -3146,7 +3148,7 @@
     const batchFilter={stage:'midyear',search:'',onlyPending:false};
     let batchRun=null;
     function batchScopeReady(){
-      return !!state.cloud.token&&!!state.cloud.user&&state.cloud.scopeValidated===true&&(state.cloud.user.role==='principal'||Array.isArray(state.cloud.allowedTeacherIds));
+      return !guidedLoginRequired&&!!state.cloud.token&&!!state.cloud.user&&state.cloud.scopeValidated===true&&(state.cloud.user.role==='principal'||Array.isArray(state.cloud.allowedTeacherIds));
     }
     function batchRecordInScope(r){
       return batchScopeReady()&&(state.cloud.user.role==='principal'||state.cloud.allowedTeacherIds.includes(String(r.waedTeacherId||'')));
@@ -3738,7 +3740,7 @@
         if(epoch!==guidedEpoch||key!==guidedScope()||token!==state.cloud.token||!batchScopeReady()||stage!==guidedStage())return;
         if(!Array.isArray(d.teachers)||!Array.isArray(d.criteria))throw Error('تعذر التحقق من قائمة المعلمين.');
         guidedData={key,stage,data:d};
-      }catch(e){if(epoch===guidedEpoch&&key===guidedScope())guidedError=e.message;}
+      }catch(e){if(epoch===guidedEpoch&&key===guidedScope()){guidedError=e.message;if([401,403].includes(e.status)){guidedLoginRequired=true;guidedData=null;syncCloudBadges();}}}
       finally{if(epoch===guidedEpoch){guidedBusy=false;if(guidedView())renderGuidedView();}}
     }
     function guidedImport(t){
@@ -4671,7 +4673,7 @@
     function reviewDateAfter(d,n){const x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10);}
     async function reviewCall(action,extra={}){
       const r=await fetch('/api/cloud',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+(state.cloud.token||'')},body:JSON.stringify({action,...extra})});
-      const d=await r.json();if(!r.ok||!d.ok)throw Error(d.error||'تعذر إتمام الإجراء السحابي.');return d;
+      const d=await r.json();if(!r.ok||!d.ok)throw Object.assign(Error(d.error||'تعذر إتمام الإجراء السحابي.'),{status:r.status});return d;
     }
     function applyReviewRecord(rec,d){
       if(state.currentTeacher.id!==rec.id)throw Error('تغير المعلم الحالي؛ أعد فتح التقرير.');
