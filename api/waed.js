@@ -6,6 +6,7 @@
 
 import leadershipScope from '../lib/leadership-scope.cjs';
 import continuity from '../lib/final-continuity.cjs';
+import evidenceProgress from '../lib/evidence-progress.cjs';
 const {validateFinalResponse}=continuity;
 const { verifyRequestSession, readRoster, teacherScopeIds, assertTeacherScope, academicYear, fileGrant, verifyFileGrant }=leadershipScope;
 const REQUEST_TIMEOUT_MS = 30000;
@@ -155,6 +156,23 @@ export default async function handler(req, res) {
     }
   }
 
+  // Scope-checked metadata only; do not return signed URLs or evidence content.
+  if(action==='evidence_progress'){
+    const ids=body.teacherIds;
+    if(!Array.isArray(ids)||!ids.length||ids.length>8||ids.some(id=>typeof id!=='string')||new Set(ids).size!==ids.length)return res.status(400).json({ok:false,error:'قائمة طلب المتابعة غير صالحة.'});
+    let snapshot;try{snapshot=await readRoster();const allowed=teacherScopeIds(snapshot,session.role);for(const id of ids)assertTeacherScope(allowed,id);}
+    catch(e){return res.status(e.status||503).json({ok:false,error:e.message});}
+    const request=async payload=>{const r=await fetchWithTimeout(bridgeUrl,{method:'POST',headers:{'Content-Type':'application/json','x-sync-key':syncSecret},body:JSON.stringify({...payload,academicYear:snapshot.year})},14000);if(!r.ok)throw Error('تعذر جلب البيانات التعريفية');const d=await r.json();if(d?.ok===false||d?.success===false||d?.error)throw Error('تعذر جلب البيانات التعريفية');return d;};
+    // The legacy bridge may omit links. Cross-check the declared total rather
+    // than interpreting a missing response as zero. Schema 2 has its own totals.
+    const directory=request({action:'list_teachers'}).catch(()=>null);
+    const manifests=await Promise.all(ids.map(teacherId=>request({action:'get_teacher_evidence',teacherId,teacher_id:teacherId}).catch(()=>null)));
+    const list=await directory;
+    const count=t=>{const v=t?.evidenceCount??t?.evidence_count??t?.evidencesCount??t?.count;return v!=null&&String(v).trim()!==''&&Number.isInteger(Number(v))&&Number(v)>=0?Number(v):null;};
+    const rows=ids.map((id,i)=>evidenceProgress.summarize(id,manifests[i],snapshot.year,count(Array.isArray(list?.teachers)?list.teachers.find(t=>String(t.id||t.teacherId)===id):null)));
+    return res.status(200).json({ok:true,academicYear:snapshot.year,rows});
+  }
+
   if (action === 'list_teachers' || action === 'get_teacher_evidence' || action==='get_teacher_final_evidence') {
     let allowed=null;
     try{if(!principal)allowed=teacherScopeIds(await readRoster(),session.role)}catch(e){return res.status(e.status||503).json({ok:false,proxyReached:true,error:e.message})}
@@ -300,3 +318,4 @@ export default async function handler(req, res) {
     error: `إجراء غير معروف: ${action}`
   });
 }
+
