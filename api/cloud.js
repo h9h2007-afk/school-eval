@@ -16,6 +16,7 @@ import crypto from 'node:crypto';
 import leadershipScope from '../lib/leadership-scope.cjs';
 import continuity from '../lib/final-continuity.cjs';
 import advisorySync from '../lib/advisory-sync.cjs';
+import verifiedAppend from '../lib/verified-evidence-append.cjs';
 import advisoryEngine from '../lib/advisory-engine.cjs';
 import background from '../lib/advisory-background.cjs';
 import durable from '../lib/advisory-queue.cjs';
@@ -728,7 +729,7 @@ export default async function handler(req, res) {
     if(action==='sync_advisory'||action==='enqueue_advisory'||action==='preview_openai_advisory'){
       const enqueue=action==='enqueue_advisory',preview=action==='preview_openai_advisory',paid=enqueue&&typeof body.fallbackDigest==='string',second=(preview||paid)&&body.fallbackMode==='second-opinion';
       if((enqueue||preview)&&process.env.VERCEL_ENV!=='production')return res.status(503).json({ok:false,error:'تعمل قائمة التقدير في الإنتاج فقط.'});
-      const incoming=advisorySync.cleanPayload(body.record,{allowPending:enqueue||preview});
+      const incoming=advisorySync.cleanPayload(body.record,{allowPending:true});
       // Only the authenticated server can register jobs; client JSON never sets job metadata.
       let reviewed=null;
       const admit=async record=>{
@@ -746,7 +747,7 @@ export default async function handler(req, res) {
         if(prepared.digest!==body.fallbackDigest)throw Object.assign(Error('تغيرت القراءات أو التنقيح؛ اعرض المقاطع مجددًا قبل الموافقة.'),{status:409});
         if(!fallback.configured())throw Object.assign(Error('اتصال OpenAI غير مهيأ أو انتهت مدة المفتاح المحدود.'),{status:409});
         if(!fallback.verifyReviewTicket(body.reviewTicket,cfg.sessionSecret,session.role,incoming.id,mode,prepared.digest)&&!fallback.verifyProof(body.fallbackProof,cfg.sessionSecret,session.role))throw Object.assign(Error('انتهت صلاحية معاينة المقاطع؛ افتحها مجددًا ثم وافق على الإرسال.'),{status:409});
-        return {...job,paidConsent:{digest:prepared.digest,keyTag:fallback.keyTag(cfg.sessionSecret),approvedAt:new Date().toISOString(),role:session.role},paidPending:second||[429,503,504].includes(job.lastStatus),...(job.state==='waiting'?{nextAt:new Date().toISOString()}:{}),updatedAt:new Date().toISOString()};
+        return {...job,paidConsent:{digest:prepared.digest,keyTag:fallback.keyTag(cfg.sessionSecret),approvedAt:new Date().toISOString(),role:session.role},paidPending:second||durable.fallbackEligible(job.lastStatus),...(job.state==='waiting'?{nextAt:new Date().toISOString()}:{}),updatedAt:new Date().toISOString()};
       };
       const publish=async job=>{
         if(!job)return false;
@@ -776,8 +777,19 @@ export default async function handler(req, res) {
           const peers=await sbFetch(cfg,'eval_records?stage=eq.'+encodeURIComponent(existing.stage)+'&record_json->>waedTeacherId=eq.'+encodeURIComponent(incoming.waedTeacherId)+'&select=id,record_json&limit=500');
           if(!Array.isArray(peers)||peers.length>=500||peers.filter(r=>!normalizeYear(r.record_json?.academicYear)||normalizeYear(r.record_json?.academicYear)===year).length!==1)return res.status(409).json({ok:false,error:'توجد سجلات متكررة أو غير محددة العام؛ راجع الربط قبل الجدولة.'});
         }
-        const merged=advisorySync.mergeAdvisory(existing.record_json||{},incoming);
-        const job=await admit(merged.next),jobChanged=job&&JSON.stringify(job)!==JSON.stringify(existing.record_json?.advisoryQueue);
+        let baseRecord=existing.record_json||{},attachmentChanges=0;
+        // For additions only, check the authorized Waed manifest before accepting
+        // a changed inventory. No source bytes are fetched and no grades are sent.
+        if(incoming.stage==='midyear'&&!durable.active(baseRecord.advisoryQueue)&&!baseRecord.reviewSession?.acknowledged&&Object.entries(incoming.attachments).some(([id,files])=>advisorySync.fileKey(baseRecord.attachments?.[id])!==advisorySync.fileKey(files))){
+          const bridge=String(process.env.WAED_BRIDGE_URL||'').trim(),key=String(process.env.WAED_SYNC_SECRET||'').trim();
+          if(bridge&&key)try{
+            const response=await fetch(bridge,{method:'POST',headers:{'Content-Type':'application/json','x-sync-key':key},body:JSON.stringify({action:'get_teacher_evidence',academicYear:academicYear(),teacherId:incoming.waedTeacherId,teacher_id:incoming.waedTeacherId}),signal:AbortSignal.timeout(12000)});
+            const data=await response.json().catch(()=>({}));
+            if(response.ok){const verified=verifiedAppend.plan(baseRecord,incoming,data,academicYear());baseRecord=verified.next;attachmentChanges=verified.changed;}
+          }catch(_){/* keep the old inventory; return the existing conflict */}
+        }
+        const merged=advisorySync.mergeAdvisory(baseRecord,incoming);merged.changed+=attachmentChanges;
+        const job=merged.conflicts.length?null:await admit(merged.next),jobChanged=job&&JSON.stringify(job)!==JSON.stringify(existing.record_json?.advisoryQueue);
         if(jobChanged)merged.next.advisoryQueue=job;
         if(merged.changed||jobChanged){
           const version=Number(existing.version||1)+1;

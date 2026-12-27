@@ -43,7 +43,7 @@ test('five main routes, legacy actions accessible and read-only initial load',()
  assert.deepEqual([...main.matchAll(/data-tab="([^"]+)"/g)].map(x=>x[1]),['home','teachers','reports','growth-leadership','settings']);
  for(const route of ['leadership','batch','eval','gaps','idp'])assert.ok(html.includes('data-tab="'+route+'"'));
  assert.match(html,/reviewCall\('leadership_dashboard',\{stage\}\)/);
- assert.match(html,/const auto=document.getElementById\('waedAutoAdvisory'\);if\(auto\)auto.checked=false/);
+ assert.match(html,/const auto=document.getElementById\('waedAutoAdvisory'\);if\(auto\)auto.checked=true/);
  assert.match(html,/yearKey\(r\)===academicYearKey\(year\)&&batchRecordInScope\(r\)/);
  assert.match(html,/if\(\(pulled\|\|state.currentTeacher.id!==local.id\)/);
  for(const match of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g))new vm.Script(match[1]);

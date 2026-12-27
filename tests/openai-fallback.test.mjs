@@ -90,3 +90,13 @@ test('review ticket requires no synthetic probe and binds exact consent to recor
  assert(!fallback.verifyReviewTicket(ticket+'x',secret,'principal','record1','second-opinion',digest,env,now));
  assert.equal(fallback.issueReviewTicket(secret,'principal','record1','second-opinion',digest,{...env,OPENAI_EVAL_FALLBACK_ENABLED:'false'},now),'');
 });
+test('reviewed automatic fallback also switches for provider 502 and omitted Gemini assessments',async()=>{
+ for(const failure of [{status:502},{status:500},{status:504},{status:200,answer:'{"assessments":[]}'}]){
+  const db=fixture();let paidCount=0;
+  const paid=async selected=>{paidCount++;return {status:200,answer:fallback.filterReply(JSON.stringify(response(selected)),selected)};};
+  await run(db,async()=>failure,paid);
+  assert.equal(db.get().record_json.advisoryQueue.paidPending,true);
+  const result=await run(db,async()=>{throw Error('unexpected Gemini retry');},paid,()=>Date.now()+30000);
+  assert.equal(result.provider,'openai');assert.equal(paidCount,1);assert.equal(db.get().record_json.scores[c.id],5);
+ }
+});
