@@ -411,8 +411,8 @@
       <div class="flex items-center justify-between border-b pb-3"><h3 id="cloudTitle" class="font-extrabold">الحساب والمزامنة السحابية</h3><button type="button" onclick="closeModal('cloudModal')" class="modal-close">إغلاق</button></div>
       <div id="cloudLoginForm" class="cloud-form">
         <p class="text-sm text-slate-600">سجّل دخولك إلى حساب المدرسة للوصول إلى السجلات السحابية.</p>
-        <label>الدور<select id="cloudRoleSelect"><option value="vice_principal">وكيل الشؤون التعليمية</option><option value="principal">مدير المدرسة</option><option value="student_vp">وكيل شؤون الطلاب</option><option value="first_grade_vp">وكيل الصف الأول</option></select></label>
-        <label>الاسم الظاهر<input id="cloudDisplayNameInput" type="text" placeholder="الاسم الظاهر" autocomplete="name" /></label>
+        <label>الدور<select id="cloudRoleSelect" onchange="syncCloudRoleName(true)"><option value="vice_principal">وكيل الشؤون التعليمية</option><option value="principal">مدير المدرسة</option><option value="student_vp">وكيل شؤون الطلاب</option><option value="first_grade_vp">وكيل الصف الأول</option></select></label>
+        <label>اسم شاغل الدور<input id="cloudDisplayNameInput" type="text" placeholder="يُعبّأ تلقائيًا بحسب الدور" autocomplete="off" /></label>
         <label>رمز الدخول الخاص بالدور<input id="cloudPasscodeInput" type="password" placeholder="رمز الدخول" autocomplete="current-password" onkeydown="if(event.key==='Enter')cloudLogin()" /></label>
         <button id="cloudLoginButton" type="button" onclick="cloudLogin()" class="primary-button">تسجيل الدخول</button>
       </div>
@@ -480,7 +480,7 @@
   <script src="/evidence-incremental.js"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.67-quick-cloud-save';
+    const BUILD_VERSION = 'v2.68-role-autofill';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -2521,6 +2521,35 @@
       }finally{directoryBusy=false;if(token===state.cloud.token)scheduleDirectoryRefresh();}
     }
     let cloudLoginPending=false,pendingAnalysisLogin=null;
+    // Convenience defaults only; the server remains the sole authority for
+    // authentication and role permissions. Existing account names stay editable.
+    const CLOUD_ROLE_NAMES=Object.freeze({
+      vice_principal:'فارس بن متعب الحربي',
+      principal:'بندر بن هشام المسند',
+      student_vp:'حسن بن طالب آل هاشم',
+      first_grade_vp:'حسن بن علي الناصر'
+    });
+    function syncCloudRoleName(roleChanged=false){
+      const role=document.getElementById('cloudRoleSelect');
+      const name=document.getElementById('cloudDisplayNameInput');
+      const code=document.getElementById('cloudPasscodeInput');
+      if(!role||!name)return;
+      if(roleChanged&&code)code.value='';
+      if(roleChanged||!name.value.trim()){
+        // Renewing a session must retain the exact name used in its signed
+        // identity (a different spelling could create a different account UID).
+        const prior=pendingAnalysisLogin||state.cloud.user;
+        name.value=prior?.role===role.value&&prior.name?prior.name:(Object.hasOwn(CLOUD_ROLE_NAMES,role.value)?CLOUD_ROLE_NAMES[role.value]:'');
+      }
+    }
+    function prepareCloudLoginForm(){
+      const role=document.getElementById('cloudRoleSelect');
+      const name=document.getElementById('cloudDisplayNameInput');
+      const prior=pendingAnalysisLogin||state.cloud.user;
+      if(role&&name&&prior?.role&&Object.hasOwn(CLOUD_ROLE_NAMES,prior.role)&&!batchScopeReady()){
+        role.value=prior.role;name.value=prior.name||CLOUD_ROLE_NAMES[prior.role];
+      }else syncCloudRoleName(false);
+    }
     function renewAnalysisLogin(rec){
       const user=state.cloud.user;
       if(!user||!rec)return;
@@ -2542,7 +2571,7 @@
       const statusEl = document.getElementById('cloudStatusMsg');
       const loginBtn=document.getElementById('cloudLoginButton');
       if(!displayName||!passcode){setTxt('cloudStatusMsg','أدخل الاسم ورمز الدخول.');return;}
-      cloudLoginPending=true;if(loginBtn){loginBtn.disabled=true;loginBtn.textContent='جاري التحقق…';}
+      cloudLoginPending=true;for(const id of ['cloudRoleSelect','cloudDisplayNameInput','cloudPasscodeInput']){const field=document.getElementById(id);if(field)field.disabled=true;}if(loginBtn){loginBtn.disabled=true;loginBtn.textContent='جاري التحقق…';}
       setTxt('cloudStatusMsg','جاري التحقق من بيانات الدخول.');
       try {
         const res = await fetch('/api/cloud', {
@@ -2574,14 +2603,14 @@
         if (statusEl) statusEl.textContent = e.message;
         showToast(e.message, 'error');
       }finally{
-        cloudLoginPending=false;if(loginBtn){loginBtn.disabled=false;loginBtn.textContent='تسجيل الدخول';}
+        cloudLoginPending=false;for(const id of ['cloudRoleSelect','cloudDisplayNameInput','cloudPasscodeInput']){const field=document.getElementById(id);if(field)field.disabled=false;}if(loginBtn){loginBtn.disabled=false;loginBtn.textContent='تسجيل الدخول';}
       }
     }
     function cloudLogout(){
       if(activeAnalysis?.kind==='batch')activeAnalysis.cancelled=true;batchRun=null;clearTimeout(durableTimer);++durableEpoch;durableStatus='';paidTrialProof='';paidTrialToken='';clearTimeout(advisoryCloudTimer);advisoryCloudStatus='';advisoryCloudToken='';
       pendingAnalysisLogin=null;clearTimeout(teacherSaveTimer);teacherSaveNotices.clear();
       if(!applyLocalLeadershipScope([],false,true)){showToast('تعذر أرشفة السجلات المحلية؛ احفظها قبل تسجيل الخروج.','warn');return;}
-      waedTeachersCache=[];leadershipData=null;waedDirectory.clear();clearTimeout(directoryRefreshTimer);directoryCheckedAt=0;directoryMessage='';state.cloud.allowedTeacherIds=null;state.cloud.scopeValidated=false;guidedLoginRequired=false;state.cloud.token='';state.cloud.user=null;const codeInput=document.getElementById('waedSchoolCodeInput');if(codeInput)codeInput.value='';persistLocal();syncCloudBadges();syncTopSummary();renderActiveTab();setTxt('cloudStatusMsg','تم تسجيل الخروج. أُرشفت السجلات المحلية ويعاد عرض ما يخص حسابك عند تسجيل الدخول.');
+      waedTeachersCache=[];leadershipData=null;waedDirectory.clear();clearTimeout(directoryRefreshTimer);directoryCheckedAt=0;directoryMessage='';state.cloud.allowedTeacherIds=null;state.cloud.scopeValidated=false;guidedLoginRequired=false;state.cloud.token='';state.cloud.user=null;syncCloudRoleName(true);const codeInput=document.getElementById('waedSchoolCodeInput');if(codeInput)codeInput.value='';persistLocal();syncCloudBadges();syncTopSummary();renderActiveTab();setTxt('cloudStatusMsg','تم تسجيل الخروج. أُرشفت السجلات المحلية ويعاد عرض ما يخص حسابك عند تسجيل الدخول.');
       showToast('تم تسجيل الخروج','info');if(['leadership','growth-leadership'].includes(state.activeTab))renderActiveTab();
     }
 
@@ -2667,7 +2696,7 @@
       const m = document.getElementById(id);
       if (m) m.classList.remove('hidden');
       if(id==='waedImportModal')syncSchoolCodeControls();
-      if(id==='cloudModal'){syncCloudBadges();setTxt('cloudStatusMsg',pendingAnalysisLogin?'جدّد تسجيل الدخول لاستكمال التقدير المحفوظ.':batchScopeReady()?'متصل بالسحابة؛ اختر الإجراء المطلوب.':state.cloud.token?'جدّد تسجيل الدخول للتحقق من الصلاحية.':'غير متصل بالسحابة بعد.');}
+      if(id==='cloudModal'){syncCloudBadges();prepareCloudLoginForm();setTxt('cloudStatusMsg',pendingAnalysisLogin?'جدّد تسجيل الدخول لاستكمال التقدير المحفوظ.':batchScopeReady()?'متصل بالسحابة؛ اختر الإجراء المطلوب.':state.cloud.token?'جدّد تسجيل الدخول للتحقق من الصلاحية.':'غير متصل بالسحابة بعد.');}
     }
 
     function decodeBase64ToBytes(rawBase64) {
@@ -4999,6 +5028,7 @@
     }
 
     loadLocal();
+    prepareCloudLoginForm();
     if(state.cloud.token&&(!state.cloud.scopeValidated||(state.cloud.user?.role!=='principal'&&!Array.isArray(state.cloud.allowedTeacherIds)))){
       if(applyLocalLeadershipScope([],false,true)){state.cloud.token='';state.cloud.user=null;state.cloud.scopeValidated=false;persistLocal();}
     }else if(state.cloud.token&&state.cloud.user?.role!=='principal'){applyLocalLeadershipScope(state.cloud.allowedTeacherIds||[],false);}
