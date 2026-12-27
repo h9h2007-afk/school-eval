@@ -921,7 +921,10 @@ export default async function handler(req, res) {
       if(!existing&&incoming.stage==='final')return res.status(409).json({ok:false,error:'أنشئ التقييم النهائي من المراجعة المحفوظة وأرشيف واعد.'});
       if(reviewReport.isMid(existing)&&reviewReport.valid(existing)&&Number(incoming.version)!==Number(existing.version))return res.status(409).json({ok:false,error:'تغيرت نسخة السجل المراجع؛ حدّث حالة التقرير أولًا.'});
       if(reviewReport.isMid(existing)&&['submitted','approved'].includes(existing.workflow_status))return res.status(409).json({ok:false,error:'السجل مقفل بعد الإرسال؛ أعده للمراجعة قبل التعديل.'});
+      if(body.quickSave===true&&existing&&Number(incoming.version)!==Number(existing.version))return res.status(409).json({ok:false,error:'تغير السجل السحابي؛ حدّث السجل وراجع التعديلات قبل الحفظ.'});
+      if(body.quickSave===true&&existing&&['submitted','approved'].includes(existing.workflow_status))return res.status(409).json({ok:false,error:'السجل مقفل بعد الإرسال؛ لم يتم الحفظ.'});
       const cleanedJson = stripHeavyBase64(incoming);
+      delete cleanedJson.pendingCloudGradeSave;
       delete cleanedJson.openaiVisualTrial;
       // Never trust a client-created confirmation; dedicated authenticated endpoint is sole writer.
       delete cleanedJson.advisoryConfirmations;delete cleanedJson.advisoryConfirmationRevision;
@@ -1046,10 +1049,11 @@ export default async function handler(req, res) {
         last_modified_role: session.role
       };
 
-      if(reviewReport.isMid(existing)||existing?.record_json?.advisoryQueue||existing?.record_json?.openaiVisualTrial||existing?.record_json?.advisoryConfirmationRevision){
+      if(existing&&(body.quickSave===true||reviewReport.isMid(existing)||existing?.record_json?.advisoryQueue||existing?.record_json?.openaiVisualTrial||existing?.record_json?.advisoryConfirmationRevision)){
         const saved=await sbFetch(cfg,'eval_records?id=eq.'+encodeURIComponent(existing.id)+'&version=eq.'+existing.version+'&workflow_status=eq.'+existing.workflow_status,{method:'PATCH',prefer:'return=representation',body:JSON.stringify(rowPayload)});
         if(!saved?.length)return res.status(409).json({ok:false,error:'تغيرت نسخة السحابة؛ اسحب السجل قبل التعديل.'});
-      }else await sbFetch(cfg, 'eval_records?on_conflict=id', {
+      }else if(body.quickSave===true)await sbFetch(cfg,'eval_records',{method:'POST',prefer:'return=representation',body:JSON.stringify(rowPayload)});
+      else await sbFetch(cfg, 'eval_records?on_conflict=id', {
         method: 'POST',
         prefer: 'resolution=merge-duplicates,return=representation',
         body: JSON.stringify(rowPayload)

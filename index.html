@@ -79,6 +79,14 @@
     .teacher-fields input,.teacher-fields select{width:100%;border-radius:10px;padding:9px 12px;font-size:14px}
     .teacher-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
     .teacher-actions p{font-size:12px;color:var(--muted);margin:0}
+    .teacher-cloud-bar{display:none}
+    .workspace.guided-teacher{padding-bottom:110px}
+    .workspace.guided-teacher>.teacher-cloud-bar{position:fixed;bottom:calc(12px + env(safe-area-inset-bottom));left:16px;z-index:20;display:flex;align-items:center;gap:12px;padding:12px;background:#fff;border:1px solid #c8d9df;border-radius:14px;box-shadow:0 6px 28px #193b4824;max-width:min(620px,calc(100vw - 32px));}
+    .teacher-cloud-bar p{font-size:12px;color:var(--muted);margin:0;line-height:1.5}
+    .teacher-cloud-bar button{flex-shrink:0;min-height:44px}
+    .guided-journey #guidedSaveStatus{display:none}
+    @media(max-width:600px){.workspace.guided-teacher{padding-bottom:150px}.workspace.guided-teacher>.teacher-cloud-bar{left:10px;right:10px;max-width:none;gap:8px;flex-wrap:wrap}.teacher-cloud-bar>div{flex:1 1 100%}.teacher-cloud-bar button{width:100%}}
+    @media print{.teacher-cloud-bar{display:none!important}.workspace.guided-teacher{padding-bottom:0}}
     .overview{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
     .overview>div{background:#fff;border:1px solid var(--line);padding:17px 18px;border-radius:16px;position:relative;min-height:112px;display:flex;flex-direction:column;gap:7px;border-top:3px solid var(--metric,var(--green))}
     .overview strong{display:block;font-size:29px;line-height:1.2;color:var(--navy);font-variant-numeric:tabular-nums;font-weight:800}
@@ -349,7 +357,7 @@
           <label>التخصص / المادة<input id="teacherSubjectInput" type="text" placeholder="التخصص / المادة..." /></label>
           <label>السجلات المحفوظة<select id="rosterSelect" onchange="loadTeacherFromRoster(this.value)"><option value="">اختر سجلًا محفوظًا...</option></select></label>
         </div>
-        <div class="report-note" id="waedDirectoryStatus" role="status"></div><div class="report-note" id="cycleStatus" role="status"></div><div class="teacher-actions"><p>يمكن حفظ المسودة أو استيراد شواهد معلم من واعد.</p><div class="flex gap-2 flex-wrap"><button type="button" onclick="createNewTeacherRecord()" class="secondary-button">سجل جديد</button><button type="button" onclick="saveCurrentTeacherToRoster()" class="primary-button">حفظ بالسجل</button><button id="finalCycleButton" type="button" onclick="openFinalCycle()" class="secondary-button">التقييم النهائي</button></div></div>
+        <div class="report-note" id="waedDirectoryStatus" role="status"></div><div class="report-note" id="cycleStatus" role="status"></div><div class="teacher-actions"><div class="flex gap-2 flex-wrap"><button type="button" onclick="createNewTeacherRecord()" class="secondary-button">سجل جديد</button><button id="finalCycleButton" type="button" onclick="openFinalCycle()" class="secondary-button">التقييم النهائي</button></div></div>
       </section>
       <div id="guidedJourney" hidden></div>
       <section class="overview" aria-label="مؤشرات التقييم">
@@ -361,7 +369,7 @@
       <details class="card performance-panel"><summary>خريطة الأداء الرسمي حسب المعيار</summary><div class="performance-content"><p class="text-sm text-slate-600 mb-3">الدرجات المدخلة بواسطة المقوّم فقط؛ المعايير غير المقيمة لا تُحسب صفراً.</p><div id="performanceBars" class="grid grid-cols-1 lg:grid-cols-2 gap-3"></div></div></details>
       <div class="guide-note">المراجعة تستند إلى ملخصات الدليل الإرشادي. الدرجات الاسترشادية للنقاش مع المعلم؛ غياب الشواهد لا يثبت ضعف الأداء.</div>
       <div class="section-head"><div><h2 id="activeSectionTitle">التقييم والشواهد</h2><p id="activeSectionSubtitle">مراجعة المعايير الوزارية الأحد عشر</p></div></div>
-      <div id="tabContent" class="space-y-3"></div>
+      <div id="tabContent" class="space-y-3"></div><div class="teacher-cloud-bar no-print" aria-label="حفظ سجل المعلم"><div><p id="teacherCloudSaveStatus" role="status" aria-live="polite">الدرجات اليدوية تحفظ محليًا أولًا؛ احفظ السجل في السحابة.</p></div><button type="button" id="teacherCloudSaveButton" onclick="cloudSyncCurrentRecord(true)" class="primary-button">حفظ السجل سحابيًا</button></div>
     </main>
   </div>
   <footer class="site-copyright no-print" aria-label="حقوق المنصة">
@@ -472,7 +480,7 @@
   <script src="/evidence-incremental.js"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.66-smart-report';
+    const BUILD_VERSION = 'v2.67-quick-cloud-save';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -1923,7 +1931,7 @@
     function stopAnalysis(){if(activeAnalysis){activeAnalysis.cancelled=true;if(activeAnalysis.kind==='batch'){activeAnalysis.message='إيقاف بعد الطلب الجاري';renderActiveTab();}else updateAnalysisProgress(activeAnalysis);}}
 
     function persistLocal() {
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state));guidedSaveRecord=state.currentTeacher?.id||'';guidedSaveNotice='تم الحفظ على هذا الجهاز؛ المزامنة السحابية منفصلة.';setTxt('guidedSaveStatus',guidedSaveNotice);return true; } catch (_) {guidedSaveNotice='تعذر الحفظ على هذا الجهاز؛ احفظ السجل سحابيًا قبل المغادرة.';guidedSaveRecord=state.currentTeacher?.id||'';setTxt('guidedSaveStatus',guidedSaveNotice);return false;}
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state));guidedSaveRecord=state.currentTeacher?.id||'';guidedSaveNotice='تم الحفظ على هذا الجهاز؛ المزامنة السحابية منفصلة.';guidedSaveText();return true; } catch (_) {guidedSaveNotice='تعذر الحفظ على هذا الجهاز؛ احفظ السجل سحابيًا قبل المغادرة.';guidedSaveRecord=state.currentTeacher?.id||'';guidedSaveText();return false;}
     }
 
     function loadLocal() {
@@ -2137,7 +2145,7 @@
       state.currentTeacher.subject = subjVal;
     }
 
-    function saveCurrentTeacherToRoster() {
+    function saveCurrentTeacherToRoster(quiet=false) {
       if(activeAnalysis?.kind==='batch'||advisoryCloudRunning||draftSyncRunning)return showToast('انتظر اكتمال التقدير الجماعي والمزامنة.','warn');
       if(isLocalArchived(state.currentTeacher)){showToast('المراجعة مؤرشفة للقراءة فقط.','warn');return;}
       captureTeacherHeaderInputs();
@@ -2149,7 +2157,7 @@
       state.currentTeacher = rec;
       persistLocal();
       renderRosterSelect();renderGuidedJourney();
-      showToast(`تم حفظ «${rec.name}» في السجل المحلي.`, 'success');
+      if(!quiet)showToast(`تم حفظ «${rec.name}» في السجل المحلي.`, 'success');
     }
 
     function createNewTeacherRecord() {
@@ -2366,7 +2374,7 @@
         }
         if(options.refreshOnly&&!evidenceChanged)return showToast('لا توجد شواهد جديدة؛ لم يُعد التحليل.','info');
         state.currentTeacher = nextRec;
-        persistLocal();
+        teacherSaveNotices.delete(nextRec.id);persistLocal();
         syncTopSummary();
         closeModal('waedImportModal');
         switchTab('eval');
@@ -2560,7 +2568,7 @@
         if (statusEl) statusEl.textContent = `تم الدخول: ${data.user.name} (${data.user.roleLabel})`;
         const input=document.getElementById('cloudPasscodeInput');if(input)input.value='';
         closeModal('cloudModal');
-        showToast('تم تسجيل الدخول السحابي بنجاح.', 'success');scheduleAdvisoryCloud();
+        showToast('تم تسجيل الدخول السحابي بنجاح.', 'success');scheduleAdvisoryCloud();scheduleTeacherGradeSave();
         if(resume&&resume.recordId===state.currentTeacher.id&&resume.role===data.user.role&&resume.name===data.user.name&&(!resume.uid||resume.uid===data.user.uid)&&!advisoryReadOnly(state.currentTeacher))void reAuditScores(true);
       } catch (e) {
         if (statusEl) statusEl.textContent = e.message;
@@ -2571,7 +2579,7 @@
     }
     function cloudLogout(){
       if(activeAnalysis?.kind==='batch')activeAnalysis.cancelled=true;batchRun=null;clearTimeout(durableTimer);++durableEpoch;durableStatus='';paidTrialProof='';paidTrialToken='';clearTimeout(advisoryCloudTimer);advisoryCloudStatus='';advisoryCloudToken='';
-      pendingAnalysisLogin=null;
+      pendingAnalysisLogin=null;clearTimeout(teacherSaveTimer);teacherSaveNotices.clear();
       if(!applyLocalLeadershipScope([],false,true)){showToast('تعذر أرشفة السجلات المحلية؛ احفظها قبل تسجيل الخروج.','warn');return;}
       waedTeachersCache=[];leadershipData=null;waedDirectory.clear();clearTimeout(directoryRefreshTimer);directoryCheckedAt=0;directoryMessage='';state.cloud.allowedTeacherIds=null;state.cloud.scopeValidated=false;guidedLoginRequired=false;state.cloud.token='';state.cloud.user=null;const codeInput=document.getElementById('waedSchoolCodeInput');if(codeInput)codeInput.value='';persistLocal();syncCloudBadges();syncTopSummary();renderActiveTab();setTxt('cloudStatusMsg','تم تسجيل الخروج. أُرشفت السجلات المحلية ويعاد عرض ما يخص حسابك عند تسجيل الدخول.');
       showToast('تم تسجيل الخروج','info');if(['leadership','growth-leadership'].includes(state.activeTab))renderActiveTab();
@@ -2611,36 +2619,48 @@
       }
     }
 
-    async function cloudSyncCurrentRecord() {
-      if(activeAnalysis?.kind==='batch'||advisoryCloudRunning||draftSyncRunning)return showToast('انتظر اكتمال التقدير الجماعي والمزامنة.','warn');
-      if(isLocalArchived(state.currentTeacher)){showToast('المراجعة مؤرشفة؛ لا يمكن تعديلها.','warn');return;}
+    async function cloudSyncCurrentRecord(quick=false) {
+      if(activeAnalysis||advisoryCloudRunning||draftSyncRunning||teacherSaveRunning||reviewBusy)return showToast('انتظر اكتمال العملية الجارية ثم احفظ السجل.','warn');
+      if(isLocalArchived(state.currentTeacher)||['submitted','approved'].includes(state.currentTeacher.workflowStatus)){showToast('السجل مقفل؛ لا يمكن تعديله.','warn');return;}
       captureTeacherHeaderInputs();
-      if(state.currentTeacher.waedTeacherId&&!state.currentTeacher.academicYear){
+      const r=state.currentTeacher;
+      if(!r.name?.trim())return showToast('اختر المعلم أولًا.','warn');
+      if(!batchScopeReady()){saveCurrentTeacherToRoster(true);setTeacherSaveNotice(r.id,'محفوظ محليًا؛ سجل الدخول للحفظ السحابي.');return openModal('cloudModal');}
+      if(!batchRecordInScope(r))return showToast('المعلم خارج نطاق صلاحيتك.','warn');
+      if(r.waedTeacherId&&!r.academicYear){
         const year=String(state.schoolMeta.academicYear||'').trim();
         if(!academicYearKey(year)||!window.confirm('هذا السجل لا يحمل عامًا محددًا. هل تؤكد أنه يخص العام الدراسي '+year+'؟'))return;
-        state.currentTeacher.academicYear=year;
+        r.academicYear=year;
       }
-      saveCurrentTeacherToRoster();
-      const statusEl = document.getElementById('cloudStatusMsg');
+      if(r.draftScoreSyncConflicts?.length)return showToast('راجع تعارضات الدرجات اليدوية قبل حفظ السجل.','warn');
+      saveCurrentTeacherToRoster(true);
+      const rec=state.currentTeacher,token=state.cloud.token,statusEl=document.getElementById('cloudStatusMsg');
+      const snapshot=JSON.parse(JSON.stringify(rec));delete snapshot.pendingCloudGradeSave;
+      // Save only the record chosen by the user, never an entire roster.
+      teacherSaveRunning=true;clearTimeout(teacherSaveTimer);
+      setTeacherSaveNotice(rec.id,'جارٍ حفظ السجل في السحابة…');
       try {
-        const res = await fetch('/api/cloud', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...(state.cloud.token ? { Authorization: `Bearer ${state.cloud.token}` } : {}) },
-          body: JSON.stringify({ action: 'upsert_record', record: state.currentTeacher })
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data?.ok) throw new Error(data?.error || 'تعذر رفع السجل إلى السحابة');
-        if(data.record?.id===state.currentTeacher.id&&data.record.midyearBaselines){
-          state.currentTeacher.midyearBaselines=data.record.midyearBaselines;state.currentTeacher.scores={...state.currentTeacher.scores,...manualGradeMap(data.record)};state.currentTeacher.version=data.version;state.currentTeacher.draftScoreSyncBase=manualGradeMap(data.record);
-          const local=state.roster.find(r=>r.id===state.currentTeacher.id);if(local){local.midyearBaselines=data.record.midyearBaselines;local.scores={...local.scores,...manualGradeMap(data.record)};local.version=data.version;local.draftScoreSyncBase=manualGradeMap(data.record);}
-          persistLocal();
+        const res=await fetch('/api/cloud',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'upsert_record',record:snapshot,quickSave:quick})});
+        const data=await res.json().catch(()=>({}));
+        if(!res.ok||!data?.ok)throw Object.assign(Error(data?.error||'تعذر رفع السجل إلى السحابة'),{status:res.status});
+        if(state.cloud.token!==token)return;
+        const copies=[...state.roster,state.currentTeacher].filter(x=>x.id===rec.id&&x.waedTeacherId===rec.waedTeacherId);
+        for(const copy of copies){
+          const unchanged=JSON.stringify(manualGradeMap(copy))===JSON.stringify(manualGradeMap(snapshot));
+          if(data.record?.midyearBaselines)copy.midyearBaselines=data.record.midyearBaselines;
+          if(unchanged)copy.scores={...copy.scores,...manualGradeMap(data.record)};
+          copy.version=data.version;copy.draftScoreSyncBase=manualGradeMap(data.record);copy.verifyCode=data.verifyCode||copy.verifyCode;
+          copy.pendingCloudGradeSave=!unchanged;
         }
-        if (statusEl) statusEl.textContent = `تم رفع السجل (رمز التحقق: ${data.verifyCode || '—'}).`;
-        showToast('تم رفع السجل إلى السحابة.', 'success');
-      } catch (e) {
-        if (statusEl) statusEl.textContent = e.message;
-        showToast(e.message, 'error');
-      }
+        persistLocal();if(statusEl)statusEl.textContent='تم رفع السجل إلى السحابة.';
+        setTeacherSaveNotice(rec.id,copies.some(x=>x.pendingCloudGradeSave)?'تم الحفظ؛ توجد درجات أحدث بانتظار المزامنة.':'تم حفظ السجل سحابيًا ✓ · دون اعتماد');
+        showToast('تم حفظ سجل '+snapshot.name+' في السحابة دون اعتماد.','success');
+        syncTopSummary();renderRosterSelect();
+      }catch(e){
+        if(state.cloud.token!==token)return;
+        if(statusEl)statusEl.textContent=e.message;
+        setTeacherSaveNotice(rec.id,'محفوظ محليًا؛ '+e.message);showToast(e.message,'warn');
+      }finally{teacherSaveRunning=false;guidedSaveText();if(state.cloud.token===token&&state.currentTeacher.pendingCloudGradeSave&&state.currentTeacher.id!==rec.id)scheduleTeacherGradeSave();}
     }
 
     function openModal(id) {
@@ -2957,7 +2977,7 @@
       const r = state.currentTeacher;
       if (!r || activeAnalysis || isLocalArchived(r) || ['submitted','approved'].includes(r.workflowStatus) || hasReportSignatures(r) || r.reviewSession) return;
       r.scores[cid] = Number(val) || 0;
-      persistLocal();scheduleDraftSync();
+      queueTeacherGradeSave(r);
       syncTopSummary();
       renderActiveTab();
     }
@@ -2974,7 +2994,7 @@
       r.attachments[cid].push(item);
       r.unmatchedEvidence.splice(idx, 1);
       r.aiAnalyses={...(r.aiAnalyses||{}),[cid]:EvidenceIncremental.reconcile(old,r.attachments[cid],prior).analysis};
-      persistLocal();
+      teacherSaveNotices.delete(r.id);persistLocal();
       renderActiveTab();
       showToast(`تم نقل «${item.name}» إلى العنصر المحدد.`, 'success');
     }
@@ -3057,10 +3077,61 @@
     let draftSyncRunning=false,draftSyncTimer=null,draftSyncMessage='';
     function editableDraft(r){return r&&(!r.modelKey||r.modelKey==='teacher')&&(!r.stage||r.stage==='midyear')&&['draft','returned'].includes(r.workflowStatus||'draft')&&!hasReportSignatures(r)&&!r.reviewSession&&!isLocalArchived(r);}
     function manualGradeMap(r){return Object.fromEntries(TEACHER_CRITERIA.flatMap(c=>Number.isInteger(r?.scores?.[c.id])&&r.scores[c.id]>=1&&r.scores[c.id]<=5?[[c.id,r.scores[c.id]]]:[]));}
+    let teacherSaveRunning=false,teacherSaveTimer=null;
+    const teacherSaveNotices=new Map();
+    function setTeacherSaveNotice(id,message){teacherSaveNotices.set(id,message);guidedSaveText();}
+    function rememberTeacherDraft(r){
+      const i=state.roster.findIndex(x=>x.id===r.id);
+      if(i>=0)state.roster[i]={...r};else if(r.name?.trim())state.roster.unshift({...r});
+    }
+    function queueTeacherGradeSave(r){
+      if(editableDraft(r)&&r.waedTeacherId&&r.academicYear&&r.name?.trim()){
+        r.pendingCloudGradeSave=true;rememberTeacherDraft(r);
+        setTeacherSaveNotice(r.id,'درجات المسودة بانتظار الحفظ السحابي…');
+      }
+      persistLocal();scheduleTeacherGradeSave();
+    }
+    function scheduleTeacherGradeSave(){
+      clearTimeout(teacherSaveTimer);
+      if(!batchScopeReady()||navigator.onLine===false)return;
+      if(!batchRecords(true).some(r=>r.pendingCloudGradeSave&&!r.draftScoreSyncConflicts?.length&&editableDraft(r)&&r.waedTeacherId&&r.academicYear))return;
+      teacherSaveTimer=setTimeout(()=>void flushTeacherGradeSave(),900);
+    }
+    async function flushTeacherGradeSave(){
+      if(!batchScopeReady()||navigator.onLine===false)return;
+      if(teacherSaveRunning||draftSyncRunning||activeAnalysis||advisoryCloudRunning||reviewBusy){scheduleTeacherGradeSave();return;}
+      const pending=batchRecords(true).filter(r=>r.pendingCloudGradeSave&&!r.draftScoreSyncConflicts?.length&&editableDraft(r)&&r.waedTeacherId&&r.academicYear);
+      if(!pending.length)return;
+      teacherSaveRunning=true;const token=state.cloud.token;
+      try{
+        for(const r of pending){
+          if(state.cloud.token!==token||!batchRecordInScope(r))break;
+          const snapshot={...r,scores:{...r.scores},draftScoreSyncBase:{...(r.draftScoreSyncBase||{})}};
+          setTeacherSaveNotice(r.id,'جارٍ حفظ درجات المسودة في السحابة…');
+          try{
+            const response=await fetch('/api/cloud',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'sync_draft_scores',recordId:r.id,teacherId:r.waedTeacherId,academicYear:r.academicYear,scores:manualGradeMap(snapshot),baseScores:snapshot.draftScoreSyncBase})});
+            const result=await response.json().catch(()=>({}));
+            if(!response.ok||!result.ok)throw Object.assign(Error(result.error||'تعذر الحفظ السحابي.'),{status:response.status});
+            if(state.cloud.token!==token||!batchRecordInScope(r))break;
+            const copies=[...state.roster,state.currentTeacher].filter(x=>x.id===r.id&&x.waedTeacherId===r.waedTeacherId&&editableDraft(x));
+            const newer=copies.some(x=>JSON.stringify(manualGradeMap(x))!==JSON.stringify(manualGradeMap(snapshot)));
+            applyDraftSyncResult(snapshot,result);
+            for(const copy of copies)copy.pendingCloudGradeSave=newer||!!result.conflicts?.length;
+            persistLocal();
+            setTeacherSaveNotice(r.id,result.conflicts?.length?'تعارض في درجات المسودة؛ راجع الاختلافات قبل الحفظ.':newer?'تعديلات جديدة بانتظار الحفظ…':'تم حفظ درجات المسودة سحابيًا ✓ · دون اعتماد');
+            if(newer)scheduleTeacherGradeSave();
+          }catch(e){
+            if(state.cloud.token!==token)break;
+            setTeacherSaveNotice(r.id,e.status===404?'السجل جديد؛ اضغط حفظ السجل سحابيًا أولًا.':e.status===401?'انتهت الجلسة؛ سجل الدخول لاستكمال الحفظ.':e.status===409?'تغير السجل السحابي؛ راجع التعارض قبل الحفظ.':'درجات المسودة محفوظة محليًا؛ تعذر الحفظ السحابي. اضغط حفظ السجل للمحاولة.');
+            if(e.status===401)break;
+          }
+        }
+      }finally{teacherSaveRunning=false;guidedSaveText();if(state.cloud.token===token){syncTopSummary();renderRosterSelect();if(state.activeTab==='eval'&&document.getElementById('reportModal')?.classList.contains('hidden'))renderActiveTab();}}
+    }
     function keepLocalDraftScores(remote,local){
       if(!editableDraft(remote)||!editableDraft(local)||remote.waedTeacherId!==local.waedTeacherId||academicYearKey(remote.academicYear)!==academicYearKey(local.academicYear))return remote;
       const localGrades=manualGradeMap(local),remoteGrades=manualGradeMap(remote);
-      return {...remote,scores:{...remoteGrades,...localGrades},draftScoreSyncBase:{...(local.draftScoreSyncBase||{})},draftScoreSyncConflicts:[...(local.draftScoreSyncConflicts||[])]};
+      return {...remote,scores:{...remoteGrades,...localGrades},draftScoreSyncBase:{...(local.draftScoreSyncBase||{})},draftScoreSyncConflicts:[...(local.draftScoreSyncConflicts||[])],pendingCloudGradeSave:!!local.pendingCloudGradeSave};
     }
     function applyDraftSyncResult(local,result){
       const conflicts=new Set((result.conflicts||[]).map(x=>x.id)),localScores=manualGradeMap(local),remoteScores=manualGradeMap({scores:result.scores});
@@ -3081,7 +3152,7 @@
       }
     }
     async function syncDraftScoresAndSubjects(manual=false){
-      if(draftSyncRunning||!batchScopeReady()||activeAnalysis||advisoryCloudRunning){if(manual)showToast('انتظر اكتمال المزامنة الحالية أو سجل الدخول.','warn');return;}
+      if(teacherSaveRunning||draftSyncRunning||!batchScopeReady()||activeAnalysis||advisoryCloudRunning){if(manual)showToast('انتظر اكتمال المزامنة الحالية أو سجل الدخول.','warn');return;}
       draftSyncRunning=true;const token=state.cloud.token,guard=()=>state.cloud.token===token&&batchScopeReady();
       let records=0,grades=0,subjects=0,conflicts=0,errors=0,locked=0;draftSyncMessage='جاري مزامنة المسودات والتخصصات…';
       const req=async body=>{const res=await fetch('/api/cloud',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(body)});const data=await res.json().catch(()=>({}));if(!res.ok||!data.ok)throw Object.assign(Error(data.error||'تعذرت مزامنة المسودات'),{status:res.status});return data;};
@@ -3102,6 +3173,7 @@
             records++;grades+=result.changed||0;conflicts+=(result.conflicts||[]).length;
             if(['waed','manual'].includes(result.subjectSource)&&result.subject)subjects++;
             applyDraftSyncResult(localSnapshot,result);
+            if(!result.conflicts?.length)for(const copy of [...state.roster,state.currentTeacher])if(copy.id===r.id&&JSON.stringify(manualGradeMap(copy))===JSON.stringify(manualGradeMap(result)))copy.pendingCloudGradeSave=false;
           }catch(e){errors++;if(e.status===401)break;}
         }
         if(guard()){
@@ -3114,7 +3186,7 @@
     }
     function scheduleDraftSync(){
       if(!batchScopeReady()||!document.getElementById('reportModal'))return;
-      clearTimeout(draftSyncTimer);draftSyncTimer=setTimeout(()=>{if(activeAnalysis||advisoryCloudRunning||draftSyncRunning||!document.getElementById('reportModal')?.classList.contains('hidden')){scheduleDraftSync();return;}void syncDraftScoresAndSubjects(false);},1200);
+      clearTimeout(draftSyncTimer);draftSyncTimer=setTimeout(()=>{if(teacherSaveRunning||activeAnalysis||advisoryCloudRunning||draftSyncRunning||!document.getElementById('reportModal')?.classList.contains('hidden')){scheduleDraftSync();return;}void syncDraftScoresAndSubjects(false);},1200);
     }
     function resolveDraftGradeConflict(id,cid,choice){
       const r=batchRecords(true).find(x=>x.id===id),f=r?.draftScoreSyncConflicts?.find(x=>x.id===cid);
@@ -3123,7 +3195,7 @@
       for(const copy of [...state.roster,state.currentTeacher])if(copy?.id===id&&copy.waedTeacherId===r.waedTeacherId&&editableDraft(copy)){
         copy.scores={...copy.scores,[cid]:choice==='local'?f.local:f.cloud};copy.draftScoreSyncBase={...copy.draftScoreSyncBase,[cid]:f.cloud};copy.draftScoreSyncConflicts=(copy.draftScoreSyncConflicts||[]).filter(x=>x.id!==cid);
       }
-      persistLocal();syncTopSummary();renderActiveTab();scheduleDraftSync();
+      queueTeacherGradeSave(state.currentTeacher.id===r.id?state.currentTeacher:r);syncTopSummary();renderActiveTab();
     }
     const PLAN_READY_LABELS={no_record:'لا سجل',record_conflict:'تحتاج مطابقة',missing_subject:'التخصص ناقص',missing_scores:'الدرجات ناقصة',partial_readings:'قراءات جزئية',ready:'جاهز للمناقشة',documented:'مراجعة موثقة',approved:'معتمد',not_applicable:'غير متاح للنهائي'};
     function exportDevelopmentReadinessCSV(){
@@ -3879,10 +3951,13 @@
       }finally{guidedOpening=false;}
     }
     function guidedSaveText(){
-      const el=document.getElementById('guidedSaveStatus');if(!el)return;
-      el.textContent=guidedSaveRecord===state.currentTeacher.id?guidedSaveNotice:'الحفظ المحلي منفصل عن المزامنة السحابية.';
-      el.classList.toggle('guided-save-error',guidedSaveRecord===state.currentTeacher.id&&guidedSaveNotice.startsWith('تعذر'));
+      const r=state.currentTeacher;
+      const text=r.pendingCloudGradeSave?(teacherSaveNotices.get(r.id)||'درجات المسودة بانتظار الحفظ السحابي…'):(teacherSaveNotices.get(r.id)||(guidedSaveRecord===r.id&&guidedSaveNotice.startsWith('تعذر')?guidedSaveNotice:editableDraft(r)&&r.waedTeacherId&&r.academicYear?'الدرجات تحفظ تلقائيًا عند الاتصال؛ لحفظ كامل السجل اضغط حفظ السجل سحابيًا.':'لحفظ السجل اضغط حفظ السجل سحابيًا.'));
+      for(const id of ['guidedSaveStatus','teacherCloudSaveStatus'])setTxt(id,text);
+      const button=document.getElementById('teacherCloudSaveButton');
+      if(button){button.disabled=teacherSaveRunning||isLocalArchived(r)||['submitted','approved'].includes(r.workflowStatus);button.textContent=teacherSaveRunning?'جارٍ الحفظ…':'حفظ السجل سحابيًا';}
     }
+
     function renderGuidedJourney(){
       const host=document.getElementById('guidedJourney');if(!host)return;
       const visible=['eval','gaps','idp'].includes(state.activeTab);host.hidden=!visible;if(!visible)return;
@@ -4930,7 +5005,7 @@
     syncTopSummary();
     renderActiveTab();
     if(guidedView())void loadGuidedRoster();
-    window.addEventListener('online',scheduleAdvisoryCloud);window.addEventListener('online',()=>scheduleDirectoryRefresh(50));window.addEventListener('focus',()=>{if(Date.now()-directoryCheckedAt>300000)scheduleDirectoryRefresh(50);});scheduleDirectoryRefresh(50);scheduleAdvisoryCloud();
+    window.addEventListener('online',scheduleTeacherGradeSave);scheduleTeacherGradeSave();window.addEventListener('online',scheduleAdvisoryCloud);window.addEventListener('online',()=>scheduleDirectoryRefresh(50));window.addEventListener('focus',()=>{if(Date.now()-directoryCheckedAt>300000)scheduleDirectoryRefresh(50);});scheduleDirectoryRefresh(50);scheduleAdvisoryCloud();
   </script>
 </body>
 </html>
