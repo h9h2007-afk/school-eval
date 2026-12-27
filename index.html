@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>منصة تقييم الأداء الوظيفي — وزارة التعليم السعودية</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/ui-utilities.css">
   <style>
     :root{--navy:#1D2739;--blue:#4D7DB3;--green:#4BA46E;--teal:#3CB5B1;--ink:#27364a;--muted:#637287;--line:#dfe7ed;--paper:#fff;--canvas:#f4f7fa;--accent:#26745a;--radius:18px}
     *{box-sizing:border-box}
@@ -262,6 +262,14 @@
     .growth-fields select,.growth-fields textarea{width:100%;border:1px solid #c9d8e1;border-radius:6px;padding:8px;background:#fff}
     .growth-note{grid-column:1/-1}.growth-bar-row{margin:10px 0;font-size:13px}
     @media(max-width:640px){.growth-fields{grid-template-columns:1fr}}
+
+    .smart-cover-priorities{list-style:none;padding:0;margin:10px 0;display:grid;gap:7px}.smart-cover-priorities li{border:1px solid #dce7e3;background:#f5faf8;padding:9px 12px;border-radius:7px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px}.smart-cover-priorities li span{color:var(--muted);font-size:.93em}
+    .smart-report-section{padding:9px 0}.smart-feedback-block,.smart-gap-note{border-right:3px solid #26745a;border-radius:6px;background:#f5f8f7;padding:9px 12px;margin:8px 0;overflow-wrap:anywhere}.smart-feedback-block p,.smart-feedback-block ul,.smart-gap-note p{white-space:pre-wrap;margin:4px 0}.smart-feedback-block ul{padding-inline-start:18px;list-style:disc}.smart-report-note{color:#526578;margin-top:12px}.smart-gap-note{background:#eef5fa;border-color:#4D7DB3}
+    .smart-objective{border:1px solid #d4e4df;border-right:3px solid #26745a;border-radius:8px;padding:10px;margin:10px 0;overflow-wrap:anywhere}.smart-objective h3{font-size:1.13em;font-weight:800;color:#176b59;margin:0 0 6px}.smart-objective h3 small{font-size:.8em;color:#607386;font-weight:600}.smart-objective p{margin:3px 0;white-space:pre-wrap}.smart-objective-level{background:#eff5f2;padding:5px 7px;border-radius:5px}.smart-objective-methods,.smart-objective-results{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:5px 0}.smart-objective-methods>div,.smart-objective-results>div{border:1px solid #dce5e4;border-radius:5px;padding:6px;min-width:0}.smart-objective-methods>div{background:#f5f8f7}.smart-objective-methods strong,.smart-objective-results strong{font-size:.94em;color:#234b46}
+    .smart-share{display:flex;align-items:center;gap:12px;border:1px solid #dce7e3;border-radius:8px;padding:10px;margin-top:10px}.smart-share p{margin:4px 0}.smart-report-qr{width:95px;height:95px;object-fit:contain}.smart-report-rights{color:#26745a}
+    .smart-followup th:nth-child(1){width:54%}.smart-followup th:nth-child(2){width:19%}.smart-followup th:nth-child(3){width:27%}
+    @media screen and (max-width:650px){.smart-objective-methods,.smart-objective-results{grid-template-columns:1fr}.smart-cover-priorities li{display:block}.smart-share{flex-wrap:wrap}}
+    @media print{.smart-report-section{padding:0}.smart-report-section .report-overview-table{font-size:10pt!important}.smart-report-section .report-overview-table td,.smart-report-section .report-overview-table th{padding:7px 6px}.smart-page-next{break-before:page;page-break-before:always}.smart-objective{break-inside:avoid;padding:8px;margin:7px 0}.smart-objective-methods,.smart-objective-results{grid-template-columns:repeat(3,minmax(0,1fr))}.smart-objective p{line-height:1.5}.smart-feedback-block,.smart-gap-note,.smart-share{break-inside:avoid}.smart-report-rights{break-inside:avoid}.smart-cover-priorities li{break-inside:avoid}.smart-report-section .report-sign{break-inside:avoid}}
     .comprehensive-index{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:12px 0 8px}
     .comprehensive-index div{border:1px solid #dce9e5;border-right:4px solid #126b50;padding:8px;background:#f7faf9;border-radius:6px;font-weight:600}
     .professional-draft{border-right:4px solid #16866c;padding:8px 12px;margin:8px 0;background:#f7faf9;border-radius:6px}
@@ -428,7 +436,7 @@
 
   <div id="reportModal" class="report-overlay hidden" role="dialog" aria-modal="true" aria-label="معاينة تقرير الأداء">
     <div class="report-controls"><div><strong>معاينة التقرير</strong><div class="text-xs text-slate-600">A4 · طباعة أو حفظ PDF</div><small>تطبع المعاينة الحالية؛ احفظ التعديلات اليدوية إذا أردت إدراجها.</small></div>
-      <select id="reportMode" aria-label="نوع التقرير" onchange="changeReportMode()"><option value="comprehensive">التقرير الشامل — جميع الخطط والتحسين (PDF واحد)</option><option value="comprehensive-portfolio">التقرير الشامل مع ملف الإنجاز (PDF واحد)</option><option value="summary">التقرير التنفيذي للمراجعة</option><option value="detailed">التقرير الفني الداخلي للمقوّم</option><option value="teacher-feedback">التقرير المهني للمعلم (مسودة)</option><option value="development">خطة التطوير الفردية ٧٠–٢٠–١٠ (الدليل الوزاري)</option><option value="gap-plan">خطة تحسين فجوة الأداء (الدليل الوزاري)</option><option value="portfolio">ملف الإنجاز المرئي (الشواهد)</option><option value="comparison">مقارنة المراجعة بالتقييم النهائي</option><option value="teacher-preview">معاينة نسخة المعلم قبل الاعتماد</option></select>
+      <select id="reportMode" aria-label="نوع التقرير" onchange="changeReportMode()"><option value="comprehensive">التقرير الذكي الشامل (PDF واحد)</option><option value="comprehensive-portfolio">التقرير الذكي مع ملف الإنجاز (PDF واحد)</option><optgroup label="نماذج متقدمة"><option value="summary">التقرير التنفيذي للمراجعة</option><option value="detailed">التقرير الفني الداخلي للمقوّم</option><option value="teacher-feedback">التقرير المهني للمعلم (مسودة)</option><option value="development">خطة التطوير الفردية ٧٠–٢٠–١٠ (الدليل الوزاري)</option><option value="gap-plan">خطة تحسين فجوة الأداء (الدليل الوزاري)</option><option value="portfolio">ملف الإنجاز المرئي (الشواهد)</option><option value="comparison">مقارنة المراجعة بالتقييم النهائي</option><option value="teacher-preview">معاينة نسخة المعلم قبل الاعتماد</option></optgroup></select>
       <div class="flex flex-wrap gap-2"><button type="button" id="draftFeedbackButton" onclick="fillProfessionalDraft()" class="secondary-button">✨ تعبئة مسودة التغذية الراجعة من التحليل المحفوظ</button><button type="button" id="preparePortfolioButton" hidden onclick="preparePortfolio(true)" class="secondary-button">إعادة تحميل المعاينات</button><button type="button" id="printReportButton" onclick="printPreparedReport()" class="primary-button">طباعة / حفظ PDF</button><button type="button" onclick="closeModal('reportModal')" class="secondary-button">إغلاق</button></div>
     </div>
     <section id="midyearBaselinePanel" class="signature-editor" aria-label="خط أساس المراجعة النصف سنوية">
@@ -464,7 +472,7 @@
   <script src="/evidence-incremental.js"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.65-smart-analysis';
+    const BUILD_VERSION = 'v2.66-smart-report';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -4262,8 +4270,8 @@
         const own=saved||base;
         const practice=ministryProfessionalText(own.practice||g[0]),peer=ministryProfessionalText(own.peer||g[1]),training=ministryProfessionalText(own.training||g[2]);
         const baseline=planningBaseline(rec,r,proposed&&allowAdvisory);
-        // For unsupported baseline, 3 is a proposed competency GOAL, never an inferred current score.
-        const target=saved?.target??(proposed?(baseline.value==null?3:Math.min(5,baseline.value+1)):null);
+        // Unknown baseline requires verification; do not invent a numerical target.
+        const target=saved?.target??(proposed?(baseline.value==null?null:Math.min(5,baseline.value+1)):null);
         const due=saved?.due||(proposed?reviewDateAfter(start,priority?42:84):'');
         const goal=r.sc===5?'استدامة التميز في '+c.title:priority?'تطوير '+c.title:'استدامة وتطوير '+c.title;
         // A proposed topic is not proof of a deficit. Unrated items have no invented grade.
@@ -4607,12 +4615,78 @@
         if(!valid()&&portfolioState===snapshot){clearPortfolio();if(isPortfolioMode(document.getElementById('reportMode')?.value)&&!document.getElementById('reportModal')?.classList.contains('hidden'))renderReport();}
       }
     }
+
+    // Presentation only: prioritize official scores and educational impact. Never infer
+    // a performance gap from missing evidence or an advisory estimate.
+    function smartReportPriority(data){
+      const scored=data.plan.filter(p=>p.score!=null&&p.score<5);
+      const sorted=[...scored].sort((a,b)=>a.score-b.score||Number(b.priority)-Number(a.priority)||(OUTCOME_PRIORITIES[b.id]||0)-(OUTCOME_PRIORITIES[a.id]||0));
+      const lows=sorted.filter(p=>p.score<=2);
+      const limit=Math.min(5,Math.max(3,lows.length));
+      if(sorted.length)return sorted.slice(0,limit);
+      return data.plan.filter(p=>p.score===5).sort((a,b)=>(OUTCOME_PRIORITIES[b.id]||0)-(OUTCOME_PRIORITIES[a.id]||0)).slice(0,1);
+    }
+    function smartReportCategory(p){
+      return p.score==null?'استكمال التحقق — لا حكم على الأداء':p.score<=2?'أولوية دعم — تناقش الأسباب':p.score===3?'نمو مهني':p.score===4?'استدامة وتطوير':'استدامة التميز ونقل الخبرة';
+    }
+    function smartFeedbackMarkup(rec,rows,identity,data,selected){
+      const h=escapeHtml,locked=!data.proposed,notes=data.documented?rec.reviewSession.notes||{}:{};
+      const list=(items,empty)=>items.length?'<ul>'+items.map(x=>'<li>'+h(x)+'</li>').join('')+'</ul>':'<p>'+h(empty)+'</p>';
+      const saved=(key,fallback='')=>notes[key]||(!data.documented?fallback:'');
+      const block=(label,body,generated=false)=>'<div class="smart-feedback-block"><strong>'+h(label)+(generated?' — مقترح للمراجعة':'')+'</strong>'+body+'</div>';
+      const value=(v,empty)=>'<p>'+h(v||empty)+'</p>';
+      const supported=rows.map(r=>({title:r.c.title,tags:verifiedProfessionalRequirements(r).slice(0,2)})).filter(x=>x.tags.length).slice(0,4).map(x=>x.title+': '+x.tags.join('، '));
+      const high=rows.filter(r=>r.sc>=4).map(r=>r.c.title);
+      const strengths=saved('strengths');
+      const improvements=saved('improvements');
+      const recommendations=saved('recommendations',identity.evaluatorFeedback);
+      const support=saved('schoolSupport',identity.schoolSupport);
+      const teacher=saved('teacherFeedback',identity.teacherFeedback);
+      return '<h2 class="report-heading">التغذية الراجعة المهنية</h2><div class="report-note">'+(data.documented?'الملاحظات الموثقة في جلسة المراجعة.':locked?'الملاحظات المحفوظة فقط؛ السجل مقفل.':'مقترحات مبنية على الشواهد والدرجات المدخلة؛ تُراجع مع المعلم قبل الاتفاق.')+'</div>'+
+        block('نقاط القوة',strengths||locked?value(strengths,'لم تُسجل ملاحظات إضافية.'):list([...high,...supported].slice(0,5),'تُستكمل نقاط القوة خلال الحوار المهني دون افتراض نقص.'),!strengths&&!locked)+
+        block('فرص التطوير',improvements||locked?value(improvements,'لم تُسجل ملاحظات إضافية.'):list(selected.map(p=>p.title+' — '+smartReportCategory(p)),'تحدد بعد استكمال التحقق.'),!improvements&&!locked)+
+        block('توصيات المقوّم',recommendations||locked?value(recommendations,'لم تُسجل توصيات إضافية.'):list(selected.map(p=>p.indicator),'تحدد خلال المراجعة.'),!recommendations&&!locked)+
+        block('الدعم المدرسي',support||locked?value(support,'لم يُسجل دعم إضافي.'):value('توفير وقت للتطبيق ولقاء مع فريق تخصص '+(identity.subject||'المعلم')+'، وموارد القياس والمتابعة.',''),!support&&!locked)+
+        block('ملاحظات المعلم الفعلية',value(teacher,'لم تُسجل بعد؛ تُدوّن أقوال المعلم خلال الجلسة.'));
+    }
+    function smartObjectiveMarkup(p,identity,proposed,doc,detail=true){
+      const h=escapeHtml;
+      const row=(label,value)=>'<div><strong>'+h(label)+'</strong><p>'+h(value||'لم يوثق')+'</p></div>';
+      return '<article class="smart-objective"><h3>'+h(p.title)+' <small>· '+h(smartReportCategory(p))+'</small></h3><p class="smart-objective-level"><strong>المستوى المسجل:</strong> '+(p.score==null?'غير مقيم':reportFraction(p.score,5))+' · <strong>المستهدف'+(doc?' المتفق عليه':' المقترح')+':</strong> '+ministryTarget(p)+' · <strong>موعد القياس:</strong> '+h(ministryDateLabel(p.due,proposed))+'</p>'+
+        (detail&&p.requirements.length?'<p><strong>ممارسات للمناقشة:</strong> '+h(p.requirements.slice(0,2).join('، '))+'</p>':'')+
+        '<div class="smart-objective-methods">'+row('٧٠٪ التعلم بالممارسة',p.practice)+row('٢٠٪ التعلم من الآخرين',p.peer)+row('١٠٪ التعلم المباشر',p.training)+'</div>'+
+        '<div class="smart-objective-results">'+row('مؤشر النجاح وقياس الأثر',p.indicator)+(doc?'':row('شاهد الإنجاز المتوقع',p.evidence))+row('الداعم ومسؤول المتابعة',p.support)+'</div></article>';
+    }
+    function smartPlanMarkup(rec,identity,data,selected){
+      const h=escapeHtml,selectedIds=new Set(selected.map(p=>p.id)),other=data.plan.filter(p=>!selectedIds.has(p.id)),lows=data.plan.filter(p=>p.score!=null&&p.score<=2);
+      const actual=data.documented,proposal=data.proposed;
+      const end=actual?data.end:selected.map(p=>p.due).filter(validPlanDate).sort().at(-1)||'';
+      const intro='<h2 class="report-heading">الخطة الموحدة للتحسين والنمو المهني <bdi dir="ltr">70-20-10</bdi></h2><div class="report-note">'+(actual?'تعرض الأولويات ثم بقية الإجراءات الموثقة دون حذف أو استبدال.':proposal?'أهداف مقترحة للاتفاق مع المعلم؛ لا تمثل اعتمادًا أو إثبات تنفيذ.':'السجل مقفل ولا توجد خطة مراجعة موثقة مطابقة؛ لا تُنشأ خطة بديلة.')+' '+h(MINISTRY_GUIDE_TITLE)+' · '+MINISTRY_GAP_PAGE+'، '+MINISTRY_PLAN_PAGES+'.</div>'+
+        '<div class="report-plan-grid"><div><strong>بداية الفترة:</strong> '+h(ministryDateLabel(data.start,proposal))+'</div><div><strong>نهاية الفترة:</strong> '+h(ministryDateLabel(end,proposal))+'</div><div><strong>مسؤول التنفيذ:</strong> '+h(identity.name||'المعلم')+'</div><div><strong>مسؤول المتابعة:</strong> '+h(identity.evaluatorName||'المقوّم')+'</div></div>'+
+        '<div class="smart-gap-note"><strong>خطة معالجة فجوة الأداء</strong><p>'+h(lows.length?'العناصر ذات الدرجات ١ أو ٢: '+lows.map(p=>p.title).join('، ')+'. تُراجع الأسباب مع المعلم وتُدمج الإجراءات في الخطة أدناه.':'لا توجد درجة مسجلة ١ أو ٢ تستدعي خطة معالجة فجوة منفصلة. الأولويات نمو مهني، وعدم توفر الشاهد لا يثبت ضعفًا.')+'</p></div>';
+      if(!actual&&!proposal)return intro;
+      const first=selected.slice(0,2).map(p=>smartObjectiveMarkup(p,identity,proposal,actual)).join('');
+      const next=selected.slice(2).map(p=>smartObjectiveMarkup(p,identity,proposal,actual)).join('');
+      const rest=actual?'<h3 class="report-heading">بقية الإجراءات المتفق عليها</h3>'+other.map(p=>smartObjectiveMarkup(p,identity,false,true,false)).join(''):
+        '<h3 class="report-heading">متابعة بقية المعايير</h3><p>لا تُنشأ خطة علاجية أو هدف رقمي تلقائي لبقية العناصر. يُتفق على الإجراء عند الحاجة.</p><table class="report-table smart-followup"><thead><tr><th>المعيار</th><th>الدرجة المسجلة</th><th>مسار المتابعة</th></tr></thead><tbody>'+other.map(p=>'<tr><td>'+h(p.title)+'</td><td>'+(p.score==null?'غير مقيم':reportFraction(p.score,5))+'</td><td>'+h(smartReportCategory(p))+(p.score!=null&&p.score<=2?'<br><small>'+h(p.practice)+'</small>':'')+'</td></tr>').join('')+'</tbody></table>';
+      return intro+(first||'<p>لا توجد درجة رسمية مكتملة لتحديد أولويات رقمية؛ يستكمل التحقق.</p>')+
+        (next?'<div class="smart-plan-continuation"><h3 class="report-heading">استكمال أولويات النمو المهني</h3>'+next+'</div>':'')+
+        (other.length?'<div class="smart-page-next">'+rest+'</div>':'');
+    }
+    let issuedReportQr=null;
+    function smartMeetingMarkup(rec,identity,data,selected){
+      const h=escapeHtml,s=rec.reviewSession,doc=data.documented,approved=rec.workflowStatus==='approved'&&doc,qr=issuedReportQr;
+      const qrAllowed=approved&&qr?.recordId===rec.id&&qr?.version===rec.version&&qr?.token===state.cloud.token&&batchRecordInScope(rec)&&typeof qr.qr==='string'&&/^data:image\/svg\+xml(?:;base64)?,/i.test(qr.qr);
+      const labels=[['حالة الجلسة',doc?'موثقة بعد المناقشة':'بانتظار المراجعة مع المعلم'],['تاريخ الجلسة',doc?ministryPlanDate(s.meetingDate):'لم تُوثق الجلسة'],['مسؤول التنفيذ',identity.name||'المعلم'],['مسؤول المتابعة',identity.evaluatorName||'المقوّم'],['الحالة',approved?'معتمد سحابيًا':rec.workflowStatus==='submitted'?'بانتظار اعتماد المدير':'غير معتمد'],['موعد المتابعة',selected.map(p=>p.due).filter(validPlanDate).sort()[0]?ministryDateLabel(selected.map(p=>p.due).filter(validPlanDate).sort()[0],data.proposed):'غير موثق']];
+      return '<h2 class="report-heading">محضر جلسة المراجعة والاتفاق المهني</h2><div class="report-plan-grid">'+labels.map(([k,v])=>'<div><strong>'+h(k)+'</strong><br>'+h(v)+'</div>').join('')+'</div><div class="smart-feedback-block"><strong>'+ (doc?'الأولويات المعروضة من الخطة الموثقة':'موضوعات الحوار المقترحة')+'</strong><ul>'+selected.map(p=>'<li>'+h(p.title)+'</li>').join('')+'</ul><p>'+(doc?'تُتابع الخطة كما وُثقت في السجل؛ توقيع المعلم للاطلاع.':'يتحقق المقوّم من الدرجة والسند، ويناقش التوصيات والدعم والمستهدفات مع المعلم. لا يعتبر هذا المحضر اتفاقًا أو شهادة بتنفيذ الجلسة.')+'</p></div>'+buildReportSignatures(rec,identity)+
+        '<div class="smart-share">'+(qrAllowed?'<img class="smart-report-qr" alt="QR خاص بالمعلم" src="'+h(qr.qr)+'"><div><strong>رابط المعلم الخاص</strong><p>يُسلّم رمز الدخول للمعلم منفصلًا؛ لا تشارك التقرير مع غير المخوّلين.</p></div>':'<div><strong>رابط المعلم الخاص</strong><p>'+(approved?'أصدر الرابط الخاص وQR من قسم الاعتماد، ثم اطبع النسخة.':'يتاح رمز QR الخاص بعد توثيق المراجعة واعتماد المدير فقط.')+'</p></div>')+'</div>';
+    }
     function buildReportMarkup(rec,mode='summary',meta=state.schoolMeta,identity={}){
       identity=reportIdentity(rec,identity);
       const rows=mode==='portfolio'?portfolioRows(rec):reportRows(rec),official=mode==='portfolio'?null:computeSummary(rec),h=escapeHtml,num=reportNumber,frac=reportFraction;
       const totalFiles=rows.reduce((n,r)=>n+r.files.length,0),unmatched=(rec.unmatchedEvidence||[]).length,totalVisual=rows.reduce((n,r)=>n+r.visual,0),covered=rows.filter(r=>r.files.length>0).length;
       const isFinal=rec.stage==='final',stage=isFinal?'التقييم النهائي':'المراجعة النصف سنوية';
-      const title=['comprehensive','comprehensive-portfolio'].includes(mode)?'التقرير الشامل للأداء والنمو المهني — '+stage:mode==='comparison'?'مقارنة المراجعة النصف سنوية بالتقييم النهائي':mode==='development'?'خطة التطوير الفردية للأداء الوظيفي':mode==='gap-plan'?'خطة تحسين فجوة الأداء الوظيفي':mode==='teacher-feedback'?'التقرير المهني الموجّه للمعلم':mode==='portfolio'?'ملف الإنجاز المرئي — '+stage:mode==='detailed'?'التقرير الفني الداخلي للمقوّم — '+stage:'التقرير التنفيذي — '+stage;
+      const title=['comprehensive','comprehensive-portfolio'].includes(mode)?'التقرير الذكي للأداء والنمو المهني المستمر — '+stage:mode==='comparison'?'مقارنة المراجعة النصف سنوية بالتقييم النهائي':mode==='development'?'خطة التطوير الفردية للأداء الوظيفي':mode==='gap-plan'?'خطة تحسين فجوة الأداء الوظيفي':mode==='teacher-feedback'?'التقرير المهني الموجّه للمعلم':mode==='portfolio'?'ملف الإنجاز المرئي — '+stage:mode==='detailed'?'التقرير الفني الداخلي للمقوّم — '+stage:'التقرير التنفيذي — '+stage;
       const date=new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura',{day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Riyadh'}).format(new Date());
       const officialScore=official&&official.rated===rows.length?frac(official.score.toFixed(2),5):'غير مكتمل';
       const baseline=mode==='portfolio'?null:validMidyearBaseline(rec,meta);
@@ -4648,12 +4722,14 @@
       const feedback='<h2 class="report-heading">التغذية الراجعة للحوار المهني</h2><div class="report-feedback-grid"><div class="report-detail"><strong>نقاط القوة وفق الدرجات المقيمة</strong>'+feedbackList(strengths,'لا توجد درجات ٤ أو ٥ مسجلة، ولا ينفي ذلك الممارسات الإيجابية.',r=>h(r.c.title)+' — '+frac(r.sc,5))+'<strong>ممارسات مدعومة جزئيًا أو كليًا</strong>'+feedbackList(practices,'لا توجد ملاحظات مثبتة وفق الشروط الحالية؛ يستكملها المقوّم.',r=>h(r.c.title)+' — '+h((mode==='summary'?r.adv.checks.slice(0,1):r.adv.checks).map(k=>k.requirement).join('، ')))+'</div><div class="report-detail"><strong>أولويات التحسين وفق الدرجات المقيمة</strong>'+feedbackList(priorities,'لا توجد درجات ١ أو ٢؛ تُناقش فرص التطوير المقترحة.',r=>h(r.c.title)+' — '+frac(r.sc,5))+'<strong>معايير تحتاج استكمال الشواهد</strong>'+feedbackList(gaps,'توجد شواهد مرفقة لجميع المعايير.',r=>h(r.c.title)+(mode==='summary'?'':r.adv?.missing?.length?' — '+h(r.adv.missing.join('، ')):' — يلزم مراجعة الشواهد'))+'<strong>عناصر تحتاج استكمال التقييم (لا تعد ضعفًا)</strong>'+feedbackList(notRated,'جميع العناصر لها درجات مسجلة.',r=>h(r.c.title))+'</div></div>';
       const notes='<div class="report-notes-and-sign '+((identity.teacherFeedback+identity.evaluatorFeedback+identity.schoolSupport).length>600?'long':'')+'"><div class="report-detail"><strong>ملاحظات المعلم واحتياجاته</strong><div style="white-space:pre-wrap">'+h(identity.teacherFeedback||'لم تُسجل')+'</div><strong>توجيهات المقيم</strong><div style="white-space:pre-wrap">'+h(identity.evaluatorFeedback||'لم تُسجل')+'</div><strong>دعم المدرسة المطلوب</strong><div style="white-space:pre-wrap">'+h(identity.schoolSupport||'لم يُسجل')+'</div></div>'+buildReportSignatures(rec,identity)+footer+'</div>';
       if(['comprehensive','comprehensive-portfolio'].includes(mode)){
-        const sections=['نتائج المعايير الوزارية','التغذية الراجعة المهنية','خطة تحسين فجوة الأداء','خطة التطوير الفردية ٧٠–٢٠–١٠','التوقيعات والإقرار والاعتماد',...(mode==='comprehensive-portfolio'?['ملحق ملف الإنجاز المصور']:[])];
-        const contents='<h2 class="report-heading">محتويات التقرير الشامل</h2><div class="comprehensive-index">'+sections.map((label,i)=>'<div>'+num(i+1)+'. '+h(label)+'</div>').join('')+'</div>';
-        const section=html=>'<section class="comprehensive-section">'+html+'</section>';
+        const data=ministryPlanRows(rec,rows,identity,{allowAdvisory:false}),selected=smartReportPriority(data);
+        const section=html=>'<section class="comprehensive-section smart-report-section">'+html+'</section>';
         const appendix=mode==='comprehensive-portfolio'?section('<h2 class="report-heading">ملحق ملف الإنجاز المصور — للاستخدام الداخلي المخوّل</h2>'+buildPortfolioMarkup(rec,portfolioRows(rec),portfolioState)):'';
-        const caution='<div class="report-note">وثيقة موحدة تتضمن جميع عناصر وخطط الأداء. أي خطط أو ملاحظات مقترحة غير موثقة تبقى مسودة؛ لا تُحوّل درجات الذكاء الاصطناعي إلى درجات رسمية. '+(mode==='comprehensive-portfolio'?'يحتوي الملحق على وثائق الشواهد؛ احفظه وشاركه فقط مع المخوّلين.':'ملف الإنجاز المصور متاح مستقلًا أو ضمن خيار التقرير الشامل مع ملف الإنجاز.')+'</div>';
-        return head+caution+contents+overview+section(professionalNarrativeMarkup(rec,rows,identity))+section(ministryGapMarkup(rec,rows,identity))+section(ministryIDPMarkup(rec,rows,identity))+'<section class="comprehensive-signatures">'+buildReportSignatures(rec,identity)+'</section>'+appendix+footer;
+        const countLabel='جميع المعايير الأحد عشر · '+num(selected.length)+' أولويات '+(data.documented?'معروضة من الخطة الموثقة':'مقترحة')+' · '+num(totalFiles)+' مرفقات مصنفة';
+        const cover='<div class="smart-cover"><div class="report-note">'+h(countLabel)+'؛ '+(data.documented?'تعرض الخطة كما وُثقت.':'مسودة للنقاش قبل المراجعة والاعتماد. لا تعد المقترحات درجات رسمية.')+'</div>'+kpis+'<h2 class="report-heading">ملخص الأولويات المهنية</h2>'+(selected.length?'<ul class="smart-cover-priorities">'+selected.map(p=>'<li><strong>'+h(p.title)+'</strong><span>'+h(smartReportCategory(p))+'</span></li>').join('')+'</ul>':'<p>تُحدد الأولويات بعد استكمال التقييم والمراجعة.</p>')+'<p class="smart-report-note">'+(mode==='comprehensive-portfolio'?'المرفقات في الملحق؛ للاستخدام المخوّل فقط.':'ملف الإنجاز المصور متاح ضمن خيار التقرير الشامل مع ملف الإنجاز.')+'</p></div>';
+        const result='<h2 class="report-heading">نتائج المعايير الوزارية الأحد عشر</h2>'+table+'<div class="report-note">النتائج المسجلة '+(rec.workflowStatus==='approved'&&allSigned?'معتمدة وفق حالة السجل.':'ليست اعتمادًا نهائيًا قبل المراجعة.')+' الشواهد غير المصنفة: '+num(unmatched)+'. '+(baseline?'خط أساس محفوظ للعام الحالي.':'خط أساس غير محفوظ؛ يُحفظ بعد اكتمال المراجعة.')+'</div>';
+        const rights='<div class="report-footer smart-report-rights">جميع الحقوق محفوظة © <bdi dir="ltr">2027</bdi> — وكيل شؤون الطلاب: أ/ حسن بن طالب آل هاشم</div>';
+        return head+cover+section(result)+section(smartFeedbackMarkup(rec,rows,identity,data,selected))+section(smartPlanMarkup(rec,identity,data,selected))+section(smartMeetingMarkup(rec,identity,data,selected))+footer+rights+appendix;
       }
       if(mode==='summary')return head+overview+'<section class="report-start-page">'+development+'</section><section class="report-start-page">'+feedback+notes+'</section>';
       if(mode==='detailed')return head+overview+'<section class="report-start-page"><h2 class="report-heading">تفاصيل المعايير والشواهد الداعمة</h2>'+details+'</section>'+development+followup+'<section class="report-start-page">'+feedback+notes+'</section>';
@@ -4759,7 +4835,7 @@
       persistLocal();renderRosterSelect();initReportEditor();renderReviewPanel();renderReport();renderGuidedJourney();
     }
     function reviewPlanDefaults(r,day){
-      const rows=reportRows(r),planned=ministryPlanRows(r,rows,reportIdentity(r),{day}).plan;
+      const rows=reportRows(r),planned=ministryPlanRows(r,rows,reportIdentity(r),{day,allowAdvisory:false}).plan;
       return TeacherReviewUI.plan(r,TEACHER_CRITERIA,REPORT_DEVELOPMENT_GUIDANCE,day).map(p=>{const q=planned.find(x=>x.id===p.id);return {...p,target:q?.target??p.target,due:q?.due||p.due};});
     }
     function draftTeacherPreview(){
@@ -4781,14 +4857,14 @@
       const fields=[['strengths','نقاط القوة'],['improvements','فرص التحسين'],['recommendations','التوصيات المتفق عليها'],['teacherFeedback','ملاحظات المعلم'],['schoolSupport','الدعم المدرسي المتفق عليه']];
       box.innerHTML='<summary>التقرير الشامل وخطة التطوير ٧٠–٢٠–١٠ وإصدار QR</summary><p class="text-sm mt-2">حالة السجل: <strong>'+esc(({draft:'مسودة',submitted:'بانتظار اعتماد المدير',approved:'معتمد',returned:'معاد للمراجعة'})[status]||status)+'</strong> · لا يُصدر التقرير قبل المراجعة الحضورية أو المباشرة مع المعلم والاعتماد السحابي.</p><button class="secondary-button mt-2" type="button" onclick="reviewOperation(\'refresh\')">تحديث حالة التقرير من السحابة</button> <button class="primary-button mt-2" type="button" onclick="showTeacherDraftPreview()">معاينة نسخة المعلم قبل الاعتماد</button>'+
       '<div class="signature-fields mt-3"><label>تاريخ جلسة المراجعة<input type="date" id="reviewMeetingDate" max="'+reviewToday()+'" value="'+esc(day)+'" '+(locked?'disabled':'')+'></label>'+fields.map(([k,label])=>'<label>'+label+'<textarea id="reviewNote-'+k+'" rows="2" maxlength="2000" '+(locked?'disabled':'')+'>'+esc(s?.notes?.[k]??(k==='teacherFeedback'?'':suggestions[k]||''))+'</textarea></label>').join('')+'</div>'+
-      '<p class="text-sm mt-3">الحقلان المهنيان والتوصيات والدعم قد تتضمن مسودة تلقائية من التحليل المحفوظ؛ راجعها قبل التوثيق. ملاحظات المعلم لا تُنسب إليه آليًا. تُعدّل الأنشطة ومؤشرات الأثر والمستهدفات مع المعلم. الدرجات أدناه رسمية مدخلة يدويًا، وليست استرشادية. الأولويات الثلاث قصيرة المدى (٤–٦ أسابيع) مقترحة حسب الدرجة الرسمية والأثر التعليمي؛ بقية المعايير خطة نمو مهني (١٢ أسبوعًا). الأنشطة تراعي التخصص والقراءات المطابقة للشواهد المحفوظة؛ جميع المستهدفات قابلة للتعديل.</p>'+
+      '<p class="text-sm mt-3">الحقلان المهنيان والتوصيات والدعم قد تتضمن مسودة تلقائية من التحليل المحفوظ؛ راجعها قبل التوثيق. ملاحظات المعلم لا تُنسب إليه آليًا. تُعدّل الأنشطة ومؤشرات الأثر والمستهدفات مع المعلم. الدرجات أدناه رسمية مدخلة يدويًا، وليست استرشادية. أولويات قصيرة المدى (٣–٥ عند الحاجة) مقترحة حسب الدرجة الرسمية والأثر التعليمي؛ بقية المعايير خطة نمو مهني (١٢ أسبوعًا). الأنشطة تراعي التخصص والقراءات المطابقة للشواهد المحفوظة؛ جميع المستهدفات قابلة للتعديل.</p>'+
       TEACHER_CRITERIA.map(c=>{const score=Number(r.scores?.[c.id])||0,base=proposed.find(x=>x.id===c.id),g=[base.practice,base.peer,base.training,base.indicator],p=s?.plan?.find(x=>x.id===c.id)||{},due=p.due||base.due;return '<details class="signature-card mt-2"><summary>'+esc(c.name||c.title||c.id)+' — '+(score||'غير محدد')+'/٥ '+(priority.includes(c.id)?' · أولوية قصيرة المدى':' · نمو مهني')+'</summary><div class="signature-fields mt-2"><label>المستهدف (من ٥)<input id="review-'+c.id+'-target" type="number" min="'+Math.max(score,1)+'" max="5" value="'+esc(String(p.target??base.target??''))+'" '+(locked?'disabled':'')+'></label><label>موعد قياس الأثر<input id="review-'+c.id+'-due" type="date" value="'+esc(due)+'" '+(locked?'disabled':'')+'></label>'+[['practice','٧٠٪ التعلم من التجارب والخبرات',g[0]],['peer','٢٠٪ التعلم من الآخرين',g[1]],['training','١٠٪ التعلم المباشر',g[2]],['indicator','معايير النجاح ومؤشر الأثر والشاهد المتوقع',g[3]],['support','الداعم الرئيسي ومسؤول المتابعة',base.support]].map(([k,label,v])=>'<label>'+label+'<textarea id="review-'+c.id+'-'+k+'" maxlength="600" rows="2" '+(locked?'disabled':'')+'>'+esc(p[k]||v||'')+'</textarea></label>').join('')+'</div></details>';}).join('')+
       '<label class="flex gap-2 items-center mt-3"><input id="reviewAcknowledged" type="checkbox" '+(s?.acknowledged?'checked':'')+' '+(locked?'disabled':'')+'> أقر بأن جلسة المراجعة تمت فعليًا مع المعلم، وناقشنا الدرجات والخطة، ووقع المعلم والمقوّم على التقرير؛ توقيع المعلم للاطلاع وليس بالضرورة الموافقة.</label><div class="flex flex-wrap gap-2 mt-3">'+(!locked?'<button type="button" class="primary-button" onclick="reviewOperation(\'save\')">توثيق المراجعة والخطة سحابيًا</button>':'')+(!locked&&s?'<button type="button" class="primary-button" onclick="reviewOperation(\'submitted\')">إرسال للاعتماد</button>':'')+(canApprove&&status==='submitted'?'<button type="button" class="primary-button" onclick="reviewOperation(\'approved\')">اعتماد وإصدار التقرير</button><button type="button" class="secondary-button" onclick="reviewOperation(\'returned\')">إعادة للمراجعة</button>':'')+(status==='approved'?'<button type="button" class="primary-button" onclick="reviewOperation(\'link\')">عرض الرابط الخاص وQR</button>':'')+(canApprove&&status==='approved'?'<button type="button" class="secondary-button" onclick="reviewOperation(\'draft\')">إعادة فتح وإلغاء الرابط</button>':'')+'</div><div id="reviewWorkflowMessage" class="text-sm mt-3" role="status"></div><div id="reviewQrArea"></div>';
     }
     async function reviewOperation(op){
       if(reviewBusy||activeAnalysis||advisoryCloudRunning)return showToast('انتظر انتهاء العملية الحالية.','warn');
       if(!state.cloud?.token)return showToast('سجل الدخول السحابي أولًا.','warn');
-      const rec=state.currentTeacher,id=rec.id;
+      const rec=state.currentTeacher,id=rec.id,reviewToken=state.cloud.token;
       const msg=()=>document.getElementById('reviewWorkflowMessage');
       reviewBusy=true;try{
         if(op==='refresh'){const d=await reviewCall('review_report_state',{recordId:id});applyReviewRecord(rec,d);msg().textContent='تم تحديث الحالة السحابية.';}
@@ -4805,7 +4881,8 @@
           const saved=await reviewCall('save_review_session',{recordId:id,expectedVersion:d.version,meetingDate,acknowledged:true,notes,plan});
           applyReviewRecord(rec,saved);msg().textContent='تم توثيق المراجعة؛ الآن يمكن إرسالها للمدير للاعتماد.';
         }else if(op==='link'){
-          const d=await reviewCall('teacher_report_link',{recordId:id});if(state.currentTeacher.id!==id)throw Error('تغير السجل.');
+          const d=await reviewCall('teacher_report_link',{recordId:id});if(state.currentTeacher!==rec||state.cloud.token!==reviewToken||rec.workflowStatus!=='approved')throw Error('تغير السجل أو الجلسة.');
+          issuedReportQr={recordId:id,version:rec.version,token:reviewToken,qr:d.qr};renderReport();
           const box=document.getElementById('reviewQrArea');box.innerHTML='<div class="signature-card mt-3"><strong>رابط بوابة المعلم الشخصية — شاركه معه فقط</strong><img alt="رمز QR الخاص بالتقرير" style="width:200px;height:200px;margin:12px auto" src="'+escapeHtml(d.qr)+'"><label>رابط التقرير<input readonly id="reviewShareUrl" value="'+escapeHtml(d.url)+'"></label><label>رمز الدخول المنفصل<input readonly id="reviewSharePin" value="'+escapeHtml(d.pin)+'"></label><div class="flex flex-wrap gap-2"><button class="secondary-button" onclick="copyReviewField(\'reviewShareUrl\')">نسخ الرابط</button><button class="secondary-button" onclick="copyReviewField(\'reviewSharePin\')">نسخ رمز الدخول</button><a class="secondary-button" download="teacher-report-qr.svg" href="'+escapeHtml(d.qr)+'">حفظ QR</a><a class="secondary-button" target="_blank" rel="noopener noreferrer" href="'+escapeHtml(d.url)+'">فتح التقرير</a></div><p class="text-sm">أرسل الرمز منفصلًا عن الرابط. إعادة فتح السجل تلغي الوصول إلى النسخة السابقة.</p></div>';
         }else{
           if(op==='submitted'){const s=rec.reviewSession;if(!s||s.meetingDate!==document.getElementById('reviewMeetingDate').value||!document.getElementById('reviewAcknowledged').checked||Object.keys(s.notes).some(k=>s.notes[k]!==document.getElementById('reviewNote-'+k).value.trim())||s.plan.some(p=>['target','due','practice','peer','training','indicator','support'].some(k=>String(p[k])!==document.getElementById('review-'+p.id+'-'+k).value.trim())))throw Error('توجد تغييرات غير موثقة؛ احفظ جلسة المراجعة والخطة مرة أخرى.');}
