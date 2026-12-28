@@ -19,8 +19,8 @@ test('verified zero distinct from failures, missing totals, wrong year and dupli
 test('schema 2 links are separate; missing or unavailable files do not imply zero',()=>{
  const body=manifest([{criterionId:'c_duties',files:[],references:[{id:'r1'}]}],{schema:2,evidenceSummary:{total:1,fileCount:0,referenceCount:1,unavailableCount:0}});
  const v=p.summarize(id,body,year,1);assert.equal(v.status,'partial');assert.equal(v.referenceCount,1);assert.equal(v.covered,0);
- assert.equal(p.summarize(id,{...body,evidenceSummary:{total:2,fileCount:0,referenceCount:1,unavailableCount:1}},year,2).status,'unknown');
- assert.equal(p.summarize(id,manifest([group('c_duties')]),year,2).status,'unknown');
+ const limited=p.summarize(id,{...body,evidenceSummary:{total:2,fileCount:0,referenceCount:1,unavailableCount:1}},year,2);assert.equal(limited.status,'partial');assert.equal(limited.limited,true);
+ const partial=p.summarize(id,manifest([group('c_duties')]),year,2);assert.equal(partial.status,'partial');assert.equal(partial.limited,true);assert.equal(partial.missing.length,0);assert.equal(partial.unconfirmed.length,10);
 });
 test('ordering and filtering do not conflate uploads, analysis, scores or unknown',()=>{
  const d={teachers:[{id:'a',name:'A',subject:'علوم',rated:0},{id:'b',name:'B',subject:'رياضيات',rated:11},{id:'c',name:'C',subject:'علوم',rated:11}]};
@@ -37,4 +37,21 @@ test('metadata batch validates scope even for principal and sends no files, URLs
  const body=api.slice(api.indexOf("if(action==='evidence_progress')"),api.indexOf("if (action === 'list_teachers'"));
  assert.match(body,/teacherScopeIds\(snapshot,session.role\)/);assert.match(body,/assertTeacherScope\(allowed,id\)/);
  assert.match(body,/ids.length>8/);assert.match(body,/action:'get_teacher_evidence'/);assert.doesNotMatch(body,/fetch_file|arrayBuffer|Gemini|OpenAI|upsert|\.scores/);
+});
+
+test('actual Waed manifest shape: signed URLs with no evidence ID, including all eleven criteria',()=>{
+ const origin='https://school.example.com',prefix=origin+'/storage/v1/object/sign/teacher-review-evidence/';
+ const items=CRITERIA.map(([cid,title],i)=>({criterionKey:'uuid-'+i,criterionTitle:title,files:[{name:'ملف',mimeType:'application/pdf',signedUrl:prefix+'review/file-'+i+'.pdf?token=temporary'}]}));
+ const v=p.summarize(id,manifest(items),year,11,origin);
+ assert.equal(v.status,'complete');assert.equal(v.covered,11);assert.equal(v.fileCount,11);assert.equal(v.limited,false);assert.doesNotMatch(JSON.stringify(v),/temporary|signedUrl|school.example/);
+ assert.equal(p.summarize(id,manifest(items),year,14,origin).status,'complete');
+ assert.equal(p.summarize(id,manifest(items),year,14,origin).limited,true);
+ assert.equal(p.summarize(id,manifest(items),year,11,'https://other.example.com').status,'unknown');
+ assert.equal(p.summarize(id,manifest([{...items[0],files:[items[0].files[0],{...items[0].files[0],signedUrl:prefix+'review/file-0.pdf?token=renewed'}]}]),year,2,origin).status,'unknown');
+});
+test('schema 2 signed file manifest and unavailable files show only verified coverage',()=>{
+ const origin='https://school.example.com',files=[{name:'شاهد',signedUrl:origin+'/storage/v1/object/sign/teacher-review-evidence/review/a.pdf?token=abc'}];
+ const body=manifest([{criterionTitle:'إعداد وتنفيذ خطة التعلم',files,references:[]}],{schema:2,evidenceSummary:{total:2,fileCount:1,referenceCount:0,unavailableCount:1}});
+ const result=p.summarize(id,body,year,2,origin);
+ assert.equal(result.status,'partial');assert.equal(result.covered,1);assert.equal(result.limited,true);assert.equal(result.unconfirmed.includes('c_lesson_plan'),false);assert.equal(result.missing.length,0);
 });

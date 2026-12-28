@@ -169,7 +169,7 @@ export default async function handler(req, res) {
     const manifests=await Promise.all(ids.map(teacherId=>request({action:'get_teacher_evidence',teacherId,teacher_id:teacherId}).catch(()=>null)));
     const list=await directory;
     const count=t=>{const v=t?.evidenceCount??t?.evidence_count??t?.evidencesCount??t?.count;return v!=null&&String(v).trim()!==''&&Number.isInteger(Number(v))&&Number(v)>=0?Number(v):null;};
-    const rows=ids.map((id,i)=>evidenceProgress.summarize(id,manifests[i],snapshot.year,count(Array.isArray(list?.teachers)?list.teachers.find(t=>String(t.id||t.teacherId)===id):null)));
+    const rows=ids.map((id,i)=>evidenceProgress.summarize(id,manifests[i],snapshot.year,count(Array.isArray(list?.teachers)?list.teachers.find(t=>String(t.id||t.teacherId)===id):null),new URL(bridgeUrl).origin));
     return res.status(200).json({ok:true,academicYear:snapshot.year,rows});
   }
 
