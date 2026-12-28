@@ -35,6 +35,7 @@ import learning from '../lib/professional-learning.cjs';
 import weeklyFollowup from '../lib/weekly-followup.cjs';
 import homeOverview from '../lib/home-overview.cjs';
 import governance from '../lib/governance.cjs';
+import fairnessAudit from '../lib/fairness-audit.cjs';
 const {finalId,readFinalWaed,makeFinalRecord}=continuity;
 import specialties from '../lib/teacher-specialty.cjs';
 const { ROLE_LABELS, roleCodes, readRoster, teacherScopeIds, assertTeacherScope, getRecordTeacher, leadershipDataset, normalizeYear, academicYear, verifyRequestSession }=leadershipScope;
@@ -633,6 +634,9 @@ export default async function handler(req, res) {
           const quality=governance.build(dataset,rows,today);
           dataset.governance={stage,quality:quality.quality,audit:body.includeAudit===false?{status:'not_requested',events:[]}:await governance.audit((path)=>sbFetch(cfg,path,{signal:AbortSignal.timeout(12000)}),quality.auditIds)};
         }catch{dataset.governance={status:'unavailable'};}
+      }
+      if(body.includeFairness===true){
+        try{dataset.fairness=fairnessAudit.build(dataset,rows);}catch{dataset.fairness={status:'unavailable'};}
       }
       if(body.includeExecutive===true){
         const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
