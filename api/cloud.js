@@ -33,6 +33,7 @@ import reviewWorkspace from '../lib/review-workspace.cjs';
 import teacherHistory from '../lib/teacher-history.cjs';
 import learning from '../lib/professional-learning.cjs';
 import weeklyFollowup from '../lib/weekly-followup.cjs';
+import homeOverview from '../lib/home-overview.cjs';
 const {finalId,readFinalWaed,makeFinalRecord}=continuity;
 import specialties from '../lib/teacher-specialty.cjs';
 const { ROLE_LABELS, roleCodes, readRoster, teacherScopeIds, assertTeacherScope, getRecordTeacher, leadershipDataset, normalizeYear, academicYear, verifyRequestSession }=leadershipScope;
@@ -613,6 +614,11 @@ export default async function handler(req, res) {
       const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
       const history=await teacherHistory.load((path,options)=>sbFetch(cfg,path,options),snapshot,session.role,String(body.teacherId||''),today);
       return res.status(200).json({ok:true,...history});
+    }
+    if(action==='home_overview'){
+      const snapshot=await specialtySnapshot(cfg,session.role);
+      const query=(path,options={})=>sbFetch(cfg,path,{...options,signal:AbortSignal.timeout(path.startsWith('eval_records')?20000:12000)});
+      return res.status(200).json({ok:true,...await homeOverview.load(query,snapshot,session)});
     }
     if(action==='leadership_dashboard'){
       const stage=body.stage==='final'?'final':'midyear';

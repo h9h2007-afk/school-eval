@@ -336,6 +336,12 @@
 @media(max-width:720px){.weekly-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media print{body.print-weekly-followup>*:not(#weeklyFollowupPrint){display:none!important}body.print-weekly-followup>#weeklyFollowupPrint{display:block!important;direction:rtl;font-size:11pt;color:#152e3a;padding:12px}#weeklyFollowupPrint table{width:100%;border-collapse:collapse;margin:8px 0 14px}#weeklyFollowupPrint th,#weeklyFollowupPrint td{border:1px solid #ccd9dd;padding:6px;text-align:right}#weeklyFollowupPrint tr{break-inside:avoid}#weeklyFollowupPrint thead{display:table-header-group}#weeklyFollowupPrint h1{font-size:18pt}#weeklyFollowupPrint h2{font-size:14pt;break-after:avoid}}
 </style>
+<style>
+#homeRefreshStatus:empty{display:none}#homeRefreshStatus:not(:empty){padding:8px 12px;background:#edf6f3;border-radius:8px;color:#256b58}
+.daily-leadership,.weekly-followup,.priority-center,.notifications-center,.progress-card{min-width:0;overflow-wrap:anywhere}
+@media(max-width:650px){.daily-leadership .guided-heading,.weekly-followup .guided-actions,.progress-card .guided-actions{flex-wrap:wrap}.daily-leadership .notification-row,.weekly-followup .guided-actions{gap:8px}.daily-leadership .notification-row{align-items:flex-start;flex-wrap:wrap}.daily-leadership .notification-row>div{min-width:0;flex:1 1 190px}.daily-leadership .notification-row button,.weekly-body button,.weekly-body select{min-height:44px}.weekly-metrics>div{min-width:0}.weekly-followup>summary span{white-space:normal}.weekly-body textarea{font-size:16px}.daily-leadership .daily-filters .guided-kpi{min-height:64px}}
+@media print{body.print-weekly-followup>#reportModal,body.print-evidence-progress>#reportModal{display:none!important}#weeklyFollowupPrint table,#evidenceProgressPrint table{table-layout:fixed;overflow-wrap:anywhere;word-break:normal}#weeklyFollowupPrint th,#weeklyFollowupPrint td,#evidenceProgressPrint th,#evidenceProgressPrint td{vertical-align:top;overflow-wrap:anywhere}#weeklyFollowupPrint thead,#evidenceProgressPrint thead{display:table-header-group}#weeklyFollowupPrint h1,#weeklyFollowupPrint h2,#evidenceProgressPrint h1{break-after:avoid;page-break-after:avoid}#weeklyFollowupPrint,#evidenceProgressPrint{padding:0!important}}
+</style>
 </head>
 <body class="bg-slate-50 text-slate-900 min-h-screen">
   <header class="site-header">
@@ -519,7 +525,7 @@
   <script src="/evidence-incremental.js"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.79-weekly-followup';
+    const BUILD_VERSION = 'v2.80-quality-stability';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -3982,7 +3988,7 @@
     }
 
     const guidedFilter={search:'',subject:'',status:'all',stage:'midyear'};
-    let guidedData=null,guidedBusy=false,guidedError='',guidedEpoch=0,guidedOpening=false;
+    let guidedData=null,guidedBusy=false,guidedError='',guidedEpoch=0,guidedOpening=false,guidedRequest=null;
     const guidedView=()=>['home','teachers','reports'].includes(state.activeTab);
     const guidedScope=()=>JSON.stringify([state.cloud.token,state.cloud.user?.role,state.cloud.allowedTeacherIds||[]]);
     const guidedStage=()=>state.activeTab==='home'?'midyear':guidedFilter.stage;
@@ -4188,8 +4194,10 @@
       const schedule=w.status==='ready'&&w.dataset===d?w.schedule:null,evidenceStatus=p?.busy||!p?'loading':p.checkedAt?'ready':'unavailable';
       const status={evidence:evidenceStatus,schedule:w.dataset===d?w.status:'loading',growth:g?.status||'loading',learning:l?.status||'loading'};
       const model=LeadershipCenter.build(d,{records:p?.records||{},evidenceStatus,schedule,growth:g?.status==='ready'?g.data:null,learning:l?.status==='ready'?l.data:null},state.cloud.user?.role);
+      const input=host.querySelector('[data-weekly-draft]'),focused=input&&document.activeElement===input?{start:input.selectionStart,end:input.selectionEnd,teacher:ctx.weeklySelected,base:ctx.weeklyBase}:null;
       host.innerHTML=LeadershipCenter.render(model,{...ctx,status,checkedAt:guidedData.checkedAt})+'<div id="weeklyFollowupHost"></div>';
       paintWeeklyFollowup(d,model,status,g,l,ctx,session);
+      if(focused&&focused.teacher===ctx.weeklySelected&&focused.base===ctx.weeklyBase){const next=host.querySelector('[data-weekly-draft]');if(next){next.focus({preventScroll:true});try{next.setSelectionRange(focused.start,focused.end);}catch{}}}
       host.querySelectorAll('[data-daily-filter]').forEach(el=>el.addEventListener('click',()=>{ctx.filter=el.dataset.dailyFilter;ctx.limit=5;paintDailyLeadership();}));
       host.querySelectorAll('[data-daily-action]').forEach(el=>el.addEventListener('click',()=>{if(guidedDataset()!==d||!batchScopeReady())return;if(el.dataset.dailyAction==='refresh')return void loadGuidedRoster(true);ctx.limit+=8;paintDailyLeadership();}));
       host.querySelectorAll('[data-daily-task]').forEach(el=>el.addEventListener('click',()=>{
@@ -4239,7 +4247,7 @@
     async function loadEvidenceProgress(d,force=false){
       if(!d||state.activeTab!=='home'||!batchScopeReady())return;
       const key=evidenceProgressKey(d),prior=currentEvidenceProgress(d);
-      if(prior?.busy||!force&&prior?.checkedAt&&Date.now()-Date.parse(prior.checkedAt)<180000){paintEvidenceProgress();return;}
+      if(prior?.busy||!force&&prior?.checkedAt&&Date.now()-Date.parse(prior.checkedAt)<300000){paintEvidenceProgress();return;}
       const epoch=++evidenceProgressEpoch,token=state.cloud.token,records=Object.create(null);
       evidenceProgressData={key,records,busy:true,checkedAt:null};paintEvidenceProgress();
       const ids=d.teachers.map(t=>String(t.id));
@@ -4247,7 +4255,7 @@
       const retrieve=async batch=>{
         if(state.activeTab!=='home'||!guard())return;
         try{
-          const res=await fetch('/api/waed',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'evidence_progress',teacherIds:batch})});
+          const res=await fetch('/api/waed',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'evidence_progress',teacherIds:batch}),...(typeof AbortSignal.timeout==='function'?{signal:AbortSignal.timeout(55000)}:{})});
           const payload=await res.json().catch(()=>({}));
           if(!res.ok||!payload.ok||academicYearKey(payload.academicYear)!==academicYearKey(d.academicYear)||!Array.isArray(payload.rows))throw Object.assign(Error('تعذر التحقق'),{status:res.status});
           if(!guard())return;
@@ -4271,24 +4279,67 @@
       document.body.classList.add('print-evidence-progress');window.print();
     }
     window.addEventListener('afterprint',()=>{document.body.classList.remove('print-weekly-followup');const weekly=document.getElementById('weeklyFollowupPrint');if(weekly)weekly.textContent='';document.body.classList.remove('print-evidence-progress');const host=document.getElementById('evidenceProgressPrint');if(host)host.textContent='';});
-    function refreshHomeNotifications(){if(state.activeTab==='home'&&!document.hidden&&batchScopeReady()&&!guidedBusy&&!notificationState?.noticeBusy&&!notificationState?.meetingBusy&&!dailyState?.weeklyBusy&&!currentEvidenceProgress(guidedDataset())?.busy&&guidedDataset()&&Date.now()-Date.parse(guidedData.checkedAt||0)>=180000)void loadGuidedRoster(true);}
+    function refreshHomeNotifications(){if(state.activeTab==='home'&&!document.hidden&&batchScopeReady()&&!guidedBusy&&!notificationState?.noticeBusy&&!notificationState?.meetingBusy&&!dailyState?.weeklyBusy&&!currentEvidenceProgress(guidedDataset())?.busy&&guidedDataset()&&Date.now()-Date.parse(guidedData.checkedAt||0)>=180000&&!document.activeElement?.matches('#weeklyFollowupPanel textarea,#weeklyFollowupPanel select,[data-meeting-field]'))void loadGuidedRoster(false);}
     setInterval(refreshHomeNotifications,180000);
     document.addEventListener('visibilitychange',refreshHomeNotifications);
     function guidedDataset(){
       return batchScopeReady()&&guidedData?.key===guidedScope()&&guidedData.stage===guidedStage()?guidedData.data:null;
     }
+    // Merge independent cloud sources from the same verified school snapshot.
+    function installHomeOverview(d,sources,session){
+      const year=academicYearKey(d.academicYear),role=state.cloud.user?.role;
+      const valid=(source,check)=>source?.status==='ready'&&academicYearKey(source.data?.academicYear)===year&&check(source.data);
+      const w=notificationContext(d),workspace=sources?.workspace,g=sources?.growth,l=sources?.learning,f=sources?.followup;
+      // Invalidate prior fetches so a late response cannot overwrite this snapshot.
+      ++workspaceEpoch;++notificationEpoch;++dailyEpoch;++weeklyEpoch;
+      w.dataset=d;w.seedFailed=false;w.status=valid(workspace,x=>!!x.notice?.rows&&!!x.schedule?.rows)?'ready':'unavailable';
+      w.baseline=w.status==='ready'?workspace.data.notice.rows:{};w.version=w.status==='ready'?workspace.data.notice.version:0;
+      w.schedule=w.status==='ready'?workspace.data.schedule:null;
+      if(w.status!=='ready')w.message='تعذر التحقق من المواعيد والتنبيهات؛ حدّث البيانات.';
+      else if(w.message==='تعذر التحقق من المواعيد والتنبيهات؛ حدّث البيانات.')w.message='';
+      notificationGrowth={dataset:d,session,status:valid(g,x=>x.scope===role&&Array.isArray(x.teachers))?'ready':'unavailable'};
+      if(notificationGrowth.status==='ready')notificationGrowth.data=g.data;
+      dailyLearning={dataset:d,session,status:valid(l,x=>Array.isArray(x.programs))?'ready':'unavailable'};
+      if(dailyLearning.status==='ready')dailyLearning.data=l.data;
+      weeklyLog={dataset:d,session,status:valid(f,x=>!!x.rows&&Number.isSafeInteger(x.version))?'ready':'unavailable'};
+      if(weeklyLog.status==='ready')weeklyLog.data=f.data;
+    }
     async function loadGuidedRoster(forceProgress=false){
       if(!guidedView())return;
       if(!batchScopeReady()){guidedData=null;guidedBusy=false;guidedError='';renderGuidedView();return;}
-      const key=guidedScope(),stage=guidedStage(),epoch=++guidedEpoch,token=state.cloud.token;
-      guidedBusy=true;guidedError='';guidedData=null;renderGuidedView();
+      const key=guidedScope(),stage=guidedStage(),tab=state.activeTab,token=state.cloud.token,home=tab==='home';
+      if(guidedBusy&&guidedRequest?.key===key&&guidedRequest?.tab===tab&&guidedRequest?.stage===stage)return;
+      if(home&&(notificationState?.noticeBusy||notificationState?.meetingBusy||dailyState?.weeklyBusy)){if(forceProgress)showToast('انتظر اكتمال الحفظ السحابي ثم حدّث.','info');return;}
+      const epoch=++guidedEpoch;guidedRequest={key,tab,stage};
+      const guard=()=>epoch===guidedEpoch&&key===guidedScope()&&token===state.cloud.token&&batchScopeReady()&&stage===guidedStage()&&tab===state.activeTab;
+      // Keep the current view during a same-scope refresh. Never keep it on a failed verification.
+      const retained=home&&!!guidedDataset();
+      guidedBusy=true;guidedError='';
+      if(!retained){guidedData=null;renderGuidedView();}
+      else{const indicator=document.getElementById('homeRefreshStatus');if(indicator)indicator.textContent='جارٍ تحديث البيانات السحابية…';}
+      let combined=false,success=false;
       try{
-        const d=await reviewCall('leadership_dashboard',{stage});
-        if(epoch!==guidedEpoch||key!==guidedScope()||token!==state.cloud.token||!batchScopeReady()||stage!==guidedStage())return;
-        if(!Array.isArray(d.teachers)||!Array.isArray(d.criteria))throw Error('تعذر التحقق من قائمة المعلمين.');
-        guidedData={key,stage,data:d,checkedAt:new Date().toISOString()};
-      }catch(e){if(epoch===guidedEpoch&&key===guidedScope()){guidedError=e.message;if([401,403].includes(e.status)){guidedLoginRequired=true;guidedData=null;syncCloudBadges();}}}
-      finally{if(epoch===guidedEpoch){guidedBusy=false;if(guidedView())renderGuidedView();if(state.activeTab==='home'&&guidedDataset()){void loadEvidenceProgress(guidedDataset(),forceProgress);void loadNotificationGrowth(guidedDataset());void loadReviewWorkspace(guidedDataset());void loadDailyLearning(guidedDataset());void loadWeeklyLog(guidedDataset());}}}
+        let d,overview;
+        if(home){
+          try{overview=await reviewCall('home_overview');}
+          catch(e){if(e.status!==404&&!(e.status===400&&String(e.message).includes('إجراء غير معروف')))throw e;if(!guard())return;}
+          if(overview){if(overview.schema!==1||!overview.leadership||!overview.sources)throw Error('تعذر التحقق من بنية الاستجابة السحابية.');d=overview.leadership;combined=true;}
+        }
+        if(!d)d=await reviewCall('leadership_dashboard',{stage});
+        if(!guard())return;
+        if(!Array.isArray(d.teachers)||!Array.isArray(d.criteria)||d.stage!==stage)throw Error('تعذر التحقق من قائمة المعلمين.');
+        guidedData={key,stage,data:d,checkedAt:overview?.checkedAt||new Date().toISOString()};
+        if(home&&combined)installHomeOverview(d,overview.sources,key);
+        success=true;
+      }catch(e){if(guard()){guidedError=e.message;guidedData=null;if([401,403].includes(e.status)){guidedLoginRequired=true;syncCloudBadges();}}}
+      finally{if(epoch===guidedEpoch){
+        guidedBusy=false;guidedRequest=null;
+        if(tab===state.activeTab&&key===guidedScope())renderGuidedView();
+        if(guard()&&success&&home&&guidedDataset()){
+          const d=guidedDataset();void loadEvidenceProgress(d,forceProgress);
+          if(!combined){void loadNotificationGrowth(d);void loadReviewWorkspace(d);void loadDailyLearning(d);void loadWeeklyLog(d);}
+        }
+      }}
     }
     function guidedImport(t){
       if(activeAnalysis||draftSyncRunning||advisoryCloudRunning)return showToast('انتظر اكتمال العملية الحالية.','warn');
@@ -4391,7 +4442,7 @@
       if(state.activeTab==='settings'){
         root.innerHTML='<div class="guided-settings"><section class="card"><h3>الحساب والمزامنة</h3><p class="guided-caption">تسجيل الدخول والسحب والحفظ السحابي وصلاحيات واعد.</p><p class="guided-caption">السجلات المتزامنة والتخصصات والمراجعات المعتمدة وخطط المتابعة والمواعيد وحالة الاطلاع تحفظ سحابيًا. المسودات غير المزامنة والقراءات غير المرفوعة تبقى على الجهاز حتى يتأكد الحفظ.</p><button class="primary-button" data-guided-action="cloud">الحساب والمزامنة</button> <button class="secondary-button" data-guided-action="scope-refresh">تحديث التخصصات والتوزيع</button><p class="guided-caption">'+escapeHtml(draftSyncMessage||'المزامنة السحابية لا تعني اعتماد النتائج.')+'</p></section><section class="card"><h3>أدوات الإدارة</h3><div class="guided-actions"><button class="secondary-button" data-guided-action="leadership">مركز قيادة الأداء</button><button class="secondary-button" data-guided-action="batch">التقدير الجماعي</button><button class="secondary-button" data-guided-action="logo">تخصيص الشعار</button></div></section></div>';root.insertAdjacentHTML('beforeend','<section class="card"><h3>ميزانية OpenAI الاحتياطية</h3><p id="openaiBudgetStatus" role="status">٥ دولارات إجماليًا دون تجديد تلقائي. Gemini هو النموذج الأساسي.</p><button class="secondary-button" data-guided-action="budget">عرض الرصيد وتحديثه</button></section>');bindGuided(root);return;
       }
-      let markup=state.activeTab==='home'?GuidedWorkflow.home(data,{...opts,notifications:true})+(data?'<div id="evidenceProgressHost"></div>':''):data?GuidedWorkflow.table(data,guidedFilter,opts):'';
+      let markup=state.activeTab==='home'?'<p id="homeRefreshStatus" class="guided-caption" role="status">'+(guidedBusy?'جارٍ تحديث البيانات السحابية…':'')+'</p>'+GuidedWorkflow.home(data,{...opts,notifications:true})+(data?'<div id="evidenceProgressHost"></div>':''):data?GuidedWorkflow.table(data,guidedFilter,opts):'';
       if(!data)markup+='<section class="card"><p role="status">'+escapeHtml(guidedBusy?'جارٍ تحميل المعلمين المخوّلين…':guidedError||(!batchScopeReady()?'سجل الدخول بالحساب المخوّل لعرض قائمة المعلمين.':'اضغط تحديث لعرض المعلمين من السحابة.'))+'</p><button type="button" class="secondary-button" data-guided-action="'+(batchScopeReady()?'refresh':'cloud')+'">'+(batchScopeReady()?'تحديث':'تسجيل الدخول')+'</button></section>';
       if(state.activeTab!=='home')markup+='<div class="guided-actions"><button class="secondary-button" data-guided-action="new">سجل محلي جديد</button><button class="secondary-button" data-guided-action="cloud">المزامنة السحابية</button>'+(state.activeTab==='teachers'?'<button class="secondary-button" data-guided-action="batch">التقدير الجماعي والرقابة</button>':'')+'</div>';
       root.innerHTML=markup+guidedLocalList();bindGuided(root);if(state.activeTab==='home'){paintEvidenceProgress();paintReviewSchedule();}
@@ -5359,7 +5410,8 @@
     function reviewToday(){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());}
     function reviewDateAfter(d,n){const x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10);}
     async function reviewCall(action,extra={}){
-      const r=await fetch('/api/cloud',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+(state.cloud.token||'')},body:JSON.stringify({action,...extra})});
+      const readOnly=['home_overview','leadership_dashboard','professional_dashboard','review_workspace','professional_learning','weekly_followup'].includes(action);
+      const r=await fetch('/api/cloud',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+(state.cloud.token||'')},body:JSON.stringify({action,...extra}),...(readOnly&&typeof AbortSignal.timeout==='function'?{signal:AbortSignal.timeout(65000)}:{})});
       const d=await r.json();if(!r.ok||!d.ok)throw Object.assign(Error(d.error||'تعذر إتمام الإجراء السحابي.'),{status:r.status});return d;
     }
     function applyReviewRecord(rec,d){
@@ -5446,6 +5498,7 @@
       try{window.print();return true;}catch(e){showToast('تعذر فتح نافذة الطباعة. استخدم Ctrl+P من المعاينة الحالية.','error');return false;}
     }
     window.addEventListener('beforeprint',()=>{
+      if(document.body.classList.contains('print-weekly-followup')||document.body.classList.contains('print-evidence-progress'))return;
       const mode=document.getElementById('reportMode')?.value;
       if(isPortfolioMode(mode)){
         const r=state.currentTeacher;
