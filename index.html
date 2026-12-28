@@ -317,6 +317,17 @@
 .learning-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:12px 0;align-items:end}
 .learning-form label{display:grid;gap:5px;font-size:.9rem}.learning-form input:not([type=checkbox]),.learning-form select,.learning-form textarea{width:100%;box-sizing:border-box;padding:9px;border:1px solid #ccd7d4;border-radius:8px;background:var(--card-bg,#fff);color:inherit}.learning-form fieldset{grid-column:1/-1;border:1px solid #dce5e2;border-radius:8px;min-width:0}.learning-participants{max-height:220px;overflow:auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:6px}.learning-participants label{display:flex;align-items:center;gap:8px}.learning-list{margin-top:12px}#learningPanel>summary,#learningCreate>summary{cursor:pointer;padding:8px 0}#learningPanel .assistant-summary{margin-top:12px}
 </style>
+<style>
+.daily-leadership .daily-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.daily-leadership .daily-filters .guided-kpi{min-width:0;padding:10px 6px;text-align:start}
+.daily-leadership .daily-filters .guided-kpi span{font-size:.83rem;line-height:1.4;white-space:normal}
+.daily-tag{display:inline-block;font-size:.72rem;margin-inline-start:8px;padding:2px 7px;border-radius:6px;color:#455b62;background:#eef3f2}
+.daily-tag[data-timing="late"],.daily-tag[data-timing="urgent"]{color:#864900;background:#fff0d5}
+.daily-tag[data-timing="today"]{color:#145f4d;background:#e3f4ed}
+.daily-list-head{margin:12px 0 6px}.daily-leadership .notification-row p{overflow-wrap:anywhere}
+#detailedPriorities>summary{cursor:pointer;font-weight:600;padding:6px 0}
+@media(min-width:900px){.daily-leadership .daily-filters{grid-template-columns:repeat(6,minmax(0,1fr))}}
+</style>
 </head>
 <body class="bg-slate-50 text-slate-900 min-h-screen">
   <header class="site-header">
@@ -490,6 +501,7 @@
   <script src="/professional-impact.js"></script>
   <script src="/teacher-history.js"></script>
   <script src="/growth-assistant.js"></script>
+  <script src="/leadership-center.js"></script>
   <script src="/professional-learning.js"></script>
   <script src="/guided-workflow.js"></script>
   <script src="/smart-notifications.js"></script>
@@ -497,7 +509,7 @@
   <script src="/evidence-incremental.js"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.77-professional-learning';
+    const BUILD_VERSION = 'v2.78-daily-leadership';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -3862,12 +3874,12 @@
       catch(e){if(epoch===growthDashboardEpoch&&token===state.cloud.token)growthDashboard={token,scopeKey:scope,error:e.message};}
       finally{if(epoch===growthDashboardEpoch){growthDashboardBusy=false;if(state.activeTab==='growth-leadership')renderGrowthDashboard();}}
     }
-    let learningView=null,learningEpoch=0,learningBusy=false;
+    let learningView=null,learningEpoch=0,learningBusy=false,learningFocus=null;
     function learningHost(d){return state.activeTab==='growth-leadership'&&batchScopeReady()&&d.scopeKey===currentGrowthDashboardScope()&&growthDashboard===d?document.getElementById('learningPrograms'):null;}
     function paintLearning(d,message='',suggestion=null){
       const host=learningHost(d);if(!host)return;
       if(!learningView||learningView.scope!==d.scopeKey||learningView.year!==d.academicYear){host.innerHTML='<div class="card" role="status">'+escapeHtml(message||'جارٍ استرجاع برامج التعلم المهني…')+'</div>';return;}
-      const data=learningView.data,open=suggestion||host.querySelector('#learningPanel')?.open||!data.programs.length;
+      const data=learningView.data,focus=learningFocus?.scope===d.scopeKey?learningFocus.id:null,open=focus||suggestion||host.querySelector('#learningPanel')?.open||!data.programs.length;
       host.innerHTML=ProfessionalLearning.render(data,d.teachers,TEACHER_CRITERIA,d.asOf,message,!!open);
       ProfessionalLearning.bind(host,data,d.teachers,async body=>{
         if(!learningHost(d)||learningBusy)return;
@@ -3876,6 +3888,7 @@
         catch(e){if(learningHost(d)){showToast(e.message,'warn');if(e.status===409)await loadLearning(d);}}
         finally{learningBusy=false;}
       },()=>loadLearning(d),suggestion);
+      if(focus){const card=[...host.querySelectorAll('[data-learning-program]')].find(el=>el.dataset.learningProgram===focus);if(card){card.open=true;learningFocus=null;card.scrollIntoView({behavior:'smooth',block:'center'});}}
     }
     async function loadLearning(d){
       const epoch=++learningEpoch;
@@ -3980,7 +3993,7 @@
     const sameNotice=(a,b)=>Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(k=>Object.hasOwn(b,k)&&JSON.stringify(a[k])===JSON.stringify(b[k]));
     async function loadReviewWorkspace(d){
       if(!d||state.activeTab!=='home'||!batchScopeReady())return;
-      const ctx=notificationContext(d),epoch=++workspaceEpoch;ctx.status='loading';ctx.seedFailed=false;paintNotifications();paintReviewSchedule();
+      const ctx=notificationContext(d),epoch=++workspaceEpoch;ctx.dataset=d;ctx.status='loading';ctx.seedFailed=false;paintNotifications();paintReviewSchedule();paintDailyLeadership();
       const guard=()=>epoch===workspaceEpoch&&guidedDataset()===d&&ctx===notificationState&&ctx.session===guidedScope()&&batchScopeReady();
       try{
         const result=await reviewCall('review_workspace');
@@ -3989,7 +4002,7 @@
         ctx.baseline=result.notice.rows;ctx.version=result.notice.version;ctx.schedule=result.schedule;ctx.status='ready';
       }catch(e){if(!guard())return;ctx.status='unavailable';ctx.schedule=null;ctx.baseline={};ctx.message=e.message;
         if([401,403].includes(e.status)){guidedLoginRequired=true;guidedData=null;syncCloudBadges();renderGuidedView();return;}}
-      if(guard()){paintNotifications();paintReviewSchedule();}
+      if(guard()){paintNotifications();paintReviewSchedule();paintDailyLeadership();}
     }
     async function persistNotificationBaseline(d,records,ack=false){
       const ctx=notificationContext(d);if(ctx.status!=='ready'||ctx.noticeBusy||ctx.seedFailed&&!ack||!batchScopeReady())return;
@@ -4069,12 +4082,12 @@
         const result=await reviewCall('save_review_appointment',{academicYear:d.academicYear,version:ctx.schedule.version,teacherId:ctx.form.id,cancel,slot:{day:ctx.form.day,time:ctx.form.time,duration:Number(ctx.form.duration)}});
         if(!guard())return;ctx.schedule=result.schedule;ctx.form={duration:20};ctx.message=cancel?'تم إلغاء الموعد سحابيًا.':'تم حفظ الموعد سحابيًا دون توثيق أو اعتماد النتائج.';
       }catch(e){if(!guard())return;ctx.message=e.message;if(e.status===409&&guidedDataset())void loadReviewWorkspace(guidedDataset());}
-      finally{ctx.meetingBusy=false;if(guard())paintReviewSchedule();}
+      finally{ctx.meetingBusy=false;if(guard()){paintReviewSchedule();paintDailyLeadership();}}
     }
     async function loadNotificationGrowth(d){
       if(!d||state.activeTab!=='home'||!batchScopeReady())return;
       const session=guidedScope(),epoch=++notificationEpoch;
-      notificationGrowth={dataset:d,session,status:'loading'};paintNotifications();
+      notificationGrowth={dataset:d,session,status:'loading'};paintNotifications();paintDailyLeadership();
       const guard=()=>epoch===notificationEpoch&&guidedDataset()===d&&session===guidedScope()&&batchScopeReady();
       try{
         const g=await reviewCall('professional_dashboard');
@@ -4086,7 +4099,54 @@
         notificationGrowth={dataset:d,session,status:'unavailable'};
         if([401,403].includes(e.status)){guidedLoginRequired=true;guidedData=null;syncCloudBadges();renderGuidedView();return;}
       }
-      if(guard())paintNotifications();
+      if(guard()){paintNotifications();paintDailyLeadership();}
+    }
+    let dailyState=null,dailyLearning=null,dailyEpoch=0;
+    function dailyContext(d){
+      const key=JSON.stringify([guidedScope(),d.academicYear]);
+      if(dailyState?.key!==key)dailyState={key,filter:'today',limit:5};
+      return dailyState;
+    }
+    async function loadDailyLearning(d){
+      if(state.activeTab!=='home'||!batchScopeReady()||guidedDataset()!==d)return;
+      const session=guidedScope(),epoch=++dailyEpoch;
+      dailyLearning={dataset:d,session,status:'loading'};paintDailyLeadership();
+      const guard=()=>epoch===dailyEpoch&&state.activeTab==='home'&&guidedDataset()===d&&session===guidedScope()&&batchScopeReady();
+      try{
+        const result=await reviewCall('professional_learning');
+        if(!guard())return;
+        if(academicYearKey(result.academicYear)!==academicYearKey(d.academicYear)||!Array.isArray(result.programs))throw Error('تعذر التحقق من البرامج');
+        dailyLearning={dataset:d,session,status:'ready',data:result};
+      }catch(e){
+        if(!guard())return;
+        dailyLearning={dataset:d,session,status:'unavailable'};
+        if([401,403].includes(e.status)){guidedLoginRequired=true;guidedData=null;syncCloudBadges();renderGuidedView();return;}
+      }
+      if(guard())paintDailyLeadership();
+    }
+    function paintDailyLeadership(){
+      const host=document.getElementById('dailyLeadershipHost'),d=guidedDataset();
+      if(!host||state.activeTab!=='home'||!d||!batchScopeReady()||typeof LeadershipCenter==='undefined')return;
+      const session=guidedScope(),ctx=dailyContext(d),p=currentEvidenceProgress(d),w=notificationContext(d);
+      const g=notificationGrowth?.dataset===d&&notificationGrowth.session===session?notificationGrowth:null;
+      const l=dailyLearning?.dataset===d&&dailyLearning.session===session?dailyLearning:null;
+      const schedule=w.status==='ready'&&w.dataset===d?w.schedule:null,evidenceStatus=p?.busy||!p?'loading':p.checkedAt?'ready':'unavailable';
+      const status={evidence:evidenceStatus,schedule:w.dataset===d?w.status:'loading',growth:g?.status||'loading',learning:l?.status||'loading'};
+      const model=LeadershipCenter.build(d,{records:p?.records||{},evidenceStatus,schedule,growth:g?.status==='ready'?g.data:null,learning:l?.status==='ready'?l.data:null},state.cloud.user?.role);
+      host.innerHTML=LeadershipCenter.render(model,{...ctx,status,checkedAt:guidedData.checkedAt});
+      host.querySelectorAll('[data-daily-filter]').forEach(el=>el.addEventListener('click',()=>{ctx.filter=el.dataset.dailyFilter;ctx.limit=5;paintDailyLeadership();}));
+      host.querySelectorAll('[data-daily-action]').forEach(el=>el.addEventListener('click',()=>{if(guidedDataset()!==d||!batchScopeReady())return;if(el.dataset.dailyAction==='refresh')return void loadGuidedRoster(true);ctx.limit+=8;paintDailyLeadership();}));
+      host.querySelectorAll('[data-daily-task]').forEach(el=>el.addEventListener('click',()=>{
+        if(guidedDataset()!==d||session!==guidedScope()||!batchScopeReady())return;
+        const task=model.tasks.find(t=>t.key===el.dataset.dailyTask);if(!task)return;
+        if(task.entity==='program'){learningFocus={id:task.id,scope:session};return switchTab('growth-leadership');}
+        const id=task.id;
+        if(!d.teachers.some(t=>String(t.id)===id))return;
+        if(task.action==='verify'||task.action==='evidence')return scrollEvidenceTeacher(id);
+        if(task.action==='meeting'){w.meetingExpanded=true;w.form={id,duration:20,...(schedule?.rows?.[id]||{})};paintReviewSchedule();return document.getElementById('reviewScheduleHost')?.scrollIntoView({behavior:'smooth',block:'start'});}
+        if(task.action==='growth')return void guidedOpenTeacher(id,{priority:true,notificationGrowth:true});
+        return void guidedOpenTeacher(id,{priority:true,task:task.action});
+      }));
     }
     function paintPriorityCenter(){
       const host=document.getElementById('priorityCenterHost'),d=guidedDataset();
@@ -4113,7 +4173,7 @@
     function paintEvidenceProgress(){
       const host=document.getElementById('evidenceProgressHost'),d=guidedDataset();
       if(!host||state.activeTab!=='home'||!d)return;
-      const p=currentEvidenceProgress(d);paintPriorityCenter();paintNotifications();
+      const p=currentEvidenceProgress(d);paintPriorityCenter();paintNotifications();paintDailyLeadership();
       host.innerHTML=GuidedWorkflow.progressPanel(d,p?.records||{},evidenceProgressFilter,{busy:!!p?.busy,checkedAt:p?.checkedAt});
       host.querySelectorAll('[data-progress-status]').forEach(el=>el.addEventListener('click',()=>{evidenceProgressFilter.status=el.dataset.progressStatus;paintEvidenceProgress();}));
       host.querySelectorAll('[data-progress-filter]').forEach(el=>el.addEventListener('change',()=>{evidenceProgressFilter[el.dataset.progressFilter]=el.value;evidenceProgressFilter.status='all';paintEvidenceProgress();}));
@@ -4172,7 +4232,7 @@
         if(!Array.isArray(d.teachers)||!Array.isArray(d.criteria))throw Error('تعذر التحقق من قائمة المعلمين.');
         guidedData={key,stage,data:d,checkedAt:new Date().toISOString()};
       }catch(e){if(epoch===guidedEpoch&&key===guidedScope()){guidedError=e.message;if([401,403].includes(e.status)){guidedLoginRequired=true;guidedData=null;syncCloudBadges();}}}
-      finally{if(epoch===guidedEpoch){guidedBusy=false;if(guidedView())renderGuidedView();if(state.activeTab==='home'&&guidedDataset()){void loadEvidenceProgress(guidedDataset(),forceProgress);void loadNotificationGrowth(guidedDataset());void loadReviewWorkspace(guidedDataset());}}}
+      finally{if(epoch===guidedEpoch){guidedBusy=false;if(guidedView())renderGuidedView();if(state.activeTab==='home'&&guidedDataset()){void loadEvidenceProgress(guidedDataset(),forceProgress);void loadNotificationGrowth(guidedDataset());void loadReviewWorkspace(guidedDataset());void loadDailyLearning(guidedDataset());}}}
     }
     function guidedImport(t){
       if(activeAnalysis||draftSyncRunning||advisoryCloudRunning)return showToast('انتظر اكتمال العملية الحالية.','warn');
