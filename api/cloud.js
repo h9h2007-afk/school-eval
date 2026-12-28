@@ -36,6 +36,7 @@ import weeklyFollowup from '../lib/weekly-followup.cjs';
 import homeOverview from '../lib/home-overview.cjs';
 import governance from '../lib/governance.cjs';
 import fairnessAudit from '../lib/fairness-audit.cjs';
+import fairnessGate from '../lib/fairness-gate.cjs';
 const {finalId,readFinalWaed,makeFinalRecord}=continuity;
 import specialties from '../lib/teacher-specialty.cjs';
 const { ROLE_LABELS, roleCodes, readRoster, teacherScopeIds, assertTeacherScope, getRecordTeacher, leadershipDataset, normalizeYear, academicYear, verifyRequestSession }=leadershipScope;
@@ -713,6 +714,7 @@ export default async function handler(req, res) {
       const row=await getRow(String(body.recordId||''));
       if(!row||!reviewReport.isMid(row))return res.status(404).json({ok:false,error:'سجل المراجعة غير موجود.'});
       if(scope)assertTeacherScope(scope,getRecordTeacher(row));
+      if(action==='review_report_state'&&body.fairnessOnly===true)return res.status(200).json({ok:true,fairnessCheck:fairnessGate.check(row)});
       if(action==='review_report_state')return res.status(200).json({ok:true,record:{...row.record_json,modelKey:row.model_key||'teacher',stage:row.stage||'midyear',workflowStatus:row.workflow_status,version:row.version},workflowStatus:row.workflow_status,version:row.version});
       if(action==='teacher_report_link'){
         const c=reviewReport.credentials(row,cfg.sessionSecret);
@@ -723,7 +725,7 @@ export default async function handler(req, res) {
       if(await parentIsArchived(row))return res.status(409).json({ok:false,error:'السجل مؤرشف.'});
       if(Number(body.expectedVersion)!==Number(row.version))return res.status(409).json({ok:false,error:'تغيّرت نسخة السحابة؛ اسحب السجل وأعد المراجعة.'});
       const reviewSession=reviewReport.prepare(row,body,session);
-      const version=Number(row.version)+1,record={...row.record_json,reviewSession,version};delete record.teacherRelease;
+      const version=Number(row.version)+1,record={...row.record_json,reviewSession,version};delete record.teacherRelease;delete record.fairnessReview;
       const saved=await sbFetch(cfg,'eval_records?id=eq.'+encodeURIComponent(row.id)+'&version=eq.'+row.version+'&workflow_status=eq.'+row.workflow_status,{method:'PATCH',prefer:'return=representation',body:JSON.stringify({version,record_json:record,last_modified_by:session.name,last_modified_role:session.role})});
       if(!saved?.length)return res.status(409).json({ok:false,error:'تغير السجل أثناء الحفظ.'});
       await writeAuditLog(cfg,{recordId:row.id,recordName:row.teacher_name,action:'review_session',summary:'توثيق جلسة المراجعة وخطة التطوير المتفق عليها',changes:[],actorName:session.name,actorRole:session.role});
@@ -1180,6 +1182,9 @@ export default async function handler(req, res) {
       if(existing.stage==='final'&&existing.record_json?.finalArchiveId&&['submitted','approved'].includes(targetStatus)&&computeServerWeightedScore(existing.record_json).rated!==11)return res.status(409).json({ok:false,error:'أكمل المعايير الأحد عشر قبل الإرسال أو الاعتماد.'});
       if(reviewReport.isMid(existing)&&Number(body.expectedVersion)!==Number(existing.version))return res.status(409).json({ok:false,error:'تغيرت نسخة السحابة؛ حدّث حالة التقرير أولًا.'});
       reviewReport.transition(existing,targetStatus);
+      // The scoped, versioned midyear workflow requires an explicit human
+      // fairness review. A difference never forces an automatic grade change.
+      const fairnessReview=reviewReport.isMid(existing)&&['submitted','approved'].includes(targetStatus)?fairnessGate.verify(existing,body.fairnessAcknowledgement,session):null;
       const nowIso = new Date().toISOString();
       const hijriNow = getHijriDateString();
       const verifyCode = existing.verify_code || generateVerifyCode();
@@ -1227,7 +1232,8 @@ export default async function handler(req, res) {
       if(reviewReport.isMid(existing)){
         delete updatedJson.teacherRelease;
         if(targetStatus==='approved')updatedJson.teacherRelease=reviewReport.release(updatedJson);
-        if(['draft','returned'].includes(targetStatus))delete updatedJson.reviewSession;
+        if(fairnessReview)updatedJson.fairnessReview=targetStatus==='submitted'?{schema:1,submitted:fairnessReview}:{schema:1,submitted:existing.record_json?.fairnessReview?.submitted||null,approved:fairnessReview};
+        if(['draft','returned'].includes(targetStatus)){delete updatedJson.reviewSession;delete updatedJson.fairnessReview;}
       }
       patch.record_json = updatedJson;
       const path=`eval_records?id=eq.${encodeURIComponent(recordId)}`;
@@ -1249,7 +1255,7 @@ export default async function handler(req, res) {
         recordName: existing.teacher_name,
         action: `status_${targetStatus}`,
         summary: `${statusLabels[targetStatus] || targetStatus}${reviewNote ? ` — ملاحظة: ${reviewNote}` : ''}`,
-        changes: [{ field: 'workflowStatus', from: existing.workflow_status, to: targetStatus }],
+        changes: [{ field: 'workflowStatus', from: existing.workflow_status, to: targetStatus },...(fairnessReview?[{field:'fairnessReview',from:null,to:{flagged:fairnessReview.flagged.length,confirmed:true}}]:[])],
         actorName: session.name,
         actorRole: session.role
       });
