@@ -533,7 +533,7 @@
   <script src="/evidence-incremental.js"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.89.0-clear-decision';
+    const BUILD_VERSION = 'v2.90.0-fast-evidence';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -583,7 +583,68 @@
 
     let guidedSaveNotice='',guidedSaveRecord='',guidedLoginRequired=false;
     let activePreviewBlobUrl = '';
-    let previewEpoch=0;
+    let previewEpoch=0,previewController=null,previewContext=null,previewRetry=null;
+    // In-memory only; bytes are reused only after fresh server authorization.
+    const manualPreviewCache=new Map();
+    let manualPreviewCacheBytes=0;
+    function clearManualPreviewCache(){manualPreviewCache.clear();manualPreviewCacheBytes=0;}
+    function syncManualPreviewContext(){
+      if(previewContext&&(previewContext.rec!==state.currentTeacher||previewContext.token!==state.cloud.token||previewContext.scoped&&!batchRecordInScope(previewContext.rec))){
+        closeModal('evidencePreviewModal');previewContext=null;clearManualPreviewCache();
+      }
+    }
+    function manualPreviewWait(promise,signal){
+      if(signal.aborted)return Promise.reject(new DOMException('أُلغي تحميل الشاهد','AbortError'));
+      return new Promise((resolve,reject)=>{
+        const abort=()=>{cleanup();reject(new DOMException('أُلغي تحميل الشاهد','AbortError'));};
+        const cleanup=()=>signal.removeEventListener('abort',abort);
+        signal.addEventListener('abort',abort,{once:true});
+        Promise.resolve(promise).then(v=>{cleanup();resolve(v);},e=>{cleanup();reject(e);});
+      });
+    }
+    async function manualPreviewBytes(item,rec,token,signal,progress=()=>{}){
+      const valid=()=>!signal.aborted&&state.currentTeacher===rec&&state.cloud.token===token&&batchRecordInScope(rec);
+      if(item.dataUrl||item.base64||!midyearWaedItem(item,rec))return manualPreviewWait(fetchEvidenceBytes(item,signal),signal);
+      if(!valid())throw Error('سجّل الدخول بالحساب المخوّل لفتح الشاهد.');
+      if(item.teacherId&&String(item.teacherId)!==String(rec.waedTeacherId))throw Error('الشاهد لا يطابق المعلم الحالي.');
+      progress('جاري التحقق من رابط الشاهد الآمن…');
+      const fresh=validFileGrantTime(item)&&waedMidyearObjectKey(getItemUrl(item))?item:await manualPreviewWait(refreshMidyearEvidence(item,rec),signal);
+      if(!valid())throw Error('أُلغي تحميل الشاهد.');
+      const url=getItemUrl(fresh),key=stableWaedEvidenceKey(fresh);
+      // The same server-side grant and teacher-scope checks used by the portfolio.
+      let allowed=false;
+      const authController=new AbortController(),abortAuth=()=>authController.abort();
+      signal.addEventListener('abort',abortAuth,{once:true});
+      const authTimer=setTimeout(abortAuth,8000);
+      try{
+        const res=await fetch('/api/waed',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'authorize_preview_files',teacherId:rec.waedTeacherId,files:[{url,fileGrant:fresh.fileGrant}]}),signal:authController.signal});
+        if([401,403].includes(res.status))throw Object.assign(Error('انتهت الجلسة أو لا يملك الحساب صلاحية معاينة هذا الشاهد.'),{previewDenied:true});
+        if(res.ok){
+          const data=await res.json();
+          if(data.ok!==true||!Array.isArray(data.allowed)||!data.allowed.includes(0))throw Object.assign(Error('تعذر التحقق من تصريح الشاهد؛ أعد فتح السجل.'),{previewDenied:true});
+          allowed=true;
+        }else if(!transientEvidenceStatus(res.status)&&![404,405,501].includes(res.status))throw Object.assign(Error('تعذر التحقق من تصريح الشاهد.'),{previewDenied:true});
+      }catch(e){if(e.previewDenied)throw e;}finally{clearTimeout(authTimer);signal.removeEventListener('abort',abortAuth);authController.abort();}
+      if(!valid())throw Error('أُلغي تحميل الشاهد.');
+      if(allowed){
+        const cached=manualPreviewCache.get(key);
+        if(cached&&cached.rec===rec&&cached.token===token&&Date.now()-cached.at<90000){progress('جاري عرض الشاهد المحفوظ مؤقتًا…');return cached.value;}
+        progress('جاري تنزيل الشاهد مباشرة من السحابة…');
+        const fetched=await fastPortfolioBytes(url,valid,signal,8000);
+        if(!valid())throw Error('أُلغي تحميل الشاهد.');
+        if(fetched){
+          const size=fetched.bytes.length;
+          if(size<=8*1024*1024){
+            if(cached){manualPreviewCache.delete(key);manualPreviewCacheBytes-=cached.value.bytes.length;}
+            while(manualPreviewCacheBytes+size>24*1024*1024&&manualPreviewCache.size){const first=manualPreviewCache.keys().next().value;manualPreviewCacheBytes-=manualPreviewCache.get(first).value.bytes.length;manualPreviewCache.delete(first);}
+            manualPreviewCache.set(key,{rec,token,at:Date.now(),value:fetched});manualPreviewCacheBytes+=size;
+          }
+          return fetched;
+        }
+      }
+      progress('جاري التحميل عبر المسار الاحتياطي الآمن…');
+      return manualPreviewWait(readMidyearWaedEvidence(fresh,rec,signal),signal);
+    }
     const midyearEvidenceLinkCache=new WeakMap(),finalEvidencePreviewCache=new WeakMap();
     const multimodalReadCache = new Map();
     let waedTeachersCache = [];
@@ -634,7 +695,11 @@
     function closeModal(id) {
       const m = document.getElementById(id);
       if (m) m.classList.add('hidden');
-      if(id==='evidencePreviewModal')previewEpoch++;
+      if(id==='evidencePreviewModal'){
+        previewEpoch++;previewController?.abort();previewController=null;previewRetry=null;
+        const body=document.getElementById('evPreviewBody');if(body)body.innerHTML='';
+        for(const link of ['evPreviewOpenLink','evPreviewDownloadLink'])document.getElementById(link)?.removeAttribute('href');
+      }
       if(id==='reportModal'){resetReportQuality();clearPortfolio();const paper=document.getElementById('reportPaper');if(paper)paper.innerHTML='';}
       if (id === 'evidencePreviewModal' && activePreviewBlobUrl) {
         URL.revokeObjectURL(activePreviewBlobUrl);
@@ -3351,7 +3416,7 @@
       if(signal?.aborted)throw Error('أُلغي تحميل الشاهد.');
       if(item?.origin)throw Error('تعذر فتح الشاهد المؤرشف عبر الربط الآمن. '+proxyError);
       if (!url) throw new Error(`تعذر جلب الشاهد من الخادم (${proxyError || 'لا يوجد رابط مباشر'})`);
-      const directRes = await fetch(url);
+      const directRes = await fetch(url,signal?{signal}:undefined);
       if (!directRes.ok) throw new Error(`تعذر جلب الملف (${directRes.status})`);
       const buf = await directRes.arrayBuffer();
       return { bytes: new Uint8Array(buf), mimeType: directRes.headers.get('content-type') || item.mimeType || 'application/octet-stream' };
@@ -3360,19 +3425,27 @@
     async function showEvidenceItemPreview(item, label = '') {
       if (!item || typeof item !== 'object') return;
       const modal = document.getElementById('evidencePreviewModal');
+      syncManualPreviewContext();
+      previewController?.abort();
+      const controller=new AbortController();previewController=controller;
       const request=++previewEpoch,selectedRecord=state.currentTeacher,token=state.cloud.token;
+      previewContext={rec:selectedRecord,token,scoped:midyearWaedItem(item,selectedRecord)||!!item.origin};
+      previewRetry={item,label};
+      let timedOut=false;
+      const timer=setTimeout(()=>{timedOut=true;controller.abort();},45000);
+      const current=()=>request===previewEpoch&&state.currentTeacher===selectedRecord&&state.cloud.token===token&&(!previewContext.scoped||batchRecordInScope(selectedRecord));
       setTxt('evPreviewTitle', `📎 ${item.name || 'شاهد'}`);
       setTxt('evPreviewSubtitle', label);
       const body = document.getElementById('evPreviewBody');
       const openLink = document.getElementById('evPreviewOpenLink');
       const dlLink = document.getElementById('evPreviewDownloadLink');
       if(openLink)openLink.removeAttribute('href');if(dlLink)dlLink.removeAttribute('href');
-      if (body) body.innerHTML = '⏳ جاري التحميل...';
+      if (body) body.textContent = 'جاري تجهيز معاينة الشاهد…';
       modal?.classList.remove('hidden');
       try {
         if (activePreviewBlobUrl) { URL.revokeObjectURL(activePreviewBlobUrl); activePreviewBlobUrl = ''; }
-        const fetched = await fetchEvidenceBytes(item);
-        if(request!==previewEpoch||state.currentTeacher!==selectedRecord||state.cloud.token!==token)return;
+        const fetched = await manualPreviewWait(manualPreviewBytes(item,selectedRecord,token,controller.signal,msg=>{if(current()&&body)body.textContent=msg;}),controller.signal);
+        if(!current()||controller.signal.aborted)return;
         const blob = new Blob([fetched.bytes], { type: fetched.mimeType || 'application/pdf' });
         activePreviewBlobUrl = URL.createObjectURL(blob);
         if (openLink) openLink.href = activePreviewBlobUrl;
@@ -3385,20 +3458,25 @@
           }
         }
       } catch (err) {
-        if(request!==previewEpoch||state.currentTeacher!==selectedRecord||state.cloud.token!==token)return;
+        if(!current())return;
         const directUrl = (midyearWaedItem(item,selectedRecord)||item.origin)?'':getItemUrl(item);
         if (openLink) openLink.href = directUrl || '#';
         if (dlLink) dlLink.removeAttribute('href');
         if (body) {
           body.innerHTML = `
             <div class="text-center p-6 max-w-md">
-              <div class="text-rose-700 font-extrabold text-sm mb-2">تعذر المعاينة المباشرة: ${escapeHtml(err.message)}</div>
+              <div class="text-rose-700 font-extrabold text-sm mb-2">تعذر المعاينة: ${escapeHtml(timedOut?'استغرق الاتصال وقتًا أطول من المتوقع. أعد المحاولة.':evidenceErrorMessage(err))}</div>
               ${item.extractedText ? `<div class="text-xs text-slate-700 bg-white p-3 rounded-xl border text-right whitespace-pre-wrap mb-3">${escapeHtml(item.extractedText)}</div>` : ''}
+              <button type="button" onclick="retryEvidencePreview()" class="inline-block px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs font-bold mb-2">إعادة محاولة الشاهد</button>
               ${directUrl ? `<a href="${escapeHtml(directUrl)}" target="_blank" rel="noopener noreferrer" class="inline-block px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs font-bold">↗ فتح الرابط الأصلي في نافذة جديدة</a>` : '<div class="text-xs text-slate-500">تعذر الحصول على رابط عرض صالح؛ الشاهد والتحليل المحفوظ لم يُحذفا.</div>'}
             </div>
           `;
         }
-      }
+      }finally{clearTimeout(timer);if(previewController===controller)previewController=null;}
+    }
+    function retryEvidencePreview(){
+      syncManualPreviewContext();
+      if(previewRetry)void showEvidenceItemPreview(previewRetry.item,previewRetry.label);
     }
 
     function openEvidencePreview(cid, idx) {
@@ -4925,6 +5003,7 @@
     }
 
     function renderActiveTab() {
+      syncManualPreviewContext();
       const root = document.getElementById('tabContent');
       const r = state.currentTeacher;
       if (!root || !r) return;
@@ -5428,12 +5507,12 @@
       }catch(e){if(e?.previewDenied)throw e;}finally{controller.abort();snapshot.controllers.delete(controller);}
       return result;
     }
-    async function fastPortfolioBytes(url,valid,outerSignal){
+    async function fastPortfolioBytes(url,valid,outerSignal,timeoutMs=25000){
       if(!url||!valid()||outerSignal.aborted)return null;
       const controller=new AbortController(),abort=()=>controller.abort();outerSignal.addEventListener('abort',abort,{once:true});
       let timer;
       try{
-        timer=setTimeout(abort,25000);
+        timer=setTimeout(abort,timeoutMs);
         const res=await fetch(url,{redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal});
         if(!res.ok||!valid()||controller.signal.aborted)return null;
         const size=Number(res.headers.get('content-length')||0),type=res.headers.get('content-type')||'';
