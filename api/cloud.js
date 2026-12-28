@@ -30,6 +30,7 @@ import growthFiles from '../lib/teacher-growth-files.cjs';
 import qrSvg from '../lib/qr.cjs';
 import draftSync from '../lib/draft-sync.cjs';
 import reviewWorkspace from '../lib/review-workspace.cjs';
+import teacherHistory from '../lib/teacher-history.cjs';
 const {finalId,readFinalWaed,makeFinalRecord}=continuity;
 import specialties from '../lib/teacher-specialty.cjs';
 const { ROLE_LABELS, roleCodes, readRoster, teacherScopeIds, assertTeacherScope, getRecordTeacher, leadershipDataset, normalizeYear, academicYear, verifyRequestSession }=leadershipScope;
@@ -588,6 +589,12 @@ export default async function handler(req, res) {
       if(!Array.isArray(rows)||rows.length>=500)throw Object.assign(Error('تعذر التحقق من حالة المراجعات.'),{status:503});
       const teachers=leadershipDataset(snapshot,session.role,rows,'midyear').teachers;
       return res.status(200).json({ok:true,schedule:await reviewWorkspace.saveSchedule(query,snapshot,session,body,teachers)});
+    }
+    if(action==='teacher_professional_history'){
+      const snapshot=await specialtySnapshot(cfg,session.role);
+      const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+      const history=await teacherHistory.load((path,options)=>sbFetch(cfg,path,options),snapshot,session.role,String(body.teacherId||''),today);
+      return res.status(200).json({ok:true,...history});
     }
     if(action==='leadership_dashboard'){
       const stage=body.stage==='final'?'final':'midyear';
