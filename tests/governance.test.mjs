@@ -53,3 +53,9 @@ test('integration only extends optional read path and gates the report inspectio
  assert.match(html,/includeGovernance:true,includeAudit:false/);assert.match(html,/scope!==guidedScope\(\)/);assert.match(html,/t.recordId===id/);
  const src=readFileSync(new URL('../lib/governance.cjs',import.meta.url),'utf8');assert.doesNotMatch(src,/\bfetch\s*\(|method:\s*['"](?:POST|PATCH|DELETE)/);
 });
+
+test('confirmed manual specialty differences are advisory and remain unchanged',()=>{
+ const row=base(),manual={...a,subjectConflict:true,subjectSource:'manual'},q=g.build(d([manual]),[row],today).quality[0];
+ assert.equal(q.state,'ready');assert.ok(q.flags.some(f=>f.code==='subject_conflict'&&f.kind==='notice'));
+ assert.equal(g.build(d([{...manual,subjectSource:'waed'}]),[row],today).quality[0].state,'verify');
+});
