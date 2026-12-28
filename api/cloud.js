@@ -610,7 +610,7 @@ export default async function handler(req, res) {
     }
     // Independent execution tracking. Read the current verified scope, and write only
     // professionalProgress metadata on the valid approved plan, using optimistic concurrency.
-    if(['professional_progress','save_professional_progress','professional_dashboard','review_teacher_growth','professional_progress_file'].includes(action)){
+    if(['professional_progress','save_professional_progress','professional_dashboard','review_teacher_growth','professional_progress_file','save_professional_measurement'].includes(action)){
       const snapshot=await specialtySnapshot(cfg,session.role),allowed=teacherScopeIds(snapshot,session.role);
       const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
       if(action==='professional_dashboard'){
@@ -629,7 +629,7 @@ export default async function handler(req, res) {
         return res.status(200).json({ok:true,file:await growthFiles.download(cfg,row.id,f.planKey,body.criterionId,f.meta)});
       }
       if(archived)return res.status(409).json({ok:false,error:'السجل التاريخي للمتابعة للقراءة فقط.'});
-      const next=action==='review_teacher_growth'?professionalDevelopment.reviewSubmission(row,body,session):professionalDevelopment.update(row,body,session),version=Number(row.version)+1;
+      const next=action==='review_teacher_growth'?professionalDevelopment.reviewSubmission(row,body,session):action==='save_professional_measurement'?professionalDevelopment.saveMeasurement(row,body,session):professionalDevelopment.update(row,body,session),version=Number(row.version)+1;
       const record={...row.record_json,professionalProgress:next,version};
       const saved=await sbFetch(cfg,'eval_records?id=eq.'+encodeURIComponent(row.id)+'&version=eq.'+row.version+'&workflow_status=eq.approved',{method:'PATCH',prefer:'return=representation',body:JSON.stringify({record_json:record,version})});
       if(!Array.isArray(saved)||saved.length!==1)return res.status(409).json({ok:false,error:'تغيرت نسخة السجل؛ أعد تحميل المتابعة.'});

@@ -43,6 +43,8 @@
     if(validCount(g.overdue)&&g.overdue>0)messages.push(n(g.overdue)+' أهداف متأخرة');
     if(validCount(g.pendingTeacher)&&g.pendingTeacher>0)messages.push(n(g.pendingTeacher)+' إفادات بانتظار المراجعة');
     if(validCount(g.supportRequests)&&g.supportRequests>0)messages.push(n(g.supportRequests)+' طلبات دعم');
+    if(validCount(g.measurement?.regressed)&&g.measurement.regressed>0)messages.push(n(g.measurement.regressed)+' أهداف تراجع قياسها الرقمي');
+    if(validCount(g.measurementDue)&&g.measurementDue>0)messages.push(n(g.measurementDue)+' قياسات أثر متأخرة');
     if(validCount(g.followup)&&g.followup>0)messages.push(n(g.followup)+' أهداف تحتاج متابعة الأثر');
     if(messages.length)add('growth','growth',messages.join(' · '),'growth');
    }
