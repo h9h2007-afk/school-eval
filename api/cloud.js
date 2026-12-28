@@ -634,6 +634,16 @@ export default async function handler(req, res) {
           dataset.governance={stage,quality:quality.quality,audit:body.includeAudit===false?{status:'not_requested',events:[]}:await governance.audit((path)=>sbFetch(cfg,path,{signal:AbortSignal.timeout(12000)}),quality.auditIds)};
         }catch{dataset.governance={status:'unavailable'};}
       }
+      if(body.includeExecutive===true){
+        const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+        dataset.executive={asOf:today,growth:{status:'not_applicable'},schedule:{status:'not_applicable'}};
+        if(stage==='midyear'){
+          try{dataset.executive.growth={status:'ready',teachers:professionalDevelopment.dashboard(snapshot,session.role,rows,today).map(t=>({teacherId:t.teacherId,status:t.status,recordId:t.recordId,signals:t.signals,measurement:t.measurement,measurementDue:t.measurementDue,done:t.done,total:t.total,overdue:t.overdue,supportRequests:t.supportRequests,followup:t.followup}))};}
+          catch{dataset.executive.growth={status:'unavailable'};}
+          try{const w=await reviewWorkspace.load(path=>sbFetch(cfg,path,{signal:AbortSignal.timeout(12000)}),snapshot,session);dataset.executive.schedule={status:'ready',rows:w.schedule.rows};}
+          catch{dataset.executive.schedule={status:'unavailable'};}
+        }
+      }
       return res.status(200).json({ok:true,...dataset});
     }
     // Deputies never receive or modify records outside their current verified assignment.
