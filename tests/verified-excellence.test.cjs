@@ -34,8 +34,8 @@ for(const [name,e] of [['server',server],['browser',browser.strictTest]]){
   assert.equal(e.advancedConditionProof(c,5,3,'تحسن مؤشر الانضباط على مدار فصلين وفق نتائج القياس.'),true);
   assert.equal(e.advancedConditionProof(c,5,3,'تحسن مؤشر الانضباط في قياس واحد.'),false);
  });
- test(name+' active policy 13 and frozen policy 9',()=>{
-  assert.equal(e.currentAdvisoryPolicy({workflowStatus:'draft'}).advisoryPolicyVersion,13);
+ test(name+' active policy 14 and frozen policy 9',()=>{
+  assert.equal(e.currentAdvisoryPolicy({workflowStatus:'draft'}).advisoryPolicyVersion,14);
   assert.equal(e.strictAdvisoryPolicy({workflowStatus:'approved',advisoryPolicyVersion:9}),false);
   assert.equal(e.currentAdvisoryPolicy({workflowStatus:'approved',advisoryPolicyVersion:9}).advisoryPolicyVersion,9);
  });

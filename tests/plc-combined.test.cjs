@@ -59,7 +59,7 @@ for(const [side,e] of [['server',server],['browser',browser.plcTest]]){
   for(const record of [{workflowStatus:'approved',advisoryPolicyVersion:10},{workflowStatus:'draft',advisoryPolicyVersion:10,reportSignatures:{teacher:{name:'synthetic'}}},{workflowStatus:'submitted',advisoryPolicyVersion:10}]){
    const o=get([community,org,transfer,solution],{provider:true,record});assert.equal(e.currentAdvisoryPolicy(o.rec).advisoryPolicyVersion,10);assert.notEqual(o.grade?.compositePLC,true);
   }
-  assert.equal(e.currentAdvisoryPolicy({workflowStatus:'draft'}).advisoryPolicyVersion,13);
+  assert.equal(e.currentAdvisoryPolicy({workflowStatus:'draft'}).advisoryPolicyVersion,14);
  });
  test(side+' reading only, official scores and saved observations unchanged',()=>{
   const {a,rec}=setup(e,[community,visit,transfer,workshop]);const before=JSON.stringify(rec);e.displayAdvisory(rec,a,c);e.fairnessAudit(rec,a,c,e.displayAdvisory(rec,a,c));assert.equal(JSON.stringify(rec),before);
