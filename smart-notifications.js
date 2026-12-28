@@ -16,7 +16,7 @@
   }
   return rows;
  }
- function build(data,records,growth,baseline={}){
+ function build(data,records,growth,baseline={},schedule=null,now=new Date(Date.now()+3*3600000).toISOString().slice(0,16)){
   const grow=new Map((growth?.teachers||[]).map(t=>[String(t.teacherId),t])),result=[];
   for(const t of data.teachers||[]){
    const id=String(t.id),before=Object.hasOwn(baseline,id)?baseline[id]||{}:{},e=evidence(records?.[id]),w=workflow(t);
@@ -31,6 +31,12 @@
    if(w==='returned')add('review','returned','أعيدت المراجعة وتحتاج متابعة','workflow',changed);
    if(w==='documented')add('review','submit','مراجعة موثقة بانتظار الإرسال للاعتماد','workflow',changed);
    if(w==='review')add('review','review','اكتملت الدرجات المدخلة؛ حان النقاش مع المعلم','workflow',changed);
+   const slot=schedule?.rows?.[id];
+   if(slot&&!conflict(t)&&!t.reviewDocumented&&!['approved','submitted','documented'].includes(w)&&/^\d{4}-\d{2}-\d{2}$/.test(slot.day)&&/^\d{2}:\d{2}$/.test(slot.time)&&Number.isInteger(slot.duration)){
+    const end=new Date(Date.parse(slot.day+'T'+slot.time+':00Z')+slot.duration*60000).toISOString().slice(0,16);
+    if(end<now)add('review','meeting-overdue','مضى موعد اللقاء دون توثيق المراجعة','meeting');
+    else if(slot.day===now.slice(0,10))add('review','meeting-today','موعد المراجعة اليوم، الساعة '+slot.time,'meeting');
+   }
    const g=grow.get(id);
    if(g?.status==='ready'&&w==='approved'){
     const messages=[];
@@ -41,7 +47,7 @@
     if(messages.length)add('growth','growth',messages.join(' · '),'growth');
    }
   }
-  const ranks={returned:0,approval:1,submit:2,review:3,uploads:4,updated:5,approved:6,growth:7};
+  const ranks={returned:0,approval:1,submit:2,review:3,uploads:4,updated:5,approved:6,growth:7,'meeting-overdue':0,'meeting-today':1};
   return result.sort((a,b)=>Number(b.fresh)-Number(a.fresh)||ranks[a.kind]-ranks[b.kind]||String(a.name).localeCompare(String(b.name),'ar'));
  }
  function render(alerts,opts={}){
@@ -49,8 +55,8 @@
   const selected=opts.filter||'all',pick=k=>alerts.filter(a=>k==='all'||k==='new'&&a.fresh||a.category===k),visible=pick(selected),shown=opts.expanded?visible.slice(0,opts.limit||8):[];
   const fresh=pick('new').length,teachers=new Set(alerts.map(a=>a.id)).size;
   const checked=date(opts.checkedAt)?new Intl.DateTimeFormat('ar-SA',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Riyadh'}).format(new Date(opts.checkedAt)):'—';
-  return '<section class="card notifications-center"><div class="notification-header"><button type="button" class="notification-toggle" data-notify-action="toggle" aria-expanded="'+!!opts.expanded+'"><span class="notification-symbol" aria-hidden="true">🔔</span><span><strong>مركز التنبيهات الذكي</strong><small>'+n(teachers)+' معلم · '+n(alerts.length)+' تنبيه'+(fresh?' · '+n(fresh)+' مستجد':'')+'</small></span><span class="notification-chevron" aria-hidden="true">'+(opts.expanded?'⌃':'⌄')+'</span></button><button type="button" class="secondary-button" data-notify-action="refresh">تحديث</button></div>'+
-   (opts.expanded?'<div class="notification-content"><div class="notification-filters">'+categories.map(([k,label])=>'<button type="button" class="secondary-button" data-notify-filter="'+k+'" aria-pressed="'+(k===selected)+'">'+h(label)+' ('+n(pick(k).length)+')</button>').join('')+'</div><p class="guided-caption">المستجدات منذ آخر تأكيد على هذا الجهاز. أول تحقق يؤسس نقطة مقارنة؛ لا تُحسب البيانات غير المؤكدة. آخر تحقق من السجل: '+h(checked)+'. '+(opts.growthStatus==='loading'?'جارٍ التحقق من الخطط.':opts.growthStatus==='unavailable'?'تعذر التحقق من الخطط الآن.':'')+(opts.storageFailed?' تعذر حفظ المقارنة محليًا.':'')+'</p><div class="notification-list">'+shown.map(a=>'<article class="notification-row"><div><strong>'+h(a.name)+'</strong>'+(a.fresh?'<span class="notification-new">مستجد</span>':'')+'<p>'+h(a.message)+'</p></div><button type="button" class="secondary-button" data-notify-teacher="'+h(a.id)+'" data-notify-target="'+h(a.action)+'">'+(a.action==='growth'?'متابعة الخطة':a.action==='evidence'?'عرض حالة الرفع':'فتح السجل')+'</button></article>').join('')+(!shown.length?'<p class="guided-caption">لا توجد تنبيهات مؤكدة في هذه الفئة.</p>':'')+'</div><div class="guided-actions">'+(visible.length>shown.length?'<button type="button" class="secondary-button" data-notify-action="more">عرض بقية التنبيهات</button>':'')+(fresh?'<button type="button" class="secondary-button" data-notify-action="ack">تأكيد الاطلاع على المستجدات</button>':'')+'</div></div>':'')+'</section>';
+  return '<section class="card notifications-center"><div class="notification-header"><button type="button" class="notification-toggle" data-notify-action="toggle" aria-expanded="'+!!opts.expanded+'"><span class="notification-symbol" aria-hidden="true">🔔</span><span><strong>مركز التنبيهات الذكي</strong><small>'+n(teachers)+' معلم · '+n(alerts.length)+' تنبيه'+(fresh?' · '+n(fresh)+' مستجد':'')+' · '+(opts.cloudStatus==='ready'&&!opts.storageFailed?'سحابي':opts.cloudStatus==='unavailable'||opts.storageFailed?'تعذر التزامن':'جارٍ التحقق')+'</small></span><span class="notification-chevron" aria-hidden="true">'+(opts.expanded?'⌃':'⌄')+'</span></button><button type="button" class="secondary-button" data-notify-action="refresh">تحديث</button></div>'+
+   (opts.expanded?'<div class="notification-content"><div class="notification-filters">'+categories.map(([k,label])=>'<button type="button" class="secondary-button" data-notify-filter="'+k+'" aria-pressed="'+(k===selected)+'">'+h(label)+' ('+n(pick(k).length)+')</button>').join('')+'</div><p class="guided-caption">المستجدات منذ آخر تأكيد سحابي لحساب الدور. أول تحقق يؤسس نقطة مقارنة؛ لا تُحسب البيانات غير المؤكدة. آخر تحقق من السجل: '+h(checked)+'. '+(opts.growthStatus==='loading'?'جارٍ التحقق من الخطط.':opts.growthStatus==='unavailable'?'تعذر التحقق من الخطط الآن.':'')+(opts.cloudStatus==='loading'?' جارٍ تحميل حالة الاطلاع من السحابة.':opts.cloudStatus==='unavailable'?' تعذر التحقق من حالة الاطلاع السحابية.':'')+(opts.storageFailed?' تعذر حفظ المقارنة سحابيًا؛ حدّث البيانات.':'')+'</p><div class="notification-list">'+shown.map(a=>'<article class="notification-row"><div><strong>'+h(a.name)+'</strong>'+(a.fresh?'<span class="notification-new">مستجد</span>':'')+'<p>'+h(a.message)+'</p></div><button type="button" class="secondary-button" data-notify-teacher="'+h(a.id)+'" data-notify-target="'+h(a.action)+'">'+(a.action==='growth'?'متابعة الخطة':a.action==='evidence'?'عرض حالة الرفع':a.action==='meeting'?'عرض الموعد':'فتح السجل')+'</button></article>').join('')+(!shown.length?'<p class="guided-caption">لا توجد تنبيهات مؤكدة في هذه الفئة.</p>':'')+'</div><div class="guided-actions">'+(visible.length>shown.length?'<button type="button" class="secondary-button" data-notify-action="more">عرض بقية التنبيهات</button>':'')+(fresh?'<button type="button" class="secondary-button" data-notify-action="ack" '+(opts.busy?'disabled':'')+'>تأكيد الاطلاع على المستجدات</button>':'')+'</div></div>':'')+'</section>';
  }
  return {observe,build,render,evidence,workflow};
 });

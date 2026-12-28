@@ -29,6 +29,7 @@ import professionalDevelopment from '../lib/professional-development.cjs';
 import growthFiles from '../lib/teacher-growth-files.cjs';
 import qrSvg from '../lib/qr.cjs';
 import draftSync from '../lib/draft-sync.cjs';
+import reviewWorkspace from '../lib/review-workspace.cjs';
 const {finalId,readFinalWaed,makeFinalRecord}=continuity;
 import specialties from '../lib/teacher-specialty.cjs';
 const { ROLE_LABELS, roleCodes, readRoster, teacherScopeIds, assertTeacherScope, getRecordTeacher, leadershipDataset, normalizeYear, academicYear, verifyRequestSession }=leadershipScope;
@@ -578,6 +579,15 @@ export default async function handler(req, res) {
       if(normalizeYear(body.academicYear)!==normalizeYear(snapshot.year))return res.status(409).json({ok:false,error:'تغير العام الدراسي؛ حدث القائمة.'});
       const results=await specialties.save((path,options)=>sbFetch(cfg,path,options),snapshot,session.role,body.updates,session);
       return res.status(200).json({ok:true,results});
+    }
+    if(['review_workspace','save_notification_baseline','save_review_appointment'].includes(action)){
+      const snapshot=await specialtySnapshot(cfg,session.role),query=(path,options)=>sbFetch(cfg,path,options);
+      if(action==='review_workspace')return res.status(200).json({ok:true,...await reviewWorkspace.load(query,snapshot,session)});
+      if(action==='save_notification_baseline')return res.status(200).json({ok:true,notice:await reviewWorkspace.saveNotice(query,snapshot,session,body)});
+      const rows=await query('eval_records?select=id,stage,model_key,workflow_status,rating_band,record_json&order=updated_at.desc&limit=500');
+      if(!Array.isArray(rows)||rows.length>=500)throw Object.assign(Error('تعذر التحقق من حالة المراجعات.'),{status:503});
+      const teachers=leadershipDataset(snapshot,session.role,rows,'midyear').teachers;
+      return res.status(200).json({ok:true,schedule:await reviewWorkspace.saveSchedule(query,snapshot,session,body,teachers)});
     }
     if(action==='leadership_dashboard'){
       const stage=body.stage==='final'?'final':'midyear';

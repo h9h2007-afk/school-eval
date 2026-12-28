@@ -53,5 +53,13 @@ test('read only integration refreshes on foreground, routes without AI and valid
  assert.match(html,/guidedOpenTeacher\(id,\{priority:true,notificationGrowth:true\}\)/);
  assert.match(html,/if\(options.notificationGrowth\)return switchTab\('idp'\)/);
  assert.match(html,/if\(target==='evidence'\)return scrollEvidenceTeacher\(id\)/);
- assert.match(html,/eval-notifications-v1:/);
+ assert.match(html,/reviewCall\('save_notification_baseline'/);assert.doesNotMatch(html,/eval-notifications-v1:/);
+});
+test('meeting reminders only use confirmed cloud appointments, never mark review done',()=>{
+ const d=data(teacher('a')),s={rows:{a:{day:'2027-01-17',time:'08:00',duration:20}}},base=N.observe(d,{});
+ assert.equal(N.build(d,{},null,base,s,'2027-01-17T07:00')[0].kind,'meeting-today');
+ assert.equal(N.build(d,{},null,base,s,'2027-01-17T08:21')[0].kind,'meeting-overdue');
+ assert.equal(N.build(d,{},null,base,null,'2027-01-17T08:21').length,0);
+ const done=data(teacher('a',{reviewDocumented:true}));
+ assert.equal(N.build(done,{},null,N.observe(done,{}),s,'2027-01-17T08:21').length,0);
 });
