@@ -517,6 +517,7 @@
   <script src="/review-ui.js"></script>
   <script src="/growth-dashboard.js"></script>
   <script src="/growth-continuity.js"></script>
+  <script src="/quality-governance.js"></script>
   <script src="/professional-impact.js"></script>
   <script src="/teacher-history.js"></script>
   <script src="/growth-assistant.js"></script>
@@ -529,7 +530,7 @@
   <script src="/evidence-incremental.js"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.82.1-professional-continuity';
+    const BUILD_VERSION = 'v2.83-quality-governance';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -3104,7 +3105,7 @@
       });
     }
 
-    let leadershipData=null,leadershipPending=false,leadershipError='',leadershipEpoch=0;
+    let leadershipData=null,leadershipPending=false,leadershipError='',leadershipEpoch=0,governanceFilter='all',leadershipDataScope='';
     const leadershipFilter={stage:'midyear',subject:'',reviewer:''};
     const LEADERSHIP_STATUS={complete:'مكتمل',partial:'غير مكتمل',not_started:'لم يبدأ التقييم',no_record:'لا سجل',duplicate:'سجلات متعارضة',year_unknown:'العام غير محدد'};
     const LEADERSHIP_WORKFLOW={draft:'مسودة',submitted:'مرسل',approved:'معتمد',returned:'معاد للمراجعة'};
@@ -3123,21 +3124,21 @@
     }
     async function loadLeadershipDashboard(){
       if(!state.cloud.token){leadershipData=null;leadershipError='سجّل الدخول بالحساب المخوّل لعرض معلومات المدرسة.';renderLeadershipDashboard();return;}
-      const epoch=++leadershipEpoch,token=state.cloud.token,stage=leadershipFilter.stage;
+      const epoch=++leadershipEpoch,token=state.cloud.token,stage=leadershipFilter.stage,scope=guidedScope();
       leadershipPending=true;leadershipError='';leadershipData=null;renderLeadershipDashboard();
       try{
-        const res=await fetch('/api/cloud',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'leadership_dashboard',stage})});
+        const res=await fetch('/api/cloud',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'leadership_dashboard',stage,includeGovernance:true})});
         const data=await res.json().catch(()=>({}));
         if(!res.ok||!data.ok||!Array.isArray(data.teachers)||!Array.isArray(data.criteria))throw Error(data.error||'تعذر تحميل لوحة القيادة.');
-        if(epoch!==leadershipEpoch||token!==state.cloud.token||stage!==leadershipFilter.stage)return;
-        leadershipData=data;
+        if(epoch!==leadershipEpoch||token!==state.cloud.token||scope!==guidedScope()||stage!==leadershipFilter.stage)return;
+        leadershipData=data;leadershipDataScope=scope;
       }catch(e){if(epoch===leadershipEpoch&&token===state.cloud.token)leadershipError=e.message}
       finally{if(epoch===leadershipEpoch){leadershipPending=false;if(state.activeTab==='leadership')renderLeadershipDashboard();}}
     }
     function setLeadershipFilter(key,value){
       if(!['stage','subject','reviewer'].includes(key))return;
       leadershipFilter[key]=value;
-      if(key==='stage'){leadershipFilter.subject='';leadershipFilter.reviewer='';loadLeadershipDashboard();}else renderLeadershipDashboard();
+      if(key==='stage'){leadershipFilter.subject='';leadershipFilter.reviewer='';governanceFilter='all';loadLeadershipDashboard();}else renderLeadershipDashboard();
     }
     function csvCell(value){
       let s=String(value??'');
@@ -3336,7 +3337,7 @@
       const controls='<div class="card leadership-filters"><label>مرحلة التقييم<select aria-label="مرحلة التقييم" onchange="setLeadershipFilter(\'stage\',this.value)"><option value="midyear" '+(leadershipFilter.stage==='midyear'?'selected':'')+'>المراجعة النصف سنوية</option><option value="final" '+(leadershipFilter.stage==='final'?'selected':'')+'>التقييم النهائي</option></select></label><button class="primary-button" onclick="loadLeadershipDashboard()" '+(leadershipPending?'disabled':'')+'>تحديث البيانات</button></div>';
       if(!state.cloud.token){root.innerHTML=controls+'<div class="card">سجّل الدخول بالحساب المخوّل لعرض بيانات المعلمين. <button class="primary-button" onclick="openModal(\'cloudModal\')">تسجيل الدخول</button></div>';return;}
       if(leadershipPending){root.innerHTML=controls+'<div class="card" role="status">جاري تحميل بيانات واعد والسجلات السحابية…</div>';return;}
-      if(!leadershipData){root.innerHTML=controls+'<div class="card" role="alert">'+h(leadershipError||'اضغط تحديث البيانات لعرض أحدث السجلات.')+'</div>';return;}
+      if(!leadershipData||leadershipDataScope!==guidedScope()){root.innerHTML=controls+'<div class="card" role="alert">'+h(leadershipError||'اضغط تحديث البيانات لعرض أحدث السجلات.')+'</div>';return;}
       const d=leadershipData,{rows,complete,avg,counts,bands,heat}=leadershipSummary(d,leadershipFilter);
       const opts=(items,value)=>'<option value="">الكل</option>'+[...new Set(items)].sort((a,b)=>a.localeCompare(b,'ar')).map(x=>'<option value="'+h(x)+'" '+(x===value?'selected':'')+'>'+h(x)+'</option>').join('');
       const kpi=(label,value,sub)=>'<div class="leadership-card"><span>'+h(label)+'</span><strong>'+value+'</strong><small>'+h(sub)+'</small></div>';
@@ -3347,7 +3348,13 @@
       const distribution='<div class="card"><h3>توزيع التقديرات المسجلة</h3><p>وصف للواقع، ليس فرضًا للتوزيع الطبيعي أو تعديلًا للدرجات.</p><div class="leadership-bands">'+(bands.length?bands.map(([b,c])=>'<div><span>'+h(b)+' · '+n(c)+'</span><div class="leadership-bar"><i style="width:'+Math.round(c/complete.length*100)+'%"></i></div></div>').join(''):'<p>لا تقديرات مكتملة في هذا النطاق.</p>')+'</div></div>';
       const grid='<div class="card"><h3>خريطة الفجوات حسب عناصر الأداء</h3><p>ترتيب حسب المتوسط؛ اللون مؤشر متابعة لا حكم نهائي. لا يخلط غياب التقييم بالضعف.</p><div class="leadership-heat">'+heat.map(c=>'<div class="leadership-cell" data-tone="'+(c.average===null?'none':c.average<=2?'low':c.average<=3?'medium':'high')+'"><strong>'+h(c.title)+'</strong><div>'+ (c.average===null?'لا درجات':reportFraction(c.average.toFixed(2),5))+'</div><small>مقيم: '+n(c.sample)+' · متبقٍ: '+n(c.missing)+' · دعم: '+n(c.needsSupport)+'</small></div>').join('')+'</div></div>';
       const table='<div class="card"><h3>كشف المعلمين</h3><div style="overflow:auto"><table class="leadership-table"><thead><tr><th>المعلم</th><th>التخصص</th><th>المراجع</th><th>الحالة</th><th>المعايير</th><th>الشواهد</th><th>الموزون</th><th>الاعتماد</th></tr></thead><tbody>'+rows.map(t=>'<tr><td>'+h(t.name)+'</td><td>'+h(t.subject)+'</td><td>'+h(t.reviewer)+'</td><td>'+h(LEADERSHIP_STATUS[t.status]||'غير محدد')+'</td><td>'+reportFraction(t.rated,11)+'</td><td>'+reportFraction(t.covered,11)+'</td><td>'+(t.weighted===null?'—':reportFraction(t.weighted.toFixed(2),5))+'</td><td>'+h(LEADERSHIP_WORKFLOW[t.workflow]||'—')+'</td></tr>').join('')+'</tbody></table></div>'+(!rows.length?'<p>لا توجد نتائج مطابقة.</p>':'')+'</div>';
-      root.innerHTML='<div class="leadership-panel">'+controls+'<div class="card"><strong>العام '+h(d.academicYear)+' · '+h(d.scope)+'</strong><p>مصدر الأسماء والتوزيع: واعد. مصدر الدرجات: السجلات السحابية المحفوظة فقط.</p></div>'+renderSpecialtyEditor(d,h,n)+filterBar+cards+status+(d.stage==='midyear'?renderPlanReadiness(rows,n,h):'')+'<div class="leadership-grid">'+distribution+grid+'</div>'+table+'</div>';
+      root.innerHTML='<div class="leadership-panel">'+controls+'<div class="card"><strong>العام '+h(d.academicYear)+' · '+h(d.scope)+'</strong><p>مصدر الأسماء والتوزيع: واعد. مصدر الدرجات: السجلات السحابية المحفوظة فقط.</p></div>'+renderSpecialtyEditor(d,h,n)+filterBar+QualityGovernance.render(d.governance,rows,governanceFilter)+cards+status+(d.stage==='midyear'?renderPlanReadiness(rows,n,h):'')+'<div class="leadership-grid">'+distribution+grid+'</div>'+table+'</div>';
+      root.querySelector('[data-governance-filter]')?.addEventListener('change',e=>{if(leadershipData!==d||leadershipDataScope!==guidedScope())return;governanceFilter=e.target.value;renderLeadershipDashboard();const detail=document.querySelector('#governancePanel details');if(detail)detail.open=true;});
+      root.querySelectorAll('[data-governance-teacher]').forEach(b=>b.addEventListener('click',()=>{
+        if(!batchScopeReady()||leadershipData!==d||leadershipDataScope!==guidedScope())return;
+        const t=rows.find(t=>String(t.id)===b.dataset.governanceTeacher);if(!t)return;
+        guidedFilter.stage=d.stage;guidedFilter.search=t.name;guidedFilter.subject='';guidedFilter.status='all';switchTab('reports');
+      }));
     }
 
     const batchFilter={stage:'midyear',search:'',onlyPending:false};
@@ -5468,11 +5475,11 @@
       const status=r.workflowStatus||'draft',s=r.reviewSession,locked=['submitted','approved'].includes(status),canApprove=state.cloud?.user?.role==='principal',day=s?.meetingDate||reviewToday(),esc=escapeHtml;
       const proposed=reviewPlanDefaults(r,day),priority=TeacherReviewUI.priorities(proposed),suggestions=!s&&!locked&&!isLocalArchived(r)?professionalDraft(r):{};
       const fields=[['strengths','نقاط القوة'],['improvements','فرص التحسين'],['recommendations','التوصيات المتفق عليها'],['teacherFeedback','ملاحظات المعلم'],['schoolSupport','الدعم المدرسي المتفق عليه']];
-      box.innerHTML='<summary>التقرير الشامل وخطة التطوير ٧٠–٢٠–١٠ وإصدار QR</summary><p class="text-sm mt-2">حالة السجل: <strong>'+esc(({draft:'مسودة',submitted:'بانتظار اعتماد المدير',approved:'معتمد',returned:'معاد للمراجعة'})[status]||status)+'</strong> · لا يُصدر التقرير قبل المراجعة الحضورية أو المباشرة مع المعلم والاعتماد السحابي.</p><button class="secondary-button mt-2" type="button" onclick="reviewOperation(\'refresh\')">تحديث حالة التقرير من السحابة</button> <button class="primary-button mt-2" type="button" onclick="showTeacherDraftPreview()">معاينة نسخة المعلم قبل الاعتماد</button>'+
+      box.innerHTML='<summary>التقرير الشامل وخطة التطوير ٧٠–٢٠–١٠ وإصدار QR</summary><p class="text-sm mt-2">حالة السجل: <strong>'+esc(({draft:'مسودة',submitted:'بانتظار اعتماد المدير',approved:'معتمد',returned:'معاد للمراجعة'})[status]||status)+'</strong> · لا يُصدر التقرير قبل المراجعة الحضورية أو المباشرة مع المعلم والاعتماد السحابي.</p><button class="secondary-button mt-2" type="button" onclick="reviewOperation(\'refresh\')">تحديث حالة التقرير من السحابة</button> <button class="secondary-button mt-2" type="button" onclick="reviewOperation(\'quality\')">فحص الجاهزية السحابية</button> <button class="primary-button mt-2" type="button" onclick="showTeacherDraftPreview()">معاينة نسخة المعلم قبل الاعتماد</button>'+
       '<div class="signature-fields mt-3"><label>تاريخ جلسة المراجعة<input type="date" id="reviewMeetingDate" max="'+reviewToday()+'" value="'+esc(day)+'" '+(locked?'disabled':'')+'></label>'+fields.map(([k,label])=>'<label>'+label+'<textarea id="reviewNote-'+k+'" rows="2" maxlength="2000" '+(locked?'disabled':'')+'>'+esc(s?.notes?.[k]??(k==='teacherFeedback'?'':suggestions[k]||''))+'</textarea></label>').join('')+'</div>'+
       '<p class="text-sm mt-3">الحقلان المهنيان والتوصيات والدعم قد تتضمن مسودة تلقائية من التحليل المحفوظ؛ راجعها قبل التوثيق. ملاحظات المعلم لا تُنسب إليه آليًا. تُعدّل الأنشطة ومؤشرات الأثر والمستهدفات مع المعلم. الدرجات أدناه رسمية مدخلة يدويًا، وليست استرشادية. أولويات قصيرة المدى (٣–٥ عند الحاجة) مقترحة حسب الدرجة الرسمية والأثر التعليمي؛ بقية المعايير خطة نمو مهني (١٢ أسبوعًا). الأنشطة تراعي التخصص والقراءات المطابقة للشواهد المحفوظة؛ جميع المستهدفات قابلة للتعديل.</p>'+
       TEACHER_CRITERIA.map(c=>{const score=Number(r.scores?.[c.id])||0,base=proposed.find(x=>x.id===c.id),g=[base.practice,base.peer,base.training,base.indicator],p=s?.plan?.find(x=>x.id===c.id)||{},due=p.due||base.due;return '<details class="signature-card mt-2"><summary>'+esc(c.name||c.title||c.id)+' — '+(score||'غير محدد')+'/٥ '+(priority.includes(c.id)?' · أولوية قصيرة المدى':' · نمو مهني')+'</summary><div class="signature-fields mt-2"><label>المستهدف (من ٥)<input id="review-'+c.id+'-target" type="number" min="'+Math.max(score,1)+'" max="5" value="'+esc(String(p.target??base.target??''))+'" '+(locked?'disabled':'')+'></label><label>موعد قياس الأثر<input id="review-'+c.id+'-due" type="date" value="'+esc(due)+'" '+(locked?'disabled':'')+'></label>'+[['practice','٧٠٪ التعلم من التجارب والخبرات',g[0]],['peer','٢٠٪ التعلم من الآخرين',g[1]],['training','١٠٪ التعلم المباشر',g[2]],['indicator','معايير النجاح ومؤشر الأثر والشاهد المتوقع',g[3]],['support','الداعم الرئيسي ومسؤول المتابعة',base.support]].map(([k,label,v])=>'<label>'+label+'<textarea id="review-'+c.id+'-'+k+'" maxlength="600" rows="2" '+(locked?'disabled':'')+'>'+esc(p[k]||v||'')+'</textarea></label>').join('')+'</div></details>';}).join('')+
-      '<label class="flex gap-2 items-center mt-3"><input id="reviewAcknowledged" type="checkbox" '+(s?.acknowledged?'checked':'')+' '+(locked?'disabled':'')+'> أقر بأن جلسة المراجعة تمت فعليًا مع المعلم، وناقشنا الدرجات والخطة، ووقع المعلم والمقوّم على التقرير؛ توقيع المعلم للاطلاع وليس بالضرورة الموافقة.</label><div class="flex flex-wrap gap-2 mt-3">'+(!locked?'<button type="button" class="primary-button" onclick="reviewOperation(\'save\')">توثيق المراجعة والخطة سحابيًا</button>':'')+(!locked&&s?'<button type="button" class="primary-button" onclick="reviewOperation(\'submitted\')">إرسال للاعتماد</button>':'')+(canApprove&&status==='submitted'?'<button type="button" class="primary-button" onclick="reviewOperation(\'approved\')">اعتماد وإصدار التقرير</button><button type="button" class="secondary-button" onclick="reviewOperation(\'returned\')">إعادة للمراجعة</button>':'')+(status==='approved'?'<button type="button" class="primary-button" onclick="reviewOperation(\'link\')">عرض الرابط الخاص وQR</button>':'')+(canApprove&&status==='approved'?'<button type="button" class="secondary-button" onclick="reviewOperation(\'draft\')">إعادة فتح وإلغاء الرابط</button>':'')+'</div><div id="reviewWorkflowMessage" class="text-sm mt-3" role="status"></div><div id="reviewQrArea"></div>';
+      '<label class="flex gap-2 items-center mt-3"><input id="reviewAcknowledged" type="checkbox" '+(s?.acknowledged?'checked':'')+' '+(locked?'disabled':'')+'> أقر بأن جلسة المراجعة تمت فعليًا مع المعلم، وناقشنا الدرجات والخطة، ووقع المعلم والمقوّم على التقرير؛ توقيع المعلم للاطلاع وليس بالضرورة الموافقة.</label><div class="flex flex-wrap gap-2 mt-3">'+(!locked?'<button type="button" class="primary-button" onclick="reviewOperation(\'save\')">توثيق المراجعة والخطة سحابيًا</button>':'')+(!locked&&s?'<button type="button" class="primary-button" onclick="reviewOperation(\'submitted\')">إرسال للاعتماد</button>':'')+(canApprove&&status==='submitted'?'<button type="button" class="primary-button" onclick="reviewOperation(\'approved\')">اعتماد وإصدار التقرير</button><button type="button" class="secondary-button" onclick="reviewOperation(\'returned\')">إعادة للمراجعة</button>':'')+(status==='approved'?'<button type="button" class="primary-button" onclick="reviewOperation(\'link\')">عرض الرابط الخاص وQR</button>':'')+(canApprove&&status==='approved'?'<button type="button" class="secondary-button" onclick="reviewOperation(\'draft\')">إعادة فتح وإلغاء الرابط</button>':'')+'</div><div id="reviewWorkflowMessage" class="text-sm mt-3" role="status"></div><div id="reviewQualityResult"></div><div id="reviewQrArea"></div>';
     }
     async function reviewOperation(op){
       if(reviewBusy||activeAnalysis||advisoryCloudRunning)return showToast('انتظر انتهاء العملية الحالية.','warn');
@@ -5481,7 +5488,17 @@
       const msg=()=>document.getElementById('reviewWorkflowMessage');
       reviewBusy=true;try{
         if(op==='refresh'){const d=await reviewCall('review_report_state',{recordId:id});applyReviewRecord(rec,d);msg().textContent='تم تحديث الحالة السحابية.';}
-        else if(op==='save'){
+        else if(op==='quality'){
+          const host=document.getElementById('reviewQualityResult'),scope=guidedScope(),stage=rec.stage==='final'?'final':'midyear';
+          if(!batchScopeReady()||!rec.waedTeacherId)return showToast('اربط السجل بحساب مخوّل ومعلم مؤكد أولًا.','warn');
+          if(host)host.textContent='جارٍ فحص النسخة السحابية المحفوظة…';
+          const d=await reviewCall('leadership_dashboard',{stage,includeGovernance:true,includeAudit:false});
+          if(state.currentTeacher.id!==id||state.cloud.token!==reviewToken||scope!==guidedScope())return;
+          const currentHost=document.getElementById('reviewQualityResult');if(!currentHost)return;
+          if(!Array.isArray(d.governance?.quality)){currentHost.textContent='تعذر الفحص السحابي؛ لا يُفترض أن السجل جاهز.';return;}
+          const row=d.governance.quality.find(t=>String(t.id)===String(rec.waedTeacherId)&&t.recordId===id);
+          currentHost.innerHTML='<div class="signature-card mt-2"><strong>نتيجة فحص السجل السحابي</strong><p>الفحص للنسخة المحفوظة وليس للتعديلات غير المحفوظة.</p>'+QualityGovernance.details(row)+'</div>';
+        }else if(op==='save'){
           if(!document.getElementById('reviewAcknowledged').checked)throw Error('أكد أن المراجعة تمت فعليًا مع المعلم.');
           if(!rec.waedTeacherId||!rec.academicYear)throw Error('اربط السجل بالمعلم والعام الدراسي أولًا.');
           const identity=reportIdentity(rec);

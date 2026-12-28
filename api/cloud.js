@@ -34,6 +34,7 @@ import teacherHistory from '../lib/teacher-history.cjs';
 import learning from '../lib/professional-learning.cjs';
 import weeklyFollowup from '../lib/weekly-followup.cjs';
 import homeOverview from '../lib/home-overview.cjs';
+import governance from '../lib/governance.cjs';
 const {finalId,readFinalWaed,makeFinalRecord}=continuity;
 import specialties from '../lib/teacher-specialty.cjs';
 const { ROLE_LABELS, roleCodes, readRoster, teacherScopeIds, assertTeacherScope, getRecordTeacher, leadershipDataset, normalizeYear, academicYear, verifyRequestSession }=leadershipScope;
@@ -625,7 +626,15 @@ export default async function handler(req, res) {
       const snapshot=await specialtySnapshot(cfg,session.role);
       const rows=await sbFetch(cfg,'eval_records?select=id,stage,model_key,workflow_status,rating_band,record_json&order=updated_at.desc&limit=500');
       if(!Array.isArray(rows)||rows.length>=500)return res.status(503).json({ok:false,error:'عدد السجلات أكبر من حد القراءة الآمنة؛ يلزم تحديث آلية التحميل.'});
-      return res.status(200).json({ok:true,...leadershipDataset(snapshot,session.role,rows,stage)});
+      const dataset=leadershipDataset(snapshot,session.role,rows,stage);
+      if(body.includeGovernance===true){
+        try{
+          const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+          const quality=governance.build(dataset,rows,today);
+          dataset.governance={stage,quality:quality.quality,audit:body.includeAudit===false?{status:'not_requested',events:[]}:await governance.audit((path)=>sbFetch(cfg,path,{signal:AbortSignal.timeout(12000)}),quality.auditIds)};
+        }catch{dataset.governance={status:'unavailable'};}
+      }
+      return res.status(200).json({ok:true,...dataset});
     }
     // Deputies never receive or modify records outside their current verified assignment.
     // Principal remains able to reconcile legacy unlinked records.
