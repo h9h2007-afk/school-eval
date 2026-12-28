@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
 const js=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(m=>m[1]).join('\n');
-const ctx=vm.createContext({console,Intl,URL,Date,setTimeout,clearTimeout,window:{addEventListener(){},confirm:()=>true},document:{addEventListener(){},getElementById:()=>null},localStorage:{setItem(){},getItem(){return null}},fetch:()=>{throw Error('no paid requests')}});
+const ctx=vm.createContext({console,Intl,URL,Date,setTimeout,clearTimeout,setInterval:()=>0,clearInterval(){},window:{addEventListener(){},confirm:()=>true},document:{addEventListener(){},getElementById:()=>null},localStorage:{setItem(){},getItem(){return null}},fetch:()=>{throw Error('no paid requests')}});
 vm.runInContext(js,ctx);const run=s=>vm.runInContext(s,ctx);
 const plan='يظهر الشاهد خطة علاجية لتحسين مهارات الرياضيات للطلاب المتعثرين تتضمن تشخيصاً مبدئياً واختبارات قبلية وبعدية وأهدافاً وجلسات علاجية ومتابعة وتوثيق النتائج، ولا يقدم دليلاً على تبني برامج علاجية مبتكرة.';
 const measured='يثبت التقرير تطبيق اختبار قبلي وبعدي لـ ٢٤ طالباً ضمن برنامج علاجي، وتحليل نتائج المهارات المستهدفة، ومتابعة تقدم الطلاب وانخفاض عدد المحتاجين للدعم من ١٠ إلى ٢ طلاب، وتحقيق تحسن ملحوظ في نسب الإتقان، ولا يثبت وجود برامج علاجية مبتكرة متبناة مؤسسياً.';

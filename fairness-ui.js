@@ -45,11 +45,11 @@
   if(score===null&&status==='no_semantic'&&!locked)return {...m,tone:'caution',title:'استكمل التقدير من القراءات المحفوظة',why:'لا يوجد تدقيق دلالي مطابق للمصدر بعد؛ لا يلزم إعادة قراءة الشواهد الناجحة.',action:'استخدم تحديث التحليل الذكي، ثم راجع النتيجة مع المعلم.'};
   if(score===null){
    const level4=levels.find(l=>l.level===4),indicators=unique(level4?.verifiedRequirements);
-   return {...m,tone:'caution',title:locked?'سجل محفوظ — للعرض فقط':'مراجعة مطلوبة قبل تحديد الدرجة',basis:indicators.length?'مؤشرات مثبتة للمستوى ٤: '+indicators.join('، '):'',why:'لا يكفي السند الحالي لترجيح درجة؛ عدم كفاية التوثيق لا يعني ضعف الأداء.',questions:locked?[]:review(missing),action:locked?'لا تغيّر السجل المحفوظ من هذه الخلاصة.':missing.length?'تحقق من الشروط المذكورة مع المعلم.':'ناقش الشواهد الفعلية مع المعلم؛ لا تفترض درجة افتراضية.'};
+   return {...m,tone:'caution',title:locked?'سجل محفوظ — للعرض فقط':'مراجعة مطلوبة قبل تحديد الدرجة',basis:indicators.length?'مؤشرات مثبتة للمستوى ٤: '+indicators.join('، '):'',why:estimate?.practiceEvidence?.length?'توجد ممارسات إيجابية محفوظة تحتاج مناقشة سياقها؛ عدم اكتمال التوثيق لا يعني ضعف الأداء.':'لا يكفي السند الحالي لترجيح درجة؛ عدم كفاية التوثيق لا يعني ضعف الأداء.',questions:locked?[]:review(missing),action:locked?'لا تغيّر السجل المحفوظ من هذه الخلاصة.':missing.length?'تحقق من الشروط المذكورة مع المعلم.':'ناقش الشواهد الفعلية مع المعلم؛ لا تفترض درجة افتراضية.'};
   }
   const supported=kind==='supported',provisional=kind==='provisional';
   if(!supported&&!provisional)return {...m,title:'مراجعة مطلوبة قبل تحديد الدرجة',why:'حالة التقدير غير مكتملة.',action:'تحقق من سند الدرجة قبل المراجعة.'};
-  const basis=proof.length?'السند: '+proof.join('، ')+'.':'';
+  const basis=proof.length?'السند: '+proof.join('، ')+'.':Array.isArray(estimate?.practiceEvidence)&&estimate.practiceEvidence.length?'ممارسة مثبتة في القراءة (لا تعني اكتمال الشرط): '+String(estimate.practiceEvidence[0].quote||'').slice(0,220):'';
   let why='',todo=[];
   if(provisional){
    why='هذا تقدير أولي، لم يثبت اكتمال شروطه.';
