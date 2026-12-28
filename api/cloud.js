@@ -32,6 +32,7 @@ import draftSync from '../lib/draft-sync.cjs';
 import reviewWorkspace from '../lib/review-workspace.cjs';
 import teacherHistory from '../lib/teacher-history.cjs';
 import learning from '../lib/professional-learning.cjs';
+import weeklyFollowup from '../lib/weekly-followup.cjs';
 const {finalId,readFinalWaed,makeFinalRecord}=continuity;
 import specialties from '../lib/teacher-specialty.cjs';
 const { ROLE_LABELS, roleCodes, readRoster, teacherScopeIds, assertTeacherScope, getRecordTeacher, leadershipDataset, normalizeYear, academicYear, verifyRequestSession }=leadershipScope;
@@ -590,6 +591,10 @@ export default async function handler(req, res) {
       if(!Array.isArray(rows)||rows.length>=500)throw Object.assign(Error('تعذر التحقق من حالة المراجعات.'),{status:503});
       const teachers=leadershipDataset(snapshot,session.role,rows,'midyear').teachers;
       return res.status(200).json({ok:true,schedule:await reviewWorkspace.saveSchedule(query,snapshot,session,body,teachers)});
+    }
+    if(['weekly_followup','record_weekly_followup'].includes(action)){
+      const snapshot=await specialtySnapshot(cfg,session.role),query=(path,options)=>sbFetch(cfg,path,options);
+      return res.status(200).json({ok:true,...await (action==='weekly_followup'?weeklyFollowup.load(query,snapshot,session):weeklyFollowup.save(query,snapshot,session,body))});
     }
     if(['professional_learning','save_professional_learning'].includes(action)){
       const snapshot=await specialtySnapshot(cfg,session.role),query=(path,options)=>sbFetch(cfg,path,options);
