@@ -31,6 +31,7 @@ import qrSvg from '../lib/qr.cjs';
 import draftSync from '../lib/draft-sync.cjs';
 import reviewWorkspace from '../lib/review-workspace.cjs';
 import teacherHistory from '../lib/teacher-history.cjs';
+import learning from '../lib/professional-learning.cjs';
 const {finalId,readFinalWaed,makeFinalRecord}=continuity;
 import specialties from '../lib/teacher-specialty.cjs';
 const { ROLE_LABELS, roleCodes, readRoster, teacherScopeIds, assertTeacherScope, getRecordTeacher, leadershipDataset, normalizeYear, academicYear, verifyRequestSession }=leadershipScope;
@@ -589,6 +590,18 @@ export default async function handler(req, res) {
       if(!Array.isArray(rows)||rows.length>=500)throw Object.assign(Error('تعذر التحقق من حالة المراجعات.'),{status:503});
       const teachers=leadershipDataset(snapshot,session.role,rows,'midyear').teachers;
       return res.status(200).json({ok:true,schedule:await reviewWorkspace.saveSchedule(query,snapshot,session,body,teachers)});
+    }
+    if(['professional_learning','save_professional_learning'].includes(action)){
+      const snapshot=await specialtySnapshot(cfg,session.role),query=(path,options)=>sbFetch(cfg,path,options);
+      if(action==='professional_learning')return res.status(200).json({ok:true,...await learning.load(query,snapshot,session)});
+      const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+      let teachers=[];
+      if(body.op==='create'&&(body.source==='approved'||body.mentor)){
+        const rows=await query('eval_records?stage=eq.midyear&select=id,stage,model_key,workflow_status,record_json&limit=500');
+        if(!Array.isArray(rows)||rows.length>=500)throw Object.assign(Error('تعذرت قراءة الخطط المحفوظة كاملة.'),{status:503});
+        teachers=professionalDevelopment.dashboard(snapshot,session.role,rows,today);
+      }
+      return res.status(200).json({ok:true,...await learning.save(query,snapshot,session,body,teachers)});
     }
     if(action==='teacher_professional_history'){
       const snapshot=await specialtySnapshot(cfg,session.role);

@@ -313,6 +313,10 @@
   </style>
 <link rel="stylesheet" href="/review-ui.css">
 <style>@media(max-width:650px){#reviewWorkflowPanel{padding:10px;overflow-wrap:anywhere}#reviewWorkflowPanel .signature-fields label{font-size:14px}#reviewWorkflowPanel textarea{font-size:15px;line-height:1.65;width:100%;min-width:0;padding:8px;border:1px solid #c9d8e1;border-radius:8px}#reviewWorkflowPanel summary{font-size:15px;line-height:1.6}#reportPaper:has(.teacher-review-view){padding:10px!important}#reportPaper:has(.teacher-review-view) .report-school{font-size:11px}} #reviewWorkflowPanel textarea{width:100%;min-width:0;border:1px solid #c9d8e1;border-radius:8px;padding:8px}</style>
+<style>
+.learning-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:12px 0;align-items:end}
+.learning-form label{display:grid;gap:5px;font-size:.9rem}.learning-form input:not([type=checkbox]),.learning-form select,.learning-form textarea{width:100%;box-sizing:border-box;padding:9px;border:1px solid #ccd7d4;border-radius:8px;background:var(--card-bg,#fff);color:inherit}.learning-form fieldset{grid-column:1/-1;border:1px solid #dce5e2;border-radius:8px;min-width:0}.learning-participants{max-height:220px;overflow:auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:6px}.learning-participants label{display:flex;align-items:center;gap:8px}.learning-list{margin-top:12px}#learningPanel>summary,#learningCreate>summary{cursor:pointer;padding:8px 0}#learningPanel .assistant-summary{margin-top:12px}
+</style>
 </head>
 <body class="bg-slate-50 text-slate-900 min-h-screen">
   <header class="site-header">
@@ -486,13 +490,14 @@
   <script src="/professional-impact.js"></script>
   <script src="/teacher-history.js"></script>
   <script src="/growth-assistant.js"></script>
+  <script src="/professional-learning.js"></script>
   <script src="/guided-workflow.js"></script>
   <script src="/smart-notifications.js"></script>
   <script src="/review-schedule.js"></script>
   <script src="/evidence-incremental.js"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.76-teacher-history';
+    const BUILD_VERSION = 'v2.77-professional-learning';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -3857,6 +3862,26 @@
       catch(e){if(epoch===growthDashboardEpoch&&token===state.cloud.token)growthDashboard={token,scopeKey:scope,error:e.message};}
       finally{if(epoch===growthDashboardEpoch){growthDashboardBusy=false;if(state.activeTab==='growth-leadership')renderGrowthDashboard();}}
     }
+    let learningView=null,learningEpoch=0,learningBusy=false;
+    function learningHost(d){return state.activeTab==='growth-leadership'&&batchScopeReady()&&d.scopeKey===currentGrowthDashboardScope()&&growthDashboard===d?document.getElementById('learningPrograms'):null;}
+    function paintLearning(d,message='',suggestion=null){
+      const host=learningHost(d);if(!host)return;
+      if(!learningView||learningView.scope!==d.scopeKey||learningView.year!==d.academicYear){host.innerHTML='<div class="card" role="status">'+escapeHtml(message||'جارٍ استرجاع برامج التعلم المهني…')+'</div>';return;}
+      const data=learningView.data,open=suggestion||host.querySelector('#learningPanel')?.open||!data.programs.length;
+      host.innerHTML=ProfessionalLearning.render(data,d.teachers,TEACHER_CRITERIA,d.asOf,message,!!open);
+      ProfessionalLearning.bind(host,data,d.teachers,async body=>{
+        if(!learningHost(d)||learningBusy)return;
+        learningBusy=true;
+        try{const result=await reviewCall('save_professional_learning',{...body,academicYear:data.academicYear,version:data.version});if(!learningHost(d))return;learningView={scope:d.scopeKey,year:d.academicYear,data:result};paintLearning(d,'تم الحفظ في السحابة.');}
+        catch(e){if(learningHost(d)){showToast(e.message,'warn');if(e.status===409)await loadLearning(d);}}
+        finally{learningBusy=false;}
+      },()=>loadLearning(d),suggestion);
+    }
+    async function loadLearning(d){
+      const epoch=++learningEpoch;
+      try{const result=await reviewCall('professional_learning');if(epoch!==learningEpoch||!learningHost(d))return;learningView={scope:d.scopeKey,year:d.academicYear,data:result};paintLearning(d);}
+      catch(e){const host=learningHost(d);if(epoch===learningEpoch&&host){host.innerHTML='<div class="card"><p role="status">'+escapeHtml(e.message)+'</p><button class="secondary-button" data-learning-retry>إعادة المحاولة</button></div>';host.querySelector('button').onclick=()=>loadLearning(d);}}
+    }
     function renderGrowthDashboard(){
       if(state.activeTab!=='growth-leadership')return '';
       const root=document.getElementById('tabContent');if(!root)return '';
@@ -3867,6 +3892,16 @@
       root.innerHTML=GrowthDashboard.render(d,growthFilters,TEACHER_CRITERIA,{canOpen:true});
       const assistantRows=GrowthDashboard.select(d.teachers,growthFilters);
       root.querySelector('.growth-school .leadership-cards')?.insertAdjacentHTML('afterend',GrowthAssistant.render(assistantRows,d.teachers));
+      root.querySelector('#growthAssistant')?.insertAdjacentHTML('afterend','<div id="learningPrograms"></div>');
+      if(learningView?.scope===d.scopeKey&&learningView.year===d.academicYear)paintLearning(d);
+      else paintLearning(d);
+      if(!d.learningRequested){d.learningRequested=true;void loadLearning(d);}
+      root.querySelectorAll('[data-learning-suggest]').forEach(b=>b.addEventListener('click',async()=>{
+        if(!learningHost(d))return;
+        if(learningView?.scope!==d.scopeKey||learningView?.year!==d.academicYear)await loadLearning(d);
+        const p=GrowthAssistant.build(assistantRows,d.teachers).find(x=>x.kind==='approved'&&x.id===b.dataset.learningSuggest);
+        if(p&&learningHost(d)&&learningView?.scope===d.scopeKey){paintLearning(d,'راجع المشاركين والموعد قبل الحفظ.',p);document.getElementById('learningPanel')?.scrollIntoView({behavior:'smooth',block:'start'});}
+      }));
       root.querySelector('[data-growth-action="assistant-export"]')?.addEventListener('click',()=>{
         if(!batchScopeReady()||d.scopeKey!==currentGrowthDashboardScope())return;
         const url=URL.createObjectURL(new Blob([GrowthAssistant.csv(assistantRows,d.teachers)],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='مسودة-برامج-التطوير-المهني.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
