@@ -3,6 +3,90 @@
  const h=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const n=v=>new Intl.NumberFormat('ar-SA').format(v);
  const labels={no_evidence:'لا شواهد محفوظة لهذا العنصر',stale:'قراءات غير مطابقة للمرفقات الحالية أو غير موجودة',not_read:'لا قراءة بصرية ناجحة',no_semantic:'لا يوجد تدقيق دلالي حديث مطابق للمصدر؛ لا يمكن الجزم باستحقاق المستوى الأعلى',conflict:'ملاحظات متعارضة؛ تحتاج مراجعة المقوّم',error:'تعذر فحص العنصر',no_record:'لا سجل سحابي مطابق',identity_unverified:'هوية السجل أو عامه تحتاج تحققًا',archived:'سجل مؤرشف — لا يعاد تقديره'};
+ // Evaluator-only, read-only decision projection. Never promotes a higher
+ // discussion indicator to a recommendation, nor modifies a grade.
+ const descriptors=['','غير مرضٍ','بحاجة إلى تطوير','وافق التوقعات','تخطى التوقعات','مثالي'];
+ const questions={
+  'تحليلات وتوصيات':'هل قدم المعلم تحليلات فردية لمستوى الطلاب وتوصيات واضحة لأسرهم؟',
+  'شراكة أسرية':'هل نفذ المعلم إجراءات مشتركة مع الأسر لمعالجة ضعف التحصيل أو السلوك؟',
+  'تواصل دوري':'هل يوجد سجل يثبت التواصل الدوري مع أولياء الأمور؟',
+  'تنويع فعال':'هل توجد ملاحظة صفية أو نتيجة فعلية تثبت فاعلية الاستراتيجيات المتنوعة؟',
+  'مراعاة الفروق':'هل توضح الشواهد كيف راعى المعلم احتياجات المتعلمين والفروق بينهم؟',
+  'مشاركة الممارسات':'هل شارك المعلم ممارساته التدريسية مع زملائه فعليًا؟',
+  'انتظام التطبيق':'هل يوجد توثيق لتكرار التطبيق على امتداد الفترة المقيمة؟',
+  'مشاركة منتظمة':'هل توجد قراءات موثقة تؤكد انتظام المشاركة المهنية؟',
+  'تنظيم أنشطة مهنية':'ما الدور الفعلي للمعلم في تنظيم النشاط المهني، وليس حضوره أو تقديمه فقط؟',
+  'نقل الخبرات':'هل توجد شواهد على نقل الخبرة للزملاء؟',
+  'حلول مشتركة':'هل توصل المعلم مع الزملاء إلى حلول محددة أو نفذها معهم؟',
+  'مبادرة':'ما المبادرة التي نفذها المعلم خارج أداء المهام الاعتيادية؟',
+  'دعم الزملاء':'هل توجد ممارسة فعلية تدعم الزملاء؟',
+  'حلول استباقية':'ما الإجراء الاستباقي الذي اتخذه المعلم لمعالجة مشكلة؟',
+  'تحسن ملحوظ':'ما نتيجة القياس الموثق قبل التدخل وبعده؟',
+  'تحسن مستدام':'هل استمر التحسن وفق قياسات متتابعة؟',
+  'أثر مستدام':'هل يوجد قياس متتابع يثبت استمرار الأثر؟',
+  'ابتكار متبنى':'ما الابتكار الذي نُفذ وتبنّاه الآخرون فعلًا؟'
+ };
+ const unique=items=>[...new Set((Array.isArray(items)?items:[]).filter(x=>typeof x==='string'&&x.trim()).map(x=>x.trim()))];
+ function decisionModel(c,estimate){
+  const status=c?.status||'no_evidence',score=Number.isInteger(c?.score)&&c.score>=1&&c.score<=5?c.score:null;
+  const kind=c?.kind,locked=c?.locked===true,grade=score==null?'':n(score)+' من ٥';
+  const missing=unique(estimate?.missing),proof=unique((estimate?.checks||[]).filter(k=>k?.supported!==false&&k?.reviewOnly!==true).map(k=>k.requirement));
+  const levels=Array.isArray(c?.levels)?c.levels:[];
+  const m={tone:'neutral',title:'لا توصية رقمية',grade:null,descriptor:'',basis:'',why:'',questions:[],action:'',locked};
+  const review=items=>unique(items).map(x=>questions[x]||'هل يوجد سند موثق لشرط: '+x+'؟');
+  const next=score===3||score===4?levels.find(l=>l.level===score+1):null;
+  if(status==='conflict'){
+   return {...m,tone:'caution',title:locked?'سجل محفوظ؛ توجد ملاحظات متعارضة':'أجّل اعتماد التقدير',why:'توجد ملاحظات أداء متعارضة؛ لا يمكن حسم المستوى آليًا.',action:locked?'لا تغيّر السجل المحفوظ من هذه الخلاصة.':'ناقش الملاحظات المتعارضة مع المعلم وتحقق من سياقها قبل تثبيت الدرجة الرسمية.'};
+  }
+  if(['no_evidence','stale','not_read','error','no_record','identity_unverified','archived'].includes(status)){
+   const action={no_evidence:'تحقق من وجود شواهد مناسبة للعنصر؛ غياب الشاهد لا يثبت ضعف الأداء.',stale:'تحقق من مطابقة القراءات للمرفقات الحالية قبل تحديد الدرجة.',not_read:'لا توجد قراءة بصرية ناجحة؛ تحقق من الشواهد المتاحة.',error:'حدّث البيانات قبل اتخاذ القرار.',no_record:'تحقق من وجود السجل السحابي الصحيح.',identity_unverified:'تحقق من هوية السجل وعامه الدراسي.',archived:'السجل مؤرشف؛ لا يعاد تقديره.'}[status];
+   return {...m,title:locked?'سجل محفوظ — لا توصية جديدة':'لا يمكن تحديد الاستحقاق',why:labels[status],action:locked?'لا تغيّر السجل المحفوظ من هذه الخلاصة.':action};
+  }
+  if(score===null){
+   const level4=levels.find(l=>l.level===4),indicators=unique(level4?.verifiedRequirements);
+   return {...m,tone:'caution',title:locked?'سجل محفوظ — لا درجة استرشادية محددة':'لا تحدد درجة الآن',basis:indicators.length?'مؤشرات مثبتة للمستوى ٤: '+indicators.join('، '):'',why:'لا يكفي السند الحالي لترجيح درجة؛ عدم كفاية التوثيق لا يعني ضعف الأداء.',questions:locked?[]:review(missing),action:locked?'لا تغيّر السجل المحفوظ من هذه الخلاصة.':missing.length?'تحقق من الشروط المذكورة مع المعلم.':'ناقش الشواهد الفعلية مع المعلم؛ لا تفترض درجة افتراضية.'};
+  }
+  const supported=kind==='supported',provisional=kind==='provisional';
+  if(!supported&&!provisional)return {...m,title:'لا تحدد درجة الآن',why:'حالة التقدير غير مكتملة.',action:'تحقق من سند الدرجة قبل المراجعة.'};
+  const basis=proof.length?'السند: '+proof.join('، ')+'.':'';
+  let why='',todo=[];
+  if(provisional){
+   why='هذا تقدير أولي، لم يثبت اكتمال شروطه.';
+   if(missing.length)why+=' ما يحتاج إثباتًا: '+missing.join('، ')+'.';
+   if(next&&next.missing?.length&&c.opportunity>score)why+=' لا يكفي مؤشر المستوى '+n(next.level)+' لرفع التوصية.';
+   todo=review(missing);
+  }else if(next){
+   const gaps=unique(next.missing);
+   if(gaps.length){
+    why='لا يكفي السند للمستوى '+n(next.level)+' حاليًا؛ لم يثبت: '+gaps.join('، ')+'.';
+    todo=review(gaps);
+   }else if(next.complete){
+    why='تظهر شروط أعلى مكتملة في التدقيق، لكن الدرجة الحالية لم تُرفع؛ يلزم حسم سبب الاختلاف مع المقوّم.';
+    todo=['هل تتطابق الشواهد مع الفترة والعنصر ويؤيدها سياق الممارسة الفعلية؟'];
+   }else why='لم يتأكد اكتمال المستوى الأعلى.';
+  }else if(score===5&&supported){
+   why='أعلى مستوى استرشادي مدعوم في القراءة الحالية.';
+  }else if(score<3){
+   why='لا يُعتمد تقدير منخفض من نقص الشواهد؛ تحقق من ملاحظة الأداء نفسها ومدى تمثيلها للفترة.';
+   todo=['هل القصور المذكور ملاحظة أداء فعلية موثقة وتمثل الفترة المقيمة؟'];
+  }else if(status==='no_semantic'){
+   why='لا يوجد تدقيق مكتمل للمستوى الأعلى؛ لا يمكن الجزم باستحقاقه من هذه القراءة.';
+  }
+  if(status==='no_semantic'&&score>=3&&!why)why='لم يكتمل التحقق من المستوى الأعلى.';
+  if(score<3){why='يحتاج تقدير القصور إلى ملاحظة أداء فعلية موثقة؛ لا يُستنتج من نقص الشواهد.';todo=['هل القصور المذكور ملاحظة أداء فعلية موثقة وتمثل الفترة المقيمة؟'];}
+  return {...m,tone:supported&&score>=3?'positive':'caution',supported,title:locked?'التقدير الاسترشادي المحفوظ':supported?'أوصي بالدرجة '+grade:'ناقش الدرجة '+grade+' أوليًا',grade,descriptor:descriptors[score],basis,why,questions:locked?[]:todo,action:locked?'للعرض فقط؛ لا تعديل للسجل من هذه الخلاصة.':supported?'ثبّت الدرجة الرسمية فقط بعد المراجعة مع المعلم.':'لا تثبّت الدرجة الرسمية قبل استكمال التحقق مع المعلم.'};
+ }
+ function decision(c,estimate){
+  const m=decisionModel(c,estimate);
+  const tone=m.tone==='positive'?'border-emerald-200 bg-emerald-50/70 text-emerald-950':m.tone==='caution'?'border-amber-200 bg-amber-50/70 text-amber-950':'border-slate-200 bg-white text-slate-800';
+  return '<section class="rounded-xl border p-3 space-y-2 '+tone+'" aria-label="خلاصة القرار المهني">'+
+   '<div class="flex flex-wrap items-center justify-between gap-2"><span class="text-xs font-bold">خلاصة القرار المهني</span>'+(m.grade?'<span class="text-xs font-bold">'+h(m.descriptor)+(m.locked?' · محفوظة':m.supported?' · استرشادية مدعومة':' · أولية للمناقشة')+'</span>':'')+'</div>'+
+   '<p class="text-base font-extrabold leading-relaxed">'+h(m.title)+(m.locked&&m.grade?' · '+h(m.grade):'')+'</p>'+
+   (m.basis?'<p class="text-sm leading-relaxed">'+h(m.basis)+'</p>':'')+
+   (m.why?'<p class="text-sm leading-relaxed">'+h(m.why)+'</p>':'')+
+   (m.questions.length?'<div class="border-t pt-2"><p class="font-bold text-sm">اسأل المعلم أثناء المراجعة:</p><ul class="list-disc list-inside space-y-1 text-sm leading-relaxed">'+m.questions.map(q=>'<li>'+h(q)+'</li>').join('')+'</ul></div>':'')+
+   '<p class="text-xs leading-relaxed">'+h(m.action)+'</p></section>';
+ }
  function details(c){
   if(!c)return '';
   if(c.status!=='checked'&&c.status!=='conflict')return '<p class="guided-caption">ذكاء الاستحقاق: '+h(labels[c.status]||'غير متحقق')+'.</p>';
@@ -29,5 +113,5 @@
    audit.criteria.map(c=>'<div class="border-b p-2"><strong>'+h(titles.get(c.id)||c.id)+' · '+(c.score===null?'—':n(c.score)+'/٥')+'</strong>'+details(c)+'</div>').join('')+'</details>').join(''):'<p>لا معلمين في النطاق المعروض.</p>')+
    '</details><p class="guided-caption">يفسر التدقيق ما أثبتته القراءات وما لم تثبته؛ لا يحكم على أداء المعلم من الشواهد الناقصة. تُراجع النتائج مع المعلم قبل الاعتماد.</p></section>';
  }
- return {details,summarize,render};
+ return {decisionModel,decision,details,summarize,render};
 });

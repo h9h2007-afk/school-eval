@@ -533,7 +533,7 @@
   <script src="/evidence-incremental.js"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.88.0-comprehensive-evidence';
+    const BUILD_VERSION = 'v2.89.0-clear-decision';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -5002,10 +5002,12 @@
                 </button>
               </div>
             </div>
+            ${FairnessUI.decision(fair,adv)}
             ${partialConfirmationHtml(r,ai,c,adv)}
             ${ai?.summary ? `
-              <div class="text-xs bg-indigo-50/70 border border-indigo-200 rounded-xl p-2.5 text-slate-800">
-                <div class="flex flex-wrap justify-between gap-2 items-center mb-2">
+              <details class="text-xs bg-indigo-50/70 border border-indigo-200 rounded-xl p-2.5 text-slate-800">
+                <summary class="cursor-pointer font-bold text-indigo-900">عرض تفاصيل التحليل والشواهد</summary>
+                <div class="flex flex-wrap justify-between gap-2 items-center mb-2 mt-3">
                   <div class="font-extrabold text-indigo-950">نتيجة التحليل الذكي</div>
                   <span class="px-3 py-1 rounded-lg ${adv?.kind==='supported'?'bg-emerald-100 text-emerald-900':'bg-amber-100 text-amber-900'} font-bold">${adv?.score?('درجة استرشادية: '+adv.score+'/5 • '+(adv.kind==='supported'?'مدعومة':'أولية للمناقشة')):(ai.results?.some(x=>x.ok)?'تم التحليل • المستوى يحتاج تحققًا':'تعذر قراءة الشواهد')}</span>
                   ${adv?.score&&adv.kind==='supported'?`<span class="font-bold">مؤشر سند التحليل: ${adv.confidence}%</span>`:''}
@@ -5018,7 +5020,7 @@
                 ${adv?.practice?`<div class="mt-1 text-slate-700">الممارسة الموثقة للتقدير الحالي • ${escapeHtml(ai.results?.[adv.practice.file-1]?.name||'الشاهد')}: «${escapeHtml(adv.practice.quote)}»</div>`:''}
                 ${adv?.checks?.length?`<div class="mt-2 border-t pt-2 font-semibold">${adv.kind==='supported'?'متطلبات المستوى المدعومة':'الأدلة المستند إليها التقدير الأولي'}</div>${adv.checks.map(k=>`<div class="mt-1">• ${escapeHtml(k.requirement)} — ${escapeHtml(ai.results?.[k.file-1]?.name||'الشاهد')}<div class="text-slate-600">«${escapeHtml(k.quote)}»</div>${(k.related||[]).map(x=>`<div class="mt-1 text-slate-600">شاهد مكمل: ${escapeHtml(ai.results?.[x.file-1]?.name||"الشاهد")} — «${escapeHtml(x.quote)}»</div>`).join("")}${k.explanation?`<div class="text-slate-700">${escapeHtml(k.explanation)}</div>`:''}</div>`).join('')}`:''}
                 <details class="mt-2"><summary class="cursor-pointer font-bold text-indigo-900">عرض تفاصيل قراءة الشواهد</summary><div class="mt-2 whitespace-pre-wrap">${escapeHtml(ai.summary.split('\n\nمبرر الدرجة الاسترشادية:')[0])}</div></details>
-              </div>
+              </details>
             ` : ''}
           </div>
         `;
