@@ -61,3 +61,8 @@ test('integration uses filtered dataset, checks latest scoped dashboard, and iso
  assert.match(html,/GrowthContinuity\.print\(d,assistantRows,TEACHER_CRITERIA,scope\)/);
  assert.match(html,/body\.print-growth-continuity>\*:not\(#growthContinuityPrint\)/);
 });
+
+test('continuity and assistant remain independent dashboard sections',()=>{
+ const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+ assert.equal((html.match(/\.growth-school > \.leadership-cards/g)||[]).length,2);
+});

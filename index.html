@@ -529,7 +529,7 @@
   <script src="/evidence-incremental.js"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.82-professional-continuity';
+    const BUILD_VERSION = 'v2.82.1-professional-continuity';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -3924,7 +3924,7 @@
       if(!d||d.error){root.innerHTML='<div class="card"><p role="status">'+h(d?.error||'اضغط تحديث لاسترجاع الخطط من السحابة.')+'</p><button class="secondary-button" onclick="loadProfessionalDashboard()">تحديث</button></div>';return '';}
       root.innerHTML=GrowthDashboard.render(d,growthFilters,TEACHER_CRITERIA,{canOpen:true});
       const assistantRows=GrowthDashboard.select(d.teachers,growthFilters);
-      root.querySelector('.growth-school .leadership-cards')?.insertAdjacentHTML('beforebegin',GrowthContinuity.render(assistantRows,TEACHER_CRITERIA));
+      root.querySelector('.growth-school > .leadership-cards')?.insertAdjacentHTML('beforebegin',GrowthContinuity.render(assistantRows,TEACHER_CRITERIA));
       const continuityGuard=()=>state.activeTab==='growth-leadership'&&batchScopeReady()&&growthDashboard===d&&d.scopeKey===currentGrowthDashboardScope();
       root.querySelectorAll('[data-growth-history]').forEach(b=>b.addEventListener('click',()=>{
         if(continuityGuard()&&assistantRows.some(t=>t.teacherId===b.dataset.growthHistory))openCareerHistory(b.dataset.growthHistory);
@@ -3936,7 +3936,7 @@
         host.innerHTML=GrowthContinuity.print(d,assistantRows,TEACHER_CRITERIA,scope);
         document.body.classList.add('print-growth-continuity');try{window.print();}catch(e){document.body.classList.remove('print-growth-continuity');host.textContent='';showToast('تعذر فتح نافذة الطباعة.','warn');}
       });
-      root.querySelector('.growth-school .leadership-cards')?.insertAdjacentHTML('afterend',GrowthAssistant.render(assistantRows,d.teachers));
+      root.querySelector('.growth-school > .leadership-cards')?.insertAdjacentHTML('afterend',GrowthAssistant.render(assistantRows,d.teachers));
       root.querySelector('#growthAssistant')?.insertAdjacentHTML('afterend','<div id="learningPrograms"></div>');
       if(learningView?.scope===d.scopeKey&&learningView.year===d.academicYear)paintLearning(d);
       else paintLearning(d);
