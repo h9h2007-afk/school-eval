@@ -483,7 +483,7 @@
   <script src="/evidence-incremental.js"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.70-evidence-bridge-compat';
+    const BUILD_VERSION = 'v2.71-evidence-progress-recovery';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -3919,9 +3919,8 @@
       evidenceProgressData={key,records,busy:true,checkedAt:null};paintEvidenceProgress();
       const ids=d.teachers.map(t=>String(t.id));
       const guard=()=>epoch===evidenceProgressEpoch&&token===state.cloud.token&&key===evidenceProgressKey(d)&&batchScopeReady();
-      for(let i=0;i<ids.length&&guard();i+=8){
-        if(state.activeTab!=='home')break;
-        const batch=ids.slice(i,i+8);
+      const retrieve=async batch=>{
+        if(state.activeTab!=='home'||!guard())return;
         try{
           const res=await fetch('/api/waed',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'evidence_progress',teacherIds:batch})});
           const payload=await res.json().catch(()=>({}));
@@ -3930,7 +3929,12 @@
           for(const id of batch){const r=payload.rows.find(x=>x.id===id);records[id]=r&&['complete','partial','empty','unknown'].includes(r.status)?r:{status:'unknown',covered:null,missing:[]};}
         }catch(e){if(!guard())return;for(const id of batch)records[id]={status:'unknown',covered:null,missing:[]};if([401,403].includes(e.status)){guidedLoginRequired=true;guidedData=null;syncCloudBadges();renderGuidedView();return;}}
         if(guard()){evidenceProgressData.checkedAt=new Date().toISOString();paintEvidenceProgress();}
-      }
+      };
+      for(let i=0;i<ids.length&&guard()&&state.activeTab==='home';i+=4)await retrieve(ids.slice(i,i+4));
+      // Retry only transient failures, individually, at bounded concurrency.
+      // Never retry identity or incomplete-metadata conflicts blindly.
+      const retry=ids.filter(id=>records[id]?.status==='unknown'&&['timeout','bridge_unavailable'].includes(records[id].reason));
+      for(let i=0;i<retry.length&&guard()&&state.activeTab==='home';i+=2)await Promise.all(retry.slice(i,i+2).map(id=>retrieve([id])));
       if(guard()){const complete=ids.every(id=>records[id]);for(const id of ids)if(!records[id])records[id]={status:'unknown',covered:null,missing:[]};evidenceProgressData.busy=false;evidenceProgressData.checkedAt=complete?new Date().toISOString():null;paintEvidenceProgress();}
     }
     function printEvidenceProgress(){
@@ -3938,7 +3942,7 @@
       if(!d||!p||!host||!batchScopeReady())return showToast('انتظر التحقق من البيانات أولاً.','warn');
       const {counts,rows}=GuidedWorkflow.progressRows(d,p.records,evidenceProgressFilter),h=escapeHtml,n=reportNumber,labels=GuidedWorkflow.progressLabels;
       const titles=new Map(d.criteria.map(c=>[c.id,c.title]));
-      host.innerHTML='<h1>مدرسة كعب بن عمرو الثانوية — تقرير متابعة إنجاز الشواهد</h1><p>المراجعة النصف سنوية '+h(d.academicYear)+' · '+h(d.scope)+' · '+h(new Date().toLocaleString('ar-SA',{timeZone:'Asia/Riyadh'}))+'</p><p>إجمالي المعلمين '+n(counts.total)+' · مكتمل '+n(counts.complete)+' · قيد الاستكمال '+n(counts.partial)+' · لم يبدأ '+n(counts.empty)+' · لم يتأكد '+n(counts.unknown+counts.pending)+'</p><p>البيانات من واعد، دون تحليل الشواهد أو اعتماد درجات. التقرير حسب الفلاتر المختارة.</p><table><thead><tr><th>المعلم</th><th>التخصص والمقوّم</th><th>الحالة</th><th>العناصر</th><th>المتبقي</th></tr></thead><tbody>'+rows.map(t=>'<tr><td>'+h(t.name)+'</td><td>'+h(t.subject)+' · '+h(t.reviewer)+'</td><td>'+h((labels[t.progress.status]||'لم يتأكد')+(t.progress.limited?' · تغطية مؤكدة جزئيًا':''))+'</td><td>'+(t.progress.covered==null?'—':n(t.progress.covered)+' / ١١')+'</td><td>'+h(t.progress.limited?'غير مؤكد: '+((t.progress.unconfirmed||[]).map(id=>titles.get(id)).filter(Boolean).join('، ')||'—'):((t.progress.missing||[]).map(id=>titles.get(id)).filter(Boolean).join('، ')||'—'))+'</td></tr>').join('')+'</tbody></table>';
+      host.innerHTML='<h1>مدرسة كعب بن عمرو الثانوية — تقرير متابعة إنجاز الشواهد</h1><p>المراجعة النصف سنوية '+h(d.academicYear)+' · '+h(d.scope)+' · '+h(new Date().toLocaleString('ar-SA',{timeZone:'Asia/Riyadh'}))+'</p><p>إجمالي المعلمين '+n(counts.total)+' · مكتمل '+n(counts.complete)+' · قيد الاستكمال '+n(counts.partial)+' · لم يبدأ '+n(counts.empty)+' · لم يتأكد '+n(counts.unknown+counts.pending)+' · إنجاز محفوظ بانتظار تحقق واعد '+n(counts.saved)+'</p><p>البيانات من واعد أو السجلات السحابية المبيّنة صراحةً، دون تحليل الشواهد أو اعتماد درجات. التقرير حسب الفلاتر المختارة.</p><table><thead><tr><th>المعلم</th><th>التخصص والمقوّم</th><th>الحالة</th><th>العناصر</th><th>المتبقي</th></tr></thead><tbody>'+rows.map(t=>'<tr><td>'+h(t.name)+'</td><td>'+h(t.subject)+' · '+h(t.reviewer)+'</td><td>'+h((t.progress.savedStatus||labels[t.progress.status]||'لم يتأكد')+(t.progress.limited?' · تغطية مؤكدة جزئيًا':''))+'</td><td>'+(t.progress.covered==null?'—':n(t.progress.covered)+' / ١١')+'</td><td>'+h(t.progress.source==='cloud'?'وفق المحفوظ: '+((t.progress.savedMissing||[]).map(id=>titles.get(id)).filter(Boolean).join('، ')||'—'):t.progress.limited?'غير مؤكد: '+((t.progress.unconfirmed||[]).map(id=>titles.get(id)).filter(Boolean).join('، ')||'—'):((t.progress.missing||[]).map(id=>titles.get(id)).filter(Boolean).join('، ')||'—'))+'</td></tr>').join('')+'</tbody></table>';
       document.body.classList.add('print-evidence-progress');window.print();
     }
     window.addEventListener('afterprint',()=>{document.body.classList.remove('print-evidence-progress');const host=document.getElementById('evidenceProgressPrint');if(host)host.textContent='';});

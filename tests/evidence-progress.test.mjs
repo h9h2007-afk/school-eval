@@ -13,7 +13,7 @@ test('eleven distinct Waed criteria complete, regardless of grades or local impo
 });
 test('verified zero distinct from failures, missing totals, wrong year and duplicates',()=>{
  assert.equal(p.summarize(id,manifest([]),year,0).status,'empty');
- for(const body of [null,manifest([],{teacher:{id:'other'}}),manifest([],{academicYear:'1447هـ'}),manifest([group('c_duties'),group('c_plc')])])assert.equal(p.summarize(id,body,year,0).status,'unknown');
+ for(const body of [null,manifest([],{teacher:{id:'other'}}),manifest([],{academicYear:'1447هـ'})])assert.equal(p.summarize(id,body,year,0).status,'unknown');
  assert.equal(p.summarize(id,manifest([]),year,null).status,'unknown');
 });
 test('schema 2 links are separate; missing or unavailable files do not imply zero',()=>{
@@ -47,11 +47,35 @@ test('actual Waed manifest shape: signed URLs with no evidence ID, including all
  assert.equal(p.summarize(id,manifest(items),year,14,origin).status,'complete');
  assert.equal(p.summarize(id,manifest(items),year,14,origin).limited,true);
  assert.equal(p.summarize(id,manifest(items),year,11,'https://other.example.com').status,'unknown');
- assert.equal(p.summarize(id,manifest([{...items[0],files:[items[0].files[0],{...items[0].files[0],signedUrl:prefix+'review/file-0.pdf?token=renewed'}]}]),year,2,origin).status,'unknown');
+ const duplicate=p.summarize(id,manifest([{...items[0],files:[items[0].files[0],{...items[0].files[0],signedUrl:prefix+'review/file-0.pdf?token=renewed'}]}]),year,2,origin);assert.equal(duplicate.status,'partial');assert.equal(duplicate.fileCount,1);assert.equal(duplicate.limited,true);
 });
 test('schema 2 signed file manifest and unavailable files show only verified coverage',()=>{
  const origin='https://school.example.com',files=[{name:'شاهد',signedUrl:origin+'/storage/v1/object/sign/teacher-review-evidence/review/a.pdf?token=abc'}];
  const body=manifest([{criterionTitle:'إعداد وتنفيذ خطة التعلم',files,references:[]}],{schema:2,evidenceSummary:{total:2,fileCount:1,referenceCount:0,unavailableCount:1}});
  const result=p.summarize(id,body,year,2,origin);
  assert.equal(result.status,'partial');assert.equal(result.covered,1);assert.equal(result.limited,true);assert.equal(result.unconfirmed.includes('c_lesson_plan'),false);assert.equal(result.missing.length,0);
+});
+
+test('reused uploaded file across two criteria is confirmed, malformed third does not hide both',()=>{
+ const origin='https://school.example.com',url=origin+'/storage/v1/object/sign/teacher-review-evidence/review/a.pdf?token=test';
+ const body=manifest([{criterionId:'c_duties',files:[{signedUrl:url}]},{criterionId:'c_plc',files:[{signedUrl:url}]},{criterionId:'c_parents',files:[{name:'missing'}]}]);
+ const v=p.summarize(id,body,year,3,origin);assert.equal(v.covered,2);assert.equal(v.fileCount,2);assert.equal(v.limited,true);
+ assert.equal(v.unconfirmed.includes('c_duties'),false);
+});
+test('saved coverage shows full and partial results without treating them as live Waed verification',()=>{
+ const counts=Object.fromEntries(CRITERIA.map(([id],i)=>[id,i<5?2:0]));
+ const d={teachers:[{id:'a',name:'A',status:'complete',covered:11,cached:11,savedEvidenceCount:Object.fromEntries(CRITERIA.map(([id])=>[id,2]))},{id:'b',name:'B',status:'partial',covered:5,cached:5,savedEvidenceCount:counts},{id:'c',name:'C',status:'duplicate',covered:11}],criteria:CRITERIA.map(([id,title])=>({id,title})),academicYear:year};
+ const live={a:p.unknown('a','timeout',22),b:p.unknown('b','bridge_unavailable',10),c:p.unknown('c')};
+ const result=g.progressRows(d,live);assert.equal(result.counts.saved,2);assert.equal(result.counts.complete,0);assert.equal(result.counts.unknown,1);
+ assert.equal(result.rows[0].progress.covered,11);assert.equal(result.rows[0].progress.source,'cloud');assert.equal(result.rows[1].progress.covered,5);
+ assert.equal(result.rows[1].progress.savedMissing.length,6);
+ const html=g.progressPanel(d,live);assert.match(html,/مكتمل وفق السجل المحفوظ/);assert.match(html,/استكمال جزئي وفق السجل المحفوظ/);assert.match(html,/انتهت مهلة جلب بيان الشواهد/);
+ const fresh=g.progressRows(d,{...live,a:{status:'complete',covered:11,fileCount:22,referenceCount:0}});assert.equal(fresh.counts.complete,1);assert.equal(fresh.counts.saved,1);
+});
+test('metadata timeouts are reported and retried without rerunning all teachers',()=>{
+ const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
+ assert.match(html,/i\+=4\)await retrieve/);
+ assert.match(html,/retry\.slice\(i,i\+2\)\.map\(id=>retrieve\(\[id\]\)\)/);
+ const api=fs.readFileSync(new URL('../api/waed.js',import.meta.url),'utf8');
+ assert.match(api,/timeout=32000/);assert.match(api,/reason:\['TimeoutError','AbortError'\]/);
 });
