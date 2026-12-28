@@ -533,7 +533,7 @@
   <script src="/evidence-incremental.js"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.87.0-combined-evidence';
+    const BUILD_VERSION = 'v2.88.0-comprehensive-evidence';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -886,7 +886,7 @@
       if(/مبادر/.test(req))return initiative.test(q)&&act.test(q)&&/(?:جماعي|مدرسي|المدرسه|الزملاء|المعلمين|قرارات)/.test(q);
       return false;
     }
-    function strictAdvisoryPolicy(rec){return !frozenAdvisory(rec)||[10,11].includes(rec?.advisoryPolicyVersion);}
+    function strictAdvisoryPolicy(rec){return !frozenAdvisory(rec)||[10,11,12].includes(rec?.advisoryPolicyVersion);}
     function validateAudit(c,result,evidence,strict=false){
       const requirements=SCORE_REQUIREMENTS[c.id]||{};
       const checks=Array.isArray(result?.checks)?[...result.checks]:[];
@@ -1612,12 +1612,12 @@
     }
     function hasReportSignatures(rec){return Object.values(rec?.reportSignatures||{}).some(Boolean);}
     function frozenAdvisory(rec){return rec?.workflowStatus==='approved'||isLocalArchived(rec)||hasReportSignatures(rec);}
-    function useLegacyAdvisory(rec){return ![5,6,7,8,9,10,11].includes(rec?.advisoryPolicyVersion)&&frozenAdvisory(rec);}
+    function useLegacyAdvisory(rec){return ![5,6,7,8,9,10,11,12].includes(rec?.advisoryPolicyVersion)&&frozenAdvisory(rec);}
     function useVersionFive(rec){return rec?.advisoryPolicyVersion===5&&frozenAdvisory(rec);}
     function useVersionSix(rec){return rec?.advisoryPolicyVersion===6&&frozenAdvisory(rec);}
     function useVersionSeven(rec){return rec?.advisoryPolicyVersion===7&&frozenAdvisory(rec);}
     function useVersionEight(rec){return rec?.advisoryPolicyVersion===8&&frozenAdvisory(rec);}
-    function currentAdvisoryPolicy(rec){return useLegacyAdvisory(rec)?{}:useVersionFive(rec)?{advisoryPolicyVersion:5}:useVersionSix(rec)?{advisoryPolicyVersion:6}:useVersionSeven(rec)?{advisoryPolicyVersion:7}:useVersionEight(rec)?{advisoryPolicyVersion:8}:combinedPLCPolicy(rec)?{advisoryPolicyVersion:11}:strictAdvisoryPolicy(rec)?{advisoryPolicyVersion:10}:{advisoryPolicyVersion:9};}
+    function currentAdvisoryPolicy(rec){return useLegacyAdvisory(rec)?{}:useVersionFive(rec)?{advisoryPolicyVersion:5}:useVersionSix(rec)?{advisoryPolicyVersion:6}:useVersionSeven(rec)?{advisoryPolicyVersion:7}:useVersionEight(rec)?{advisoryPolicyVersion:8}:combinedAllPolicy(rec)?{advisoryPolicyVersion:12}:combinedPLCPolicy(rec)?{advisoryPolicyVersion:11}:strictAdvisoryPolicy(rec)?{advisoryPolicyVersion:10}:{advisoryPolicyVersion:9};}
     // A documented intervention can support separate rubric conditions through different
     // concrete facts within the same read report. A mere plan or unmeasured activity
     // cannot prove execution or improvement. This supplements the generic matcher
@@ -1678,7 +1678,7 @@
     // A provider's explanation, filename, duplicated report or absence of
     // documentation is not evidence of a role, repetition or performance gap.
     function combinedPLCPolicy(rec){
-      return rec?.advisoryPolicyVersion===11||(!frozenAdvisory(rec)&&rec?.workflowStatus!=='submitted'&&rec?.reviewSession?.acknowledged!==true);
+      return [11,12].includes(rec?.advisoryPolicyVersion)||(!frozenAdvisory(rec)&&rec?.workflowStatus!=='submitted'&&rec?.reviewSession?.acknowledged!==true);
     }
     function plcCompositeProof(a,c){
       if(c.id!=='c_plc'||!Array.isArray(a?.results)||!a.results.some(r=>r?.ok===true&&r.visual===true))return null;
@@ -1766,9 +1766,167 @@
       const files=new Set(focus.checks.map(k=>k.file)).size;
       return {score,kind,reason:sentences.join(' '),checks:focus.checks,missing:focus.missing,practice:focus.checks[0]||null,confidence:kind==='supported'?(files>1?90:60):null,compositePLC:true,semantic:true,responseState:proof.hasFacts?'grounded':'no_evidence'};
     }
+    // Policy 12: evaluate independent, positive facts from ALL matching saved
+    // readings. The provider's conclusion is not considered a factual source.
+    function combinedAllPolicy(rec){
+      return rec?.advisoryPolicyVersion===12||(!frozenAdvisory(rec)&&rec?.workflowStatus!=='submitted'&&rec?.reviewSession?.acknowledged!==true);
+    }
+    function unifiedCompositeProof(a,c){
+      const reqs=SCORE_REQUIREMENTS[c.id];
+      if(!reqs||!Array.isArray(a?.results)||!a.results.some(r=>r?.ok===true&&r.visual===true))return null;
+      if(c.id==='c_plc')return plcCompositeProof(a,c);
+      const facts=[];
+      const uncertain=/(?:لم (?:ينفذ|يطبق|يستخدم|يشارك|يقدم|يحقق|يتم|يثبت|يتحقق|يوثق|يحضر|يحلل)|لا (?:يثبت|تثبت|يوجد|يقدم|يستخدم|ينفذ|يمكن|يحقق|يكفي)|غير (?:موثق|منفذ|مطبق|مثبت|مؤكد)|دون (?:تنفيذ|توثيق|دليل|قياس)|مقترح|مقترحه|سوف|سيتم|يعتزم|يخطط|مزمع|ينبغي|يفترض|نموذج فارغ|مثال افتراضي)/;
+      a.results.forEach((row,i)=>{
+        if(row?.ok!==true||row.visual!==true)return;
+        for(const text of semanticPositiveSegmentsV2(row.summary)){
+          const q=normalizeArabic(text);
+          if(q.length>=15&&!uncertain.test(q)&&!/(?:نفذها معلم اخر|قام بها معلم اخر|قدمها معلم اخر|نفذها الزميل|قام بها الزميل)/.test(q))facts.push({file:i+1,text,q});
+        }
+      });
+      const actual=q=>/(?:نفذ|تنفيذ|طبق|تطبيق|استخدم|استخدام|وظف|توظيف|مارس|ممارسه|قدم|تقديم المعلم|اجري|اجراء المعلم|قام المعلم|باشر|انجز|ادي|اداء المعلم|التزام المعلم|التزم المعلم|حضر المعلم|شارك المعلم|وزع|نظم|ادار|حلل|تحليل المعلم|حدد|صنف|قارن|اعد المعلم|راجع|عدل|درب|ابتكر|طور|ارسل|ابلغ|زود|رصد المعلم|لاحظ المشرف|ملاحظه صفيه|سجل تنفيذ)/.test(q)&&!/(?:يهدف الي تنفيذ|بهدف تنفيذ|خطه لتنفيذ|خطه لتطبيق|مخطط لتنفيذ|خطة فقط|خطه فقط|خطه (?:لاستخدام|لتوظيف|لتقديم|لتدريس|للتواصل|لمتابعه)|اعد المعلم خطه.*(?:لاستخدام|لتطبيق|لتنفيذ|لتوظيف))/.test(q);
+      const regular=q=>/(?:بانتظام|بشكل منتظم|بصوره منتظمه|دوري|دوريا|اسبوعي|شهري|يومي|متكرر|علي مدار|عدة دروس|عده دروس|حصص متعدده|قياسات متتابعه|تواريخ متعدده)/.test(q)&&!/(?:غير منتظم|مره واحده|لم يتكرر|متقطع)/.test(q);
+      const result=q=>/(?:نتائج فعليه|قياس قبلي|قياس بعدي|مقارنه|مؤشر|نسبه|ارتفع|انخفض|تحسن|شارك الطلاب|تفاعل الطلاب|اتقن الطلاب|حقق الطلاب|انجز الطلاب|لاحظ المشرف)/.test(q)&&!/(?:بهدف (?:تحسين|تعزيز|رفع|تحقيق)|يهدف الي|نتائج متوقعه|اثر متوقع|مستهدف فقط)/.test(q);
+      const improvement=q=>/(?:تحسن|ارتفاع|ارتفع|انخفاض|انخفض|حقق|اتقن)/.test(q)&&result(q)&&!/(?:انخفض|انخفاض|تراجع) (?:متوسط|نسبه الاتقان|تحصيل|مستوي|درجات)|(?:ارتفع|ارتفاع|زياده) (?:عدد المتعثرين|المخالفات|السلوك السلبي)|لم يتحسن|لا تحسن|دون تحسن/.test(q);
+      const measured=q=>/(?:قياس|اختبار|مقارنه|مؤشر|نسبه|[0-9٠-٩])/.test(q)&&improvement(q);
+      const sustained=q=>/(?:مستدام|استمر|علي مدار|فصلين|فترتين|اشهر|اسابيع|قياسات متتابعه|متابعه لاحقه)/.test(q);
+      const peers=/(?:الزملاء|زملاء|لزملاء|زميل|المعلمين|فريق التخصص|المجتمع المهني)/;
+      const transfer=/(?:درب المعلم|تدريب المعلم للزملاء|قدم المعلم (?:ورشه|تدريب|عرض|خبر|ممارس)|نقل المعلم (?:خبر|الخبر|الممارس)|نقل الخبر|نقل الممارس|شارك المعلم (?:خبراته|ممارساته|نتائج|خطط|استراتيجيات)|شارك النتائج|عرض المعلم (?:ممارس|خبر|نتائج|خطط|استراتيجيات)|عمم|ساند|ساعد|دعم الزملاء|تبادل الممارس)/;
+      const parents=/(?:ولي الامر|اولياء الامور|الاسره|الاسر|اسره الطالب)/;
+      const student=/(?:الطلاب|المتعلمين|الطالب|المتعلم|المتعثرين)/;
+      const types=[/الصف المقلوب/,/حل المشكلات/,/التعلم التعاوني|تعلم تعاوني/,/العصف الذهني|عصف ذهني/,/خرائط (?:المفاهيم|ذهنيه|الذهنيه)/,/التعلم باللعب/,/التعليم المتمايز|التدريس المتمايز/,/الدقيقه الواحده/,/فكر زوج شارك|فكر زاوج شارك/,/الرؤوس المرقمه/,/الكرسي الساخن/,/الاستقصاء/,/التعلم بالمشروعات/,/التعلم بالاقران|تعلم الاقران/,/مجموعات نقاش/];
+      const strategy=/(?:استراتيجيات|استراتيجيه|التعلم النشط|الصف المقلوب|حل المشكلات|التعلم التعاوني|العصف الذهني|خرائط المفاهيم|التعلم باللعب|التعليم المتمايز)/;
+      const varied=q=>types.filter(r=>r.test(q)).length>=2||strategy.test(q)&&/(?:متنوع|تنويع|متعدد|استراتيجيتين)/.test(q);
+      const differentiated=q=>actual(q)&&/(?:الفروق الفرديه|تمايز|متمايز|متدرجه الصعوبه|متدرج الصعوبه|مستويات مختلفه)/.test(q)&&/(?:مهام|انشطه|مجموعات|توزيع الطلاب|تقسيم الطلاب|مسارات)/.test(q);
+      const domain={
+       c_duties:/(?:الواجبات|المهام الوظيفيه|الدوام|المناوبه|الانتظار|الحصص|الحضور|التكليفات|العمل المدرسي)/,
+       c_parents:parents,c_strategies:strategy,c_improve_results:/(?:علاجي|علاجيه|متعثر|فجوه التعلم|دعم اضافي|مهارات مستهدفه|تحسين نتائج)/,
+       c_lesson_plan:/(?:خطه|خطط|تخطيط|تحضير|توزيع المنهج)/,
+       c_tech:/(?:تقني|رقمي|محاكاه|وسيل|منصه|مدرستي|اداه الكترونيه|شاشه)/,
+       c_environment:/(?:بيئه تعليميه|بيئه صفيه|بيئه الصف|ركن تعليمي|بيئه الفصل|الفروق الفرديه|انماط التعلم)/,
+       c_classroom_mgmt:/(?:اداره الصف|اداره صفيه|قواعد الصف|القواعد الصفيه|انضباط|سلوك|وقت الحصه|الانتقالات)/,
+       c_analysis:/(?:تحليل|نتائج|درجات|بيانات|تشخيص|فجوات|مستويات الطلاب)/,
+       c_assessment:/(?:تقويم|تقييم|اختبار|سلم تقدير|قوائم رصد|محك|بطاقه ملاحظه|تغذيه راجعه)/};
+      const special3={
+        c_duties:[q=>actual(q)&&domain.c_duties.test(q)&&/(?:الحصص|المناوبه|الانتظار|تكليف|الواجبات)/.test(q),q=>/(?:التزام المعلم|التزم المعلم|حضر المعلم|سجل حضور|سجل دوام)/.test(q)&&/(?:الجدول الدراسي|المواعيد|الوقت المحدد|دون تاخير|بالوقت)/.test(q)],
+        c_parents:[q=>actual(q)&&parents.test(q)&&/(?:تواصل|رسائل|اتصالات|اشعار)/.test(q)&&regular(q),q=>actual(q)&&parents.test(q)&&/(?:نتائج|درجات|تحصيل|مستوي|توصيات|معلومات واضحه)/.test(q)],
+        c_strategies:[q=>actual(q)&&varied(q),q=>actual(q)&&strategy.test(q)&&regular(q)],
+        c_improve_results:[q=>actual(q)&&/(?:نفذ|طبق|قدم|جلسات منفذه|تنفيذ فعلي)/.test(q)&&/(?:علاجي|علاجيه|متعثر|دعم اضافي)/.test(q),q=>domain.c_improve_results.test(q)&&/(?:هدف|اهداف|مستهدف)/.test(q)&&/(?:تحسين|رفع|اتقان|مهاره)/.test(q)],
+        c_lesson_plan:[q=>domain.c_lesson_plan.test(q)&&/(?:اهداف واضحه|اهداف محدده|نواتج قابله للقياس|اهداف قابله للقياس)/.test(q),q=>domain.c_lesson_plan.test(q)&&/(?:الفروق الفرديه|تمايز|مستويات مختلفه|متدرجه الصعوبه)/.test(q)&&/(?:انشطه|مهام|مسارات|بدائل)/.test(q),q=>domain.c_lesson_plan.test(q)&&/(?:توزيع المنهج|تغطيه المحتوي|توزيع المحتوي)/.test(q)&&/(?:الاسابيع|الفصل الدراسي|التسلسل الزمني)/.test(q)],
+        c_tech:[q=>actual(q)&&domain.c_tech.test(q)&&regular(q),q=>actual(q)&&domain.c_tech.test(q)&&/(?:لشرح|لتوضيح|لتدريس|لمحاكاه|هدف الدرس|المحتوي|المفهوم|نواتج التعلم)/.test(q)],
+        c_environment:[q=>actual(q)&&domain.c_environment.test(q)&&result(q)&&student.test(q),q=>differentiated(q)&&domain.c_environment.test(q)],
+        c_classroom_mgmt:[q=>actual(q)&&domain.c_classroom_mgmt.test(q)&&/(?:ضبط|تنظيم|وزع|ادار|تحسن)/.test(q)&&/(?:وقت|زمن|انتقالات|انضباط)/.test(q),q=>actual(q)&&/(?:وجه|توجيه|طبق|تطبيق|التزم)/.test(q)&&/(?:القواعد الصفيه|قواعد الصف|قواعد السلوك)/.test(q)],
+        c_analysis:[q=>actual(q)&&/(?:حلل|تحليل)/.test(q)&&/(?:نتائج|درجات)/.test(q)&&/(?:فجوات|مستويات|متعثري|نسب|مهاره)/.test(q),q=>actual(q)&&/(?:حلل|تحليل)/.test(q)&&/(?:اكسل|excel|لوحه مؤشرات|جدول بيانات|رسم بياني|ادوات تحليليه|منصه)/i.test(q)],
+        c_assessment:[q=>actual(q)&&/(?:سلم تقدير|قائمه رصد|اختبار تشخيصي|اختبار تحصيلي|تقويم ذاتي|تقويم ادائي|محك|بطاقه ملاحظه)/.test(q)&&/(?:محك|معيار|جدول مواصفات|مناسب|اسس علميه|قياس)/.test(q),q=>actual(q)&&domain.c_assessment.test(q)&&/(?:اهداف|نواتج التعلم|مخرجات التعلم|قياس اتقان|مهاره محدده)/.test(q)]
+      };
+      const isPlan=(level,index)=>expectedSemanticProof(c,level,index).includes('plan');
+      function baseline(p,i){
+        const q=p.q,req=reqs[3][i];
+        if(!domain[c.id]?.test(q))return false;
+        if(/منتظم|انتظام/.test(req)&&!regular(q))return false;
+        if(c.id==='c_improve_results'&&i===0&&!special3[c.id][i](q))return false;
+        if(c.id==='c_environment'&&i===0&&!special3[c.id][i](q))return false;
+        if(c.id==='c_assessment'&&i===0&&!special3[c.id][i](q))return false;
+        return !!(special3[c.id]?.[i]?.(q)||((actual(q)||isPlan(3,i+1))&&conditionEvidence(c,3,i,p.text)&&supportsCondition(req,p.text)));
+      }
+      function higher(p,level,i){
+        const q=p.q,req=reqs[level][i];
+        if(!domain[c.id]?.test(q))return false;
+        if(!actual(q)&&!isPlan(level,i+1)&&!/(?:تحسن|ارتفع|انخفض|اعتمدها|طبقها الزملاء)/.test(q))return false;
+        if(/منتظم|دوري|مستمرة/.test(req)&&!regular(q))return false;
+        if(level===5){
+          if(/أثر|تحسن/.test(req)&&!(measured(q)&&(!/مستدام/.test(req)||sustained(q))))return false;
+          if(/متبنى|متبناة/.test(req)&&!/(?:اعتمدها|اعتمده|تبناها|تبناه|طبقها الزملاء|طبقها المعلمون|عممها|عممه|استخدمها الزملاء)/.test(q))return false;
+          if(/مبادرات/.test(req)&&!/(?:نفذ المعلم مبادر|قاد المعلم مبادر|بادر المعلم|اطلق المعلم مبادر|مبادره منفذه)/.test(q))return false;
+        }
+        if(c.id==='c_strategies'&&level===4){
+          if(i===0)return actual(q)&&varied(q)&&result(q);
+          if(i===1)return differentiated(q);
+          if(i===2)return actual(q)&&peers.test(q)&&transfer.test(q);
+        }
+        if(level===4&&((c.id==='c_lesson_plan'&&i===3)||(c.id==='c_analysis'&&i===3)||(c.id==='c_assessment'&&i===3)))return actual(q)&&peers.test(q)&&transfer.test(q);
+        if(level===4&&c.id==='c_environment'&&i===1&&!/(?:تعاون الطلاب|تعاون المتعلمين|عمل الطلاب معا|شارك الطلاب في عمل جماعي|انجز الطلاب.*مشترك)/.test(q))return false;
+        if(level===4&&c.id==='c_tech'&&i===2&&!/(?:درب المعلم|قدم المعلم ورشه|قدم المعلم تدريبا|تدريب المعلم للزملاء)/.test(q))return false;
+        if(c.id==='c_tech'&&level===4&&i===0&&!result(q))return false;
+        if(c.id==='c_improve_results'&&level===4&&i===3&&!measured(q))return false;
+        if(c.id==='c_classroom_mgmt'&&level===4&&i===2&&!measured(q))return false;
+        if(c.id==='c_duties'&&level===4&&i===1&&!/(?:نفذ المعلم مبادر|بادر المعلم|قاد المعلم مبادر|اطلق المعلم مبادر|مبادره منفذه)/.test(q))return false;
+        if(c.id==='c_assessment'&&level===4&&i===1&&!/(?:تقدم|مستوي|اتقان|نتائج المتعلمين|نتائج الطلاب)/.test(q))return false;
+        return advancedConditionProof(c,level,i+1,p.text)||(c.id==='c_duties'&&level===4&&i===2&&peers.test(q)&&transfer.test(q)&&actual(q));
+      }
+      function cite(level,i,p,reviewOnly=false,why='',related=[]){
+        const req=reqs[level][i],out=/أثر|تحسن ملحوظ|تحسن مستدام|الحد من/.test(req);
+        return {level,index:i+1,file:p.file,quote:p.text,kind:out?'outcome':isPlan(level,i+1)&&!actual(p.q)?'plan':'practice',supported:true,typed:!reviewOnly,reviewOnly,requirement:req,explanation:why||'سند مباشر من القراءة المحفوظة لشرط: '+req,...(related.length?{related}: {})};
+      }
+      const levels=[3,4,5].map(level=>{
+        const candidates=reqs[level].map((_,i)=>facts.filter(p=>level===3?baseline(p,i):higher(p,level,i)).map(p=>cite(level,i,p)));
+        if(c.id==='c_strategies'&&level===3&&!candidates[0].length){
+          const applied=facts.filter(p=>actual(p.q)&&strategy.test(p.q));
+          const first=applied.find(p=>types.some(t=>t.test(p.q)));
+          const second=first&&applied.find(p=>p.file!==first.file&&types.some(t=>t.test(p.q)&&!t.test(first.q)));
+          if(first&&second)candidates[0].push(cite(3,0,first,false,'تنويع الاستراتيجيات مثبت من شاهدين مستقلين؛ لا يدل وحده على الانتظام أو الأثر.',[{file:second.file,quote:second.text}]));
+        }
+        const owners=new Map(),matched=new Map();
+        function match(i,seen){
+          for(const k of candidates[i]){
+            const key=normalizeArabic(k.quote);if(!key||seen.has(key))continue;seen.add(key);
+            const prev=owners.get(key);
+            if(prev===undefined||match(prev,seen)){owners.set(key,i);matched.set(i,k);return true;}
+          }
+          return false;
+        }
+        reqs[level].forEach((_,i)=>match(i,new Set()));
+        const checks=[...matched.values()].sort((x,y)=>x.index-y.index);
+        const missing=reqs[level].filter((_,i)=>!matched.has(i)),review=[];
+        if(c.id==='c_strategies'&&level===4&&!matched.has(0)){
+          const p=facts.find(p=>actual(p.q)&&varied(p.q));
+          if(p)review.push(cite(4,0,p,true,'تنوع فعلي في استراتيجيات التدريس؛ الفاعلية تحتاج ملاحظة أداء أو نتيجة فعلية، وليس عبارة الهدف فقط.'));
+        }
+        if(c.id==='c_environment'&&level===3&&!matched.has(1)){
+          const p=facts.find(p=>/تحليل انماط تعلم|تحليل الفروق الفرديه|تشخيص احتياجات المتعلمين/.test(p.q)&&/تدريس متمايز|التدريس المتمايز|انشطه متمايزه/.test(p.q));
+          if(p)review.push(cite(3,1,p,true,'تحليل الاحتياجات والتخطيط المتمايز موثق؛ التطبيق الصفي يحتاج تحققًا.'));
+        }
+        return {level,checks,missing,total:reqs[level].length,complete:!missing.length,review};
+      });
+      // Retain the existing independently tested numeric remedial verifier.
+      if(c.id==='c_improve_results'){
+        const verified=measuredRemedialAdvisory(a,c,null);
+        if(verified?.kind==='supported'&&verified.score>=3){
+          const l=levels.find(x=>x.level===verified.score);
+          for(const k of verified.checks||[])if(!l.checks.some(x=>x.index===k.index))l.checks.push({...k,typed:true,kind:k.index===4?'outcome':'practice'});
+          l.missing=reqs[l.level].filter((_,i)=>!l.checks.some(k=>k.index===i+1));l.complete=!l.missing.length;
+        }
+      }
+      const [three,four,five]=levels,s=currentSemanticAssessment(a,c);
+      const low=cachedLowAdvisory({workflowStatus:'draft'},a,c,null);
+      const conflict=!!s?.checks.some(k=>[1,2].includes(k.level)&&k.typed===true)||!!low;
+      const hasFacts=levels.some(l=>l.checks.length||l.review.length);
+      const fullyRead=a.results.every(r=>r?.ok===true&&r.visual===true);
+      const supported=fullyRead&&!conflict?(four.complete&&five.complete?five:four.complete?four:three.complete?three:null):null;
+      const candidate=!conflict&&four.checks.filter(k=>c.id!=='c_duties'||k.index>1).length>=2&&three.checks.length>=1?four:null;
+      return {levels,hasFacts,conflict,supported,candidate,providerProposal:s?.proposal??null,low};
+    }
+    function unifiedCompositeEstimate(a,c,allowDraft){
+      const proof=unifiedCompositeProof(a,c);if(!proof)return null;
+      const [three,four,five]=proof.levels;
+      const chosen=proof.supported||(allowDraft&&!proof.conflict?(proof.candidate||(three.checks.length?three:null)):null);
+      if(!chosen&&allowDraft&&proof.low&&!proof.hasFacts)return proof.low;
+      const focus=chosen||three,kind=proof.supported?'supported':chosen?'provisional':'none';
+      const parts=[];
+      if(focus.checks.length)parts.push('الشروط التي تؤيدها القراءات المحفوظة: '+focus.checks.map(k=>k.requirement).join('، ')+'.');
+      if(focus.missing.length)parts.push('ما يحتاج تحققًا: '+focus.missing.join('، ')+'.');
+      if(chosen?.level!==4&&four.checks.length)parts.push('مؤشرات المستوى الرابع المثبتة: '+four.checks.map(k=>k.requirement).join('، ')+'.');
+      for(const r of [...three.review,...four.review])parts.push(r.explanation);
+      if(proof.conflict)parts.push('توجد ملاحظات أداء متعارضة تحتاج مراجعة بشرية.');
+      if(!proof.hasFacts)parts.push('لا يوجد سند إيجابي محدد؛ لا يُفترض قصور أو درجة افتراضية.');
+      if(chosen)parts.push(kind==='supported'?'تقدير استرشادي موثق؛ القرار النهائي بعد المراجعة مع المعلم.':'تقدير أولي للمناقشة لا يعني اكتمال المستوى.');
+      const files=new Set(focus.checks.flatMap(k=>[k.file,...(k.related||[]).map(x=>x.file)])).size;
+      return {score:chosen?.level??null,kind,reason:parts.join(' '),checks:focus.checks,missing:focus.missing,practice:focus.checks[0]||null,confidence:kind==='supported'?(files>1?90:60):null,compositeAll:true,semantic:true,responseState:proof.hasFacts?'grounded':'no_evidence'};
+    }
     function recordAdvisory(rec,a,c){
       if(useLegacyAdvisory(rec))return legacyAdvisory(a,c);
       if(combinedPLCPolicy(rec)&&c.id==='c_plc')return currentAnalysis(rec,c)===a?plcCompositeEstimate(a,c,false):null;
+      if(combinedAllPolicy(rec))return currentAnalysis(rec,c)===a?unifiedCompositeEstimate(a,c,false):null;
       const original=advisory(a,c,strictAdvisoryPolicy(rec));
       if(useVersionFive(rec))return original;
       const base=measuredRemedialAdvisory(a,c,original);
@@ -1862,10 +2020,10 @@
       if(!files.length)return {...base,status:'no_evidence'};
       if(!a||currentAnalysis(rec,c)!==a)return {...base,status:'stale'};
       if(!a.results.some(x=>x?.ok===true&&x.visual===true))return {...base,status:'not_read'};
-      const composite=combinedPLCPolicy(rec)&&c.id==='c_plc';
-      const proof=composite?plcCompositeProof(a,c):fairnessProof(a,c,strictAdvisoryPolicy(rec));
+      const plc=combinedPLCPolicy(rec)&&c.id==='c_plc',composite=plc||combinedAllPolicy(rec);
+      const proof=plc?plcCompositeProof(a,c):composite?unifiedCompositeProof(a,c):fairnessProof(a,c,strictAdvisoryPolicy(rec));
       if(!proof)return {...base,status:'no_semantic'};
-      const levels=proof.levels.filter(l=>l.level>=4).map(l=>({level:l.level,verified:l.checks.length,total:l.total,missing:l.missing,complete:l.complete,verifiedRequirements:l.checks.map(k=>SCORE_REQUIREMENTS[c.id][l.level][k.index-1]),advanced:l.checks.filter(k=>l.level!==4||c.id!=='c_duties'||k.index>1).length,...(composite?{discussionRequirements:(l.review||[]).map(k=>k.explanation)}:{})}));
+      const levels=proof.levels.filter(l=>l.level>=4).map(l=>({level:l.level,verified:l.checks.length,total:l.total,missing:l.missing,complete:l.complete,verifiedRequirements:l.checks.map(k=>SCORE_REQUIREMENTS[c.id][l.level][k.index-1]),advanced:l.checks.filter(k=>l.level!==4||c.id!=='c_duties'||k.index>1).length,...(composite?{discussionRequirements:(l.review||[]).map(k=>k.explanation),sourceReferences:l.checks.map(k=>({requirement:k.requirement,files:[...new Set([k.file,...(k.related||[]).map(x=>x.file)])]}))}:{})}));
       // A supported grade is preserved. Opportunities are separately marked,
       // including single validated higher-level indicators for discussion only.
       const opportunity=!proof.conflict?levels.filter(l=>l.level>(score??0)&&(strictAdvisoryPolicy(rec)?(l.advanced>0||l.discussionRequirements?.length>0):l.verified>0)).at(-1)?.level??null:null;
@@ -1882,6 +2040,10 @@
       if(advisoryReadOnly(rec)||hasReportSignatures(rec)||!a?.results?.some(x=>x.ok&&x.visual))return null;
       if(combinedPLCPolicy(rec)&&c.id==='c_plc'){
         const next=currentAnalysis(rec,c)===a?plcCompositeEstimate(a,c,true):null;
+        return next?.kind==='provisional'?next:null;
+      }
+      if(combinedAllPolicy(rec)){
+        const next=currentAnalysis(rec,c)===a?unifiedCompositeEstimate(a,c,true):null;
         return next?.kind==='provisional'?next:null;
       }
       const confirmed=recordAdvisory(rec,a,c);
@@ -1992,7 +2154,7 @@
     function displayAdvisory(rec,a,c){
       const confirmed=recordAdvisory(rec,a,c);
       const draft=provisionalAdvisory(rec,a,c);
-      if(draft?.compositePLC)return draft;
+      if(draft?.compositePLC||draft?.compositeAll||combinedAllPolicy(rec)&&draft?.cachedLow)return draft;
       if(!draft)return cachedLowAdvisory(rec,a,c,confirmed)||(confirmed?.score==null?partialConfirmedAdvisory(rec,a,c):null)||confirmed;
       return {...confirmed,...draft,reason:'تقدير أولي من ممارسة موثقة، لا يثبت اكتمال المستوى: '+draft.reason+(draft.missing?.length?' • يحتاج تحققًا: '+draft.missing.join('، '):'')};
     }
@@ -3612,7 +3774,7 @@
       if(advisoryReadOnly(r)||r.workflowStatus==='submitted')return [];
       return TEACHER_CRITERIA.flatMap(c=>{
         const a=currentAnalysis(r,c),old=currentSemanticAssessment(a,c);
-        if(combinedPLCPolicy(r)&&c.id==='c_plc')return [];
+        if(combinedAllPolicy(r)||combinedPLCPolicy(r)&&c.id==='c_plc')return [];
         if(a&&old?.version!==8&&compositeEvidence(c,a.results)&&displayAdvisory(r,a,c)?.score==null){
           const next=materializeSemanticAssessmentV8(c,old||{},a.results);
           if(next?.version===8&&semanticRubricAdvisory({...a,semanticAssessment:next},c)?.kind==='provisional')return [{c,a,next}];
@@ -4849,12 +5011,12 @@
                   ${adv?.score&&adv.kind==='supported'?`<span class="font-bold">مؤشر سند التحليل: ${adv.confidence}%</span>`:''}
                 </div>
                 ${adv?.score&&adv.kind==='supported'?`<div class="h-2 bg-slate-200 rounded mb-2"><div class="h-2 rounded ${adv.confidence>=70?'bg-emerald-500':'bg-amber-500'}" style="width:${adv.confidence}%"></div></div>`:''}
-                ${!(adv?.compositePLC&&adv.responseState==='grounded')&&currentSemanticAssessment(ai,c)?.responseState==='unverified'?`<div class="bg-amber-50 border border-amber-300 rounded px-2 py-1 mb-2">وصلت استجابة مزود التقدير، لكن السند المقترح يحتاج مراجعة بشرية. لا حاجة لإعادة طلب التقدير لمجرد هذا التنبيه.</div>`:''}
-                ${!(adv?.compositePLC&&adv.responseState==='grounded')&&ai.semanticFailure?.sourceKey===semanticSourceKey(ai.results)?`<div class="bg-amber-50 border border-amber-300 rounded px-2 py-1 mb-2">تعذر التقدير: ${escapeHtml(ai.semanticFailure.message)}. لا يلزم إعادة قراءة الملفات؛ استكمل التقدير الموحد فقط.</div>`:''}
+                ${!((adv?.compositePLC||adv?.compositeAll)&&adv.responseState==='grounded')&&currentSemanticAssessment(ai,c)?.responseState==='unverified'?`<div class="bg-amber-50 border border-amber-300 rounded px-2 py-1 mb-2">وصلت استجابة مزود التقدير، لكن السند المقترح يحتاج مراجعة بشرية. لا حاجة لإعادة طلب التقدير لمجرد هذا التنبيه.</div>`:''}
+                ${!((adv?.compositePLC||adv?.compositeAll)&&adv.responseState==='grounded')&&ai.semanticFailure?.sourceKey===semanticSourceKey(ai.results)?`<div class="bg-amber-50 border border-amber-300 rounded px-2 py-1 mb-2">تعذر التقدير: ${escapeHtml(ai.semanticFailure.message)}. لا يلزم إعادة قراءة الملفات؛ استكمل التقدير الموحد فقط.</div>`:''}
                 <div class="font-bold">مبرر الاقتراح: ${escapeHtml(adv?.reason||'لا تتوافر ملاحظات كافية لتحديد مستوى استرشادي؛ لا تُسجل درجة صفر أو درجة منخفضة تلقائيًا.')}</div>
                 ${FairnessUI.details(fair)}
                 ${adv?.practice?`<div class="mt-1 text-slate-700">الممارسة الموثقة للتقدير الحالي • ${escapeHtml(ai.results?.[adv.practice.file-1]?.name||'الشاهد')}: «${escapeHtml(adv.practice.quote)}»</div>`:''}
-                ${adv?.checks?.length?`<div class="mt-2 border-t pt-2 font-semibold">${adv.kind==='supported'?'متطلبات المستوى المدعومة':'الأدلة المستند إليها التقدير الأولي'}</div>${adv.checks.map(k=>`<div class="mt-1">• ${escapeHtml(k.requirement)} — ${escapeHtml(ai.results?.[k.file-1]?.name||'الشاهد')}<div class="text-slate-600">«${escapeHtml(k.quote)}»</div>${k.explanation?`<div class="text-slate-700">${escapeHtml(k.explanation)}</div>`:''}</div>`).join('')}`:''}
+                ${adv?.checks?.length?`<div class="mt-2 border-t pt-2 font-semibold">${adv.kind==='supported'?'متطلبات المستوى المدعومة':'الأدلة المستند إليها التقدير الأولي'}</div>${adv.checks.map(k=>`<div class="mt-1">• ${escapeHtml(k.requirement)} — ${escapeHtml(ai.results?.[k.file-1]?.name||'الشاهد')}<div class="text-slate-600">«${escapeHtml(k.quote)}»</div>${(k.related||[]).map(x=>`<div class="mt-1 text-slate-600">شاهد مكمل: ${escapeHtml(ai.results?.[x.file-1]?.name||"الشاهد")} — «${escapeHtml(x.quote)}»</div>`).join("")}${k.explanation?`<div class="text-slate-700">${escapeHtml(k.explanation)}</div>`:''}</div>`).join('')}`:''}
                 <details class="mt-2"><summary class="cursor-pointer font-bold text-indigo-900">عرض تفاصيل قراءة الشواهد</summary><div class="mt-2 whitespace-pre-wrap">${escapeHtml(ai.summary.split('\n\nمبرر الدرجة الاسترشادية:')[0])}</div></details>
               </div>
             ` : ''}
