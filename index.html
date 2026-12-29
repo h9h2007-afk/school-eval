@@ -534,7 +534,7 @@
   <script src="/evidence-incremental.js"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.101.0-context-language';
+    const BUILD_VERSION = 'v2.102.0-growth-impact';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -4665,12 +4665,17 @@
     }
 
     // Tracking is kept separate from the review form and official evaluation data.
-    let growthView=null,growthBusy=false,growthMessage='',growthDashboard=null,growthDashboardBusy=false,growthDashboardOpen=false;
+    let growthView=null,growthBusy=false,growthMessage='',growthDashboard=null,growthDashboardBusy=false,growthDashboardOpen=false,growthObjectiveFocus=null;
     const GROWTH_METHODS=[['practice','٧٠٪ — الممارسة'],['peer','٢٠٪ — التعلم مع الآخرين'],['training','١٠٪ — التدريب']];
     const GROWTH_STATUS={pending:'لم يبدأ',doing:'قيد التنفيذ',done:'مكتمل'};
     const GROWTH_IMPACT={unmeasured:'لم يُقس الأثر وصفيًا',observed:'أثر موثق وصفيًا',followup:'يحتاج دعمًا ومتابعة'};
     function growthContext(){const r=state.currentTeacher;return r?.waedTeacherId&&batchRecordInScope(r)&&(!r.stage||r.stage==='midyear')?JSON.stringify([state.cloud.token,r.id,r.academicYear]):'';}
-    function growthRedraw(){if(state.activeTab==='idp')renderActiveTab();}
+    function growthRedraw(){if(state.activeTab!=='idp')return;renderActiveTab();
+      const f=growthObjectiveFocus;if(!f||growthBusy)return;
+      growthObjectiveFocus=null;
+      if(f.context!==growthContext()||growthView?.context!==f.context||!growthView?.progress?.plan?.some(q=>q.id===f.id))return;
+      const card=document.getElementById('growth-'+f.id);if(card){card.open=true;card.scrollIntoView({block:'start',behavior:'smooth'});}
+    }
     function growthOptions(options,selected){return Object.entries(options).map(([v,label])=>'<option value="'+escapeHtml(v)+'" '+(v===selected?'selected':'')+'>'+escapeHtml(label)+'</option>').join('');}
     function growthDate(value){return value?ministryPlanDate(value):'غير موثق';}
     async function loadProfessionalProgress(){
@@ -4800,7 +4805,7 @@
           if(!local){showToast('جارٍ سحب السجل السحابي المخوّل…','info');await cloudPullAll();if(state.activeTab!=='growth-leadership'||!batchScopeReady()||d.scopeKey!==currentGrowthDashboardScope())return;local=find();}
           if(!local)return showToast('تعذر مطابقة سجل الخطة المخوّل؛ حدّث البيانات.','warn');
           if(state.currentTeacher.id!==local.id)loadTeacherFromRoster(local.id);
-          if(state.currentTeacher.id===local.id)switchTab('idp');
+          if(state.currentTeacher.id===local.id){const id=button.dataset.growthObjective;growthObjectiveFocus=id&&row.objectives?.some(o=>o.id===id)?{id,context:growthContext()}:null;switchTab('idp');}
         }finally{guidedOpening=false;button.disabled=false;}
       }));
       return '';
