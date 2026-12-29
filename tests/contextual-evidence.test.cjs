@@ -1,5 +1,5 @@
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path'),assert=require('node:assert/strict'),test=require('node:test'),Module=require('node:module');
-const root=path.join(__dirname,'..'),extra='\n;globalThis.contextTest={contextualPractice,contextualPolicy,facetPolicy,facetDeniesActual,currentAdvisoryPolicy,displayAdvisory,fairnessAudit};';
+const root=path.join(__dirname,'..'),extra='\n;globalThis.contextTest={contextualPractice,contextualPolicy,facetPolicy,facetDeniesActual,environmentPolicy,environmentMediaPractice,currentAdvisoryPolicy,displayAdvisory,fairnessAudit};';
 const f=path.join(root,'lib/advisory-engine.cjs'),m=new Module(f,module);m.filename=f;m.paths=module.paths;m._compile(fs.readFileSync(f,'utf8')+extra,f);
 const server=globalThis.contextTest,html=fs.readFileSync(path.join(root,'index.html'),'utf8');
 const browser=vm.createContext({console,Intl,URL,Date,setTimeout,clearTimeout,setInterval:()=>0,clearInterval(){},window:{addEventListener(){}},document:{addEventListener(){},getElementById:()=>null},localStorage:{setItem(){},getItem(){return null}},fetch:()=>{throw Error('no network')}});
@@ -55,7 +55,7 @@ for(const [side,e] of [['server',server],['browser',browser.contextTest]]){
   for(const opts of [{workflowStatus:'approved',advisoryPolicyVersion:13},{workflowStatus:'submitted',advisoryPolicyVersion:13},{reportSignatures:{teacher:{name:'fiction'}},advisoryPolicyVersion:13},{reviewSession:{acknowledged:true},advisoryPolicyVersion:13}]){
    const {c,a,rec}=setup('c_improve_results',[examples.c_improve_results],opts);assert.equal(e.currentAdvisoryPolicy(rec).advisoryPolicyVersion,13);assert.equal(e.contextualPolicy(rec),false);assert.equal(e.displayAdvisory(rec,a,c)?.score??null,null);
   }
-  assert.equal(e.currentAdvisoryPolicy({workflowStatus:'draft',advisoryPolicyVersion:13}).advisoryPolicyVersion,15);
+  assert.equal(e.currentAdvisoryPolicy({workflowStatus:'draft',advisoryPolicyVersion:13}).advisoryPolicyVersion,16);
  });
  test(side+' duplicate summaries, failed reads, stale attachment and explicit conflict',()=>{
   const {c,a,rec}=setup('c_tech',[examples.c_tech,examples.c_tech]);assert.equal(e.contextualPractice(a,c).length,1);
@@ -96,6 +96,40 @@ for(const [side,e] of [['server',server],['browser',browser.contextTest]]){
     for(const opts of [{workflowStatus:'approved'},{workflowStatus:'submitted'},{reportSignatures:{teacher:{name:'fiction'}}},{reviewSession:{acknowledged:true}}]){
       const {c,a,rec}=setup('c_tech',['يوضح التقرير استخدام المعلم منصة Padlet للتعلم النشط.'],{...opts,advisoryPolicyVersion:14});
       assert.equal(e.facetPolicy(rec),false);assert.equal(e.currentAdvisoryPolicy(rec).advisoryPolicyVersion,14);assert.equal(e.displayAdvisory(rec,a,c)?.score??null,null);
+    }
+  });
+}
+
+for(const [side,e] of [['server',server],['browser',browser.contextTest]]){
+  const supportive='يوثق التقرير استخدام مواد تعليمية متنوعة مثل صور ومقاطع مرئية وعروض تقديمية لدعم فهم الطلاب ومراعاة الفروق الفردية وتقديم تغذية راجعة، لا يثبت الشاهد أثرًا مستدامًا أو مبادرات مدرسية.';
+  test(side+' learning-supportive multimedia practice is retained even if the sentence omits the teacher noun',()=>{
+    const {c,a,rec}=setup('c_environment',[supportive,'يوضح تقرير المعلم تحليل أنماط تعلم الطلاب وذكر إجراءات تدريس متباينة وفق الاحتياجات.']);
+    const before=JSON.stringify(rec),p=e.environmentMediaPractice(a,c),g=e.displayAdvisory(rec,a,c);
+    assert.equal(p.length,1);assert.equal(p[0].file,1);assert.equal(p[0].supported,false);assert.equal(p[0].reviewOnly,true);
+    assert.equal(g.score,3);assert.equal(g.kind,'provisional');assert.equal(g.confidence,null);assert.equal(e.fairnessAudit(rec,a,c,g).opportunity,null);
+    assert.equal(JSON.stringify(rec),before);
+  });
+  test(side+' diagnostics or descriptions, unimplemented plans and other teachers cannot replace classroom practice',()=>{
+    for(const summary of [
+      'يوضح التقرير استخدام استبيان لقياس أنماط تعلم الطلاب وتصنيفهم وذكر مواد تعليمية متنوعة لدعم فهم الطلاب مثل الصور.',
+      'يوضح التقرير خطة لاستخدام وسائل تعليمية متنوعة مثل الفيديو لدعم فهم الطلاب ومراعاة الفروق الفردية.',
+      'يوضح التقرير استخدام مواد تعليمية مختلفة مع الطلاب لدى معلم آخر لدعم فهم الطلاب وعروض تقديمية.',
+      'يوضح التقرير كيفية استخدام مواد تعليمية متنوعة مثل الصور لدعم فهم الطلاب.',
+      'يوثق التقرير استخدام الطلاب وسائل تعليمية متنوعة مثل الفيديو لدعم فهم الطلاب دون بيان ممارسة المعلم.',
+      'يوضح التقرير استخدام مواد تعليمية متنوعة لتعزيز فهم الطلاب مثل الصور. لا يثبت الشاهد الاستخدام الفعلي.',
+      supportive+' لا يثبت التقرير استخدام المصادر مع الطلاب.'
+    ]){const {c,a}=setup('c_environment',[summary]);assert.equal(e.environmentMediaPractice(a,c).length,0,summary);}
+  });
+  test(side+' environment evidence is not counted under a different criterion and unread/changed files cannot receive a recommendation',()=>{
+    const {c,a,rec}=setup('c_environment',[supportive,supportive]);assert.equal(e.environmentMediaPractice(a,c).length,1);
+    assert.equal(e.environmentMediaPractice(a,{id:'c_tech'}).length,0);
+    a.results[0].ok=false;a.results[1].visual=false;assert.equal(e.environmentMediaPractice(a,c).length,0);
+    a.results[0].ok=true;a.results[1].visual=true;rec.attachments[c.id][0].name='changed';assert.equal(e.displayAdvisory(rec,a,c),null);
+  });
+  test(side+' signed, submitted and approved records retain historical policy 15',()=>{
+    for(const opts of [{workflowStatus:'approved'},{workflowStatus:'submitted'},{reportSignatures:{teacher:{name:'fiction'}}},{reviewSession:{acknowledged:true}}]){
+      const {c,a,rec}=setup('c_environment',[supportive],{...opts,advisoryPolicyVersion:15});
+      assert.equal(e.environmentPolicy(rec),false);assert.equal(e.currentAdvisoryPolicy(rec).advisoryPolicyVersion,15);assert.equal(e.displayAdvisory(rec,a,c)?.score??null,null);
     }
   });
 }
