@@ -534,7 +534,7 @@
   <script src="/evidence-incremental.js"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.97.0-fairness-worklist';
+    const BUILD_VERSION = 'v2.98.0-fairness-precision';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -952,7 +952,7 @@
       if(/مبادر/.test(req))return initiative.test(q)&&act.test(q)&&/(?:جماعي|مدرسي|المدرسه|الزملاء|المعلمين|قرارات)/.test(q);
       return false;
     }
-    function strictAdvisoryPolicy(rec){return !frozenAdvisory(rec)||[10,11,12,13,14,15,16].includes(rec?.advisoryPolicyVersion);}
+    function strictAdvisoryPolicy(rec){return !frozenAdvisory(rec)||[10,11,12,13,14,15,16,17].includes(rec?.advisoryPolicyVersion);}
     function validateAudit(c,result,evidence,strict=false){
       const requirements=SCORE_REQUIREMENTS[c.id]||{};
       const checks=Array.isArray(result?.checks)?[...result.checks]:[];
@@ -1678,12 +1678,12 @@
     }
     function hasReportSignatures(rec){return Object.values(rec?.reportSignatures||{}).some(Boolean);}
     function frozenAdvisory(rec){return rec?.workflowStatus==='approved'||isLocalArchived(rec)||hasReportSignatures(rec);}
-    function useLegacyAdvisory(rec){return ![5,6,7,8,9,10,11,12,13,14,15,16].includes(rec?.advisoryPolicyVersion)&&frozenAdvisory(rec);}
+    function useLegacyAdvisory(rec){return ![5,6,7,8,9,10,11,12,13,14,15,16,17].includes(rec?.advisoryPolicyVersion)&&frozenAdvisory(rec);}
     function useVersionFive(rec){return rec?.advisoryPolicyVersion===5&&frozenAdvisory(rec);}
     function useVersionSix(rec){return rec?.advisoryPolicyVersion===6&&frozenAdvisory(rec);}
     function useVersionSeven(rec){return rec?.advisoryPolicyVersion===7&&frozenAdvisory(rec);}
     function useVersionEight(rec){return rec?.advisoryPolicyVersion===8&&frozenAdvisory(rec);}
-    function currentAdvisoryPolicy(rec){return useLegacyAdvisory(rec)?{}:useVersionFive(rec)?{advisoryPolicyVersion:5}:useVersionSix(rec)?{advisoryPolicyVersion:6}:useVersionSeven(rec)?{advisoryPolicyVersion:7}:useVersionEight(rec)?{advisoryPolicyVersion:8}:environmentPolicy(rec)?{advisoryPolicyVersion:16}:facetPolicy(rec)?{advisoryPolicyVersion:15}:contextualPolicy(rec)?{advisoryPolicyVersion:14}:cumulativePolicy(rec)?{advisoryPolicyVersion:13}:combinedAllPolicy(rec)?{advisoryPolicyVersion:12}:combinedPLCPolicy(rec)?{advisoryPolicyVersion:11}:strictAdvisoryPolicy(rec)?{advisoryPolicyVersion:10}:{advisoryPolicyVersion:9};}
+    function currentAdvisoryPolicy(rec){return useLegacyAdvisory(rec)?{}:useVersionFive(rec)?{advisoryPolicyVersion:5}:useVersionSix(rec)?{advisoryPolicyVersion:6}:useVersionSeven(rec)?{advisoryPolicyVersion:7}:useVersionEight(rec)?{advisoryPolicyVersion:8}:precisionPLCPolicy(rec)?{advisoryPolicyVersion:17}:environmentPolicy(rec)?{advisoryPolicyVersion:16}:facetPolicy(rec)?{advisoryPolicyVersion:15}:contextualPolicy(rec)?{advisoryPolicyVersion:14}:cumulativePolicy(rec)?{advisoryPolicyVersion:13}:combinedAllPolicy(rec)?{advisoryPolicyVersion:12}:combinedPLCPolicy(rec)?{advisoryPolicyVersion:11}:strictAdvisoryPolicy(rec)?{advisoryPolicyVersion:10}:{advisoryPolicyVersion:9};}
     // A documented intervention can support separate rubric conditions through different
     // concrete facts within the same read report. A mere plan or unmeasured activity
     // cannot prove execution or improvement. This supplements the generic matcher
@@ -1744,9 +1744,9 @@
     // A provider's explanation, filename, duplicated report or absence of
     // documentation is not evidence of a role, repetition or performance gap.
     function combinedPLCPolicy(rec){
-      return [11,12,13,14,15,16].includes(rec?.advisoryPolicyVersion)||(!frozenAdvisory(rec)&&rec?.workflowStatus!=='submitted'&&rec?.reviewSession?.acknowledged!==true);
+      return [11,12,13,14,15,16,17].includes(rec?.advisoryPolicyVersion)||(!frozenAdvisory(rec)&&rec?.workflowStatus!=='submitted'&&rec?.reviewSession?.acknowledged!==true);
     }
-    function plcCompositeProof(a,c){
+    function plcCompositeProof(a,c,expanded=false){
       if(c.id!=='c_plc'||!Array.isArray(a?.results)||!a.results.some(r=>r?.ok===true&&r.visual===true))return null;
       // Whole positive sentences preserve attribution; comma fragments must not
       // detach a claim from a negation or make another teacher's action ours.
@@ -1778,7 +1778,15 @@
       const shared=q=>teacher.test(q)&&peers.test(q)&&!intended.test(q)&&/(?:حل(?:ا)? مشترك|حلول(?:ا)? مشتركه|معالجه مشتركه|اجراءات علاجيه مشتركه|خطه مشتركه لمعالجه)/.test(q)&&/(?:توصل المعلم|اتفق المعلم|اعد المعلم|صمم المعلم|نفذ المعلم|طبق المعلم|شارك المعلم في تنفيذ|تم تنفيذ)/.test(q);
       const innovative=q=>teacher.test(q)&&peers.test(q)&&/(?:قاد المعلم|ابتكر المعلم|صمم المعلم|طور المعلم)/.test(q)&&/(?:مبادره|اداه|نموذج)/.test(q)&&/(?:مبتكر|جديد|ابتكر|طور)/.test(q)&&/(?:اعتمدها|اعتمد الاداه|تبناها|تبني|طبقها الزملاء|عممها)/.test(q);
       const impact=q=>teacher.test(q)&&peers.test(q)&&/(?:نقل المعلم اثر|اثر مشاركه المعلم|اثر تدريب المعلم|قياس اثر نقل الخبر)/.test(q)&&/(?:قياس|مقارنه|مؤشر|نتائج موثقه)/.test(q)&&/(?:تحسن|ارتفع|انخفض|تغير موثق)/.test(q);
-      const rules={3:[[regular,'مشاركة مهنية منتظمة موثقة.'],[exchanged,'تعاون وتبادل معرفة مثبت في الممارسة المهنية.']],4:[[organized,'تنظيم أو قيادة نشاط مهني بالفعل.'],[transferred,'نقل الخبرات إلى الزملاء موثق، وليس مجرد حضور برنامج.'],[shared,'إعداد أو تنفيذ حل مشترك محدد مع الزملاء.']],5:[[innovative,'قيادة مبادرة أو أداة مبتكرة تبناها الزملاء.'],[impact,'نقل أثر المشاركة مع نتيجة مقاسة.']]};
+      const explicitRepeat=q=>expanded&&teacher.test(q)&&participates.test(q)&&professional.test(q)&&!external.test(q)&&!/(?:مره واحده|لقاء واحد|جلسه واحده|غير منتظم|متقطع)/.test(q)&&/(?:اسبوعي|شهري|دوري|منتظم)/.test(q)&&/(?:خلال (?:عده|عدة|[٢-٩2-9]) (?:اسابيع|اشهر|لقاءات)|علي مدار (?:عده|عدة|[٢-٩2-9]) (?:اسابيع|اشهر|لقاءات))/.test(q);
+      const explicitExchange=q=>expanded&&teacher.test(q)&&peers.test(q)&&!external.test(q)&&!intended.test(q)&&/(?:قدم المعلم|تبادل المعلم|شارك المعلم|تعاون المعلم)/.test(q)&&/(?:تبادل (?:الادوات والمعرفه|الادوات والخبرات|الممارسات والمعرفه)|تبادل (?:معارف|خبرات) (?:مع|بين))/.test(q);
+      const explicitTransfer=q=>expanded&&teacher.test(q)&&peers.test(q)&&!external.test(q)&&!intended.test(q)&&/(?:قدم المعلم (?:للزملاء|لزملائه)|شارك المعلم (?:مع الزملاء|زملاءه))/.test(q)&&/(?:نقل خبراته|نقل ممارساته|شارك خبراته|شارك ممارساته)/.test(q);
+      const explicitImpact=q=>{
+        if(!expanded||!teacher.test(q)||!peers.test(q)||external.test(q)||intended.test(q)||!/(?:قياس اثر مبادره المعلم|قياس نتائج مبادره المعلم|قياس اثر تدريب المعلم)/.test(q)||!/(?:تحسن|ارتفع|ارتفاع)/.test(q)||/(?:لم يتحسن|لا تحسن|دون تحسن|انخفض|انخفاض|تراجع)/.test(q))return false;
+        const values=q.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).match(/من (\d+(?:[.,]\d+)?)\s*[%٪]?\s+(?:الي|الى) (\d+(?:[.,]\d+)?)/);
+        return !!values&&Number(values[2].replace(',','.'))>Number(values[1].replace(',','.'));
+      };
+      const rules={3:[[(q)=>regular(q)||explicitRepeat(q),'مشاركة مهنية منتظمة موثقة.'],[(q)=>exchanged(q)||explicitExchange(q),'تعاون وتبادل معرفة مثبت في الممارسة المهنية.']],4:[[organized,'تنظيم أو قيادة نشاط مهني بالفعل.'],[(q)=>transferred(q)||explicitTransfer(q),'نقل الخبرات إلى الزملاء موثق، وليس مجرد حضور برنامج.'],[shared,'إعداد أو تنفيذ حل مشترك محدد مع الزملاء.']],5:[[innovative,'قيادة مبادرة أو أداة مبتكرة تبناها الزملاء.'],[(q)=>impact(q)||explicitImpact(q),'نقل أثر المشاركة مع نتيجة مقاسة.']]};
       const citation=(level,index,p,explanation,reviewOnly=false)=>({level,index,file:p.file,quote:p.text,kind:level===5&&index===2?'outcome':'practice',typed:!reviewOnly,reviewOnly,supported:true,explanation,requirement:SCORE_REQUIREMENTS.c_plc[level][index-1]});
       const levels=[3,4,5].map(level=>{
         const reqs=SCORE_REQUIREMENTS.c_plc[level],candidates=rules[level].map(([rule,why],i)=>facts.filter(p=>rule(p.q)).map(p=>citation(level,i+1,p,why)));
@@ -1814,8 +1822,8 @@
       const candidate=!conflict&&four.checks.length>=2&&three.checks.length>=1?four:null;
       return {levels,conflict,hasFacts,supported,candidate,providerProposal:s?.proposal??null};
     }
-    function plcCompositeEstimate(a,c,allowDraft){
-      const proof=plcCompositeProof(a,c);if(!proof)return null;
+    function plcCompositeEstimate(a,c,allowDraft,expanded=false){
+      const proof=plcCompositeProof(a,c,expanded);if(!proof)return null;
       const [three,four]=proof.levels;
       const chosen=proof.supported||(allowDraft&&!proof.conflict?(proof.candidate||(three.checks.length?three:null)):null);
       const focus=chosen||three,score=chosen?.level??null,kind=proof.supported?'supported':chosen?'provisional':'none';
@@ -1830,17 +1838,17 @@
       if(!sentences.length)sentences.push('لا يوجد سند إيجابي محدد لشروط العنصر في القراءات المحفوظة.');
       if(score!==null)sentences.push(kind==='supported'?'الشروط موثقة استرشاديًا، وتبقى المراجعة قبل الاعتماد.':'التقدير أولي للمناقشة وليس اعتمادًا للمستوى.');
       const files=new Set(focus.checks.map(k=>k.file)).size;
-      return {score,kind,reason:sentences.join(' '),checks:focus.checks,missing:focus.missing,practice:focus.checks[0]||null,confidence:kind==='supported'?(files>1?90:60):null,compositePLC:true,semantic:true,responseState:proof.hasFacts?'grounded':'no_evidence'};
+      return {score,kind,reason:sentences.join(' '),checks:focus.checks,missing:focus.missing,practice:focus.checks[0]||null,confidence:kind==='supported'?(files>1?90:60):null,compositePLC:true,semantic:true,...(expanded&&kind==='provisional'&&score===4&&Number.isInteger(proof.providerProposal)&&proof.providerProposal<4?{fairnessPreliminary:true}:{}),responseState:proof.hasFacts?'grounded':'no_evidence'};
     }
     // Policy 12: evaluate independent, positive facts from ALL matching saved
     // readings. The provider's conclusion is not considered a factual source.
     function combinedAllPolicy(rec){
-      return [12,13,14,15,16].includes(rec?.advisoryPolicyVersion)||(!frozenAdvisory(rec)&&rec?.workflowStatus!=='submitted'&&rec?.reviewSession?.acknowledged!==true);
+      return [12,13,14,15,16,17].includes(rec?.advisoryPolicyVersion)||(!frozenAdvisory(rec)&&rec?.workflowStatus!=='submitted'&&rec?.reviewSession?.acknowledged!==true);
     }
-    function unifiedCompositeProof(a,c){
+    function unifiedCompositeProof(a,c,expandedPLC=false){
       const reqs=SCORE_REQUIREMENTS[c.id];
       if(!reqs||!Array.isArray(a?.results)||!a.results.some(r=>r?.ok===true&&r.visual===true))return null;
-      if(c.id==='c_plc')return plcCompositeProof(a,c);
+      if(c.id==='c_plc')return plcCompositeProof(a,c,expandedPLC);
       const facts=[];
       const uncertain=/(?:لم (?:ينفذ|يطبق|يستخدم|يشارك|يقدم|يحقق|يتم|يثبت|يتحقق|يوثق|يحضر|يحلل)|لا (?:يثبت|تثبت|يوجد|يقدم|يستخدم|ينفذ|يمكن|يحقق|يكفي)|غير (?:موثق|منفذ|مطبق|مثبت|مؤكد)|دون (?:تنفيذ|توثيق|دليل|قياس)|مقترح|مقترحه|سوف|سيتم|يعتزم|يخطط|مزمع|ينبغي|يفترض|نموذج فارغ|مثال افتراضي)/;
       a.results.forEach((row,i)=>{
@@ -1994,7 +2002,7 @@
     // Never convert a plan, a filename, an intended outcome or a mere count into
     // proof. Keep these passages separate from the strict level 3–5 checks.
     function cumulativePolicy(rec){
-      return [13,14,15,16].includes(rec?.advisoryPolicyVersion)||(!frozenAdvisory(rec)&&['draft','returned'].includes(rec?.workflowStatus||'draft')&&rec?.reviewSession?.acknowledged!==true);
+      return [13,14,15,16,17].includes(rec?.advisoryPolicyVersion)||(!frozenAdvisory(rec)&&['draft','returned'].includes(rec?.workflowStatus||'draft')&&rec?.reviewSession?.acknowledged!==true);
     }
     const CUMULATIVE_PRACTICE_RULES={
       c_duties:[/(?:نفذ|ادي|انجز|باشر|قام المعلم ب|اداء المعلم|تنفيذ المعلم|التزم المعلم|التزام المعلم|تغطيه المعلم|غطى المعلم)/,/(?:المناوبه|حصص الانتظار|الواجبات الوظيفيه|المهام المدرسيه|التكليفات|الحصص الدراسيه|الجدول الدراسي|المواعيد|الدوام)/],
@@ -2038,7 +2046,7 @@
     // evidence filename, a provider score, or the official rating. This is
     // strictly a preliminary discussion signal, not a completed rubric check.
     function contextualPolicy(rec){
-      return [14,15,16].includes(rec?.advisoryPolicyVersion)||(!frozenAdvisory(rec)&&['draft','returned'].includes(rec?.workflowStatus||'draft')&&rec?.reviewSession?.acknowledged!==true);
+      return [14,15,16,17].includes(rec?.advisoryPolicyVersion)||(!frozenAdvisory(rec)&&['draft','returned'].includes(rec?.workflowStatus||'draft')&&rec?.reviewSession?.acknowledged!==true);
     }
     const CONTEXTUAL_ACTIONS={
       c_duties:[/(?:المناوبه|حصص الانتظار|الواجبات الوظيفيه|التكليفات المدرسيه|الجدول الدراسي|المواعيد|الدوام)/,/(?:تغطيه|غطى|غطي|التزام|التزم|اداء|ادي|تنفيذ|انجاز|حضور|باشر)/],
@@ -2056,7 +2064,7 @@
     // Policy 15: distinguish lack of repeated use, impact or advanced
     // performance from lack of actual practice. Keep historic policy 14 intact.
     function facetPolicy(rec){
-      return [15,16].includes(rec?.advisoryPolicyVersion)||(!frozenAdvisory(rec)&&['draft','returned'].includes(rec?.workflowStatus||'draft')&&rec?.reviewSession?.acknowledged!==true);
+      return [15,16,17].includes(rec?.advisoryPolicyVersion)||(!frozenAdvisory(rec)&&['draft','returned'].includes(rec?.workflowStatus||'draft')&&rec?.reviewSession?.acknowledged!==true);
     }
         // Policy 16: recognize evidence of a learning-supportive environment
     // expressed as an attributed report of actual instructional practice, not
@@ -2097,7 +2105,11 @@
       }
       return found.slice(0,12);
     }
-    function advisoryContextMode(rec){return environmentPolicy(rec)?16:facetPolicy(rec)?15:contextualPolicy(rec);}
+    // Policy 17: improve recognition of clearly attributed PLC facts without changing historical policy 16.
+    function precisionPLCPolicy(rec){
+      return rec?.advisoryPolicyVersion===17||(!frozenAdvisory(rec)&&['draft','returned'].includes(rec?.workflowStatus||'draft')&&rec?.reviewSession?.acknowledged!==true);
+    }
+    function advisoryContextMode(rec){return precisionPLCPolicy(rec)?17:environmentPolicy(rec)?16:facetPolicy(rec)?15:contextualPolicy(rec);}
     const FACET_TECH_RULES=[
       /(?:السبوره التفاعليه|تقنيات التعليم|الوسائل التعليميه|وسائل تعليميه|وسيله تعليميه|وسائل رقميه|منصه مدرستي|منصه رقميه|اداه رقميه|محاكاه|الكتاب الالكتروني|تطبيق رقمي|لوحات النقاش|لوحه النقاش|منصه بادلت|بادلت|padlet|wordwall|كاهوت|kahoot|quizizz|نماذج الكترونيه|منصه تعليميه|اداه الكترونيه)/,
       /(?:تطبيق|طبق|استخدام|استخدم|تفعيل|فعل|توظيف|وظف|تنفيذ|نفذ)/,
@@ -2154,9 +2166,9 @@
       return out.slice(0,12);
     }
     function cumulativeCompositeProof(a,c,contextual=false){
-      const base=unifiedCompositeProof(a,c);if(!base)return null;
-      const practices=cumulativePractice(a,c).filter(p=>![15,16].includes(contextual)||!facetDeniesActual(a.results[p.file-1]?.summary));
-      if(contextual){const keys=new Set(practices.map(p=>normalizeArabic(p.quote)));for(const p of [...contextualPractice(a,c,[15,16].includes(contextual)),...(contextual===16?environmentMediaPractice(a,c):[])]){const key=normalizeArabic(p.quote);if(!keys.has(key)){keys.add(key);practices.push(p);}}}
+      const base=unifiedCompositeProof(a,c,contextual===17);if(!base)return null;
+      const practices=cumulativePractice(a,c).filter(p=>![15,16,17].includes(contextual)||!facetDeniesActual(a.results[p.file-1]?.summary));
+      if(contextual){const keys=new Set(practices.map(p=>normalizeArabic(p.quote)));for(const p of [...contextualPractice(a,c,[15,16,17].includes(contextual)),...([16,17].includes(contextual)?environmentMediaPractice(a,c):[])]){const key=normalizeArabic(p.quote);if(!keys.has(key)){keys.add(key);practices.push(p);}}}
       // If an independent positive practice coexists with a documented low
       // observation, defer rather than automatically lowering the teacher.
       const low=base.low||cachedLowAdvisory({workflowStatus:'draft'},a,c,null);
@@ -2165,7 +2177,7 @@
     }
     function cumulativeCompositeEstimate(a,c,allowDraft,contextual=false){
       const proof=cumulativeCompositeProof(a,c,contextual);if(!proof)return null;
-      const base=c.id==='c_plc'?plcCompositeEstimate(a,c,allowDraft):unifiedCompositeEstimate(a,c,allowDraft);
+      const base=c.id==='c_plc'?plcCompositeEstimate(a,c,allowDraft,contextual===17):unifiedCompositeEstimate(a,c,allowDraft);
       if(!base)return null;
       const practices=proof.practices,three=proof.levels[0];
       if(!practices.length)return base;
