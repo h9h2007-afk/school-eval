@@ -534,7 +534,7 @@
   <script src="/evidence-incremental.js"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.112.0-review-print';
+    const BUILD_VERSION = 'v2.113.0-review-brief';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -6430,7 +6430,9 @@
       const source=r=>{
         const k=r.adv?.checks?.find(x=>x.supported!==false&&!x.reviewOnly&&r.tags.includes(x.requirement));
         const name=k&&r.files?.[k.file-1]?.name;
-        return name?' («'+String(name).replace(/\.(pdf|png|jpe?g)$/i,'').slice(0,85)+'»)':k?' (الشاهد '+Number(k.file).toLocaleString('ar-SA')+')':'';
+        const label=String(name||'').replace(/\.(pdf|png|jpe?g|webp)$/i,'').replace(/[_-]+/g,' ').replace(/^نموذج\s*[٠-٩0-9]+\s*/,'').trim();
+        if(name&&(!/[ء-ي]{3}/.test(label)||label.length>42))return '';
+        return label?' («'+label+'»)':k?' (الشاهد '+Number(k.file).toLocaleString('ar-SA')+')':'';
       };
       const strengths=items.filter(r=>r.tags.length).sort((a,b)=>(b.sc||0)-(a.sc||0)||b.tags.length-a.tags.length).slice(0,3).map((r,i)=>['نقدّر عنايتك بمجال ','ومن نقاط قوتك ','ويبرز جهدك في '][i]+r.c.title+' من خلال '+r.tags.slice(0,2).join(' و')+source(r)+'.');
       const ranked=items.filter(r=>plan.some(p=>p.id===r.c.id)).sort((a,b)=>(a.sc??6)-(b.sc??6)||Number(b.visual>0)-Number(a.visual>0)||Number(b.tags.length>0)-Number(a.tags.length>0)||plan.findIndex(p=>p.id===a.c.id)-plan.findIndex(p=>p.id===b.c.id));
@@ -6458,7 +6460,8 @@
         return {id:r.c.id,title:r.c.title,track:track(r),question:(r.tags.length?'من شواهدك «'+r.tags[0]+'»'+source(r)+'. ':'')+'في '+topic+'، '+prompt,practice:p.practice||'',indicator:p.indicator||'',path:requirements.length?'مؤشرات المستوى '+next.toLocaleString('ar-SA')+' · '+requirements.join('، '):r.sc===5?'كيف تحافظ على الأثر وتنقله إلى الزملاء؟':'حدّدوا خط الأساس من أعمال الطلاب.',extension:r.sc===3&&rubric?.[5]?'للتوسع نحو ٥ · '+rubric[5].join('، '):''};
       });
       const initiatives=items.flatMap(r=>r.tags.filter(tag=>/مبادر|ابتكار|قيادة|نقل الخبر/.test(tag)).map(tag=>r.c.title+' — '+tag+source(r))).slice(0,2);
-      return {strengths,focus,initiatives};
+      const best=items.filter(r=>r.tags.length).sort((a,b)=>(b.sc||0)-(a.sc||0)||b.tags.length-a.tags.length)[0];
+      return {strengths,focus,initiatives,praise:best?best.c.title+' — '+best.tags.slice(0,2).join('، '):''};
     }
     function meetingCards(model,subject,h,editable){
       const list=xs=>xs.map(x=>'<p>'+h(x)+'</p>').join('');
@@ -6591,9 +6594,27 @@
       const date=v=>meetingDateHtml(v,h);
       const line=(label,value)=>'<p><b>'+h(label)+'</b> '+(value?h(String(value)):'<span class="write"></span>')+'</p>';
       const plans=teacher?d.plan:model.focus.map(f=>({...d.plan.find(p=>p.id===f.id),title:f.title,track:f.track}));
+      const first=plans[0],metrics={
+        c_parents:'توثيق تواصلين مع الأسرة ومتابعة استجابتها لإجراء واحد دون بيانات شخصية.',
+        c_environment:'مقارنة نسبة المشاركين في حصتين قبل تنويع النشاط وبعده.',
+        c_tech:'مقارنة نسبة الإجابات الصحيحة في مهمتين متكافئتين قبل توظيف الوسيلة وبعده.',
+        c_plc:'تجربة ممارسة من لقاء مهني وتوثيق أثرها في عيّنتين من أعمال الطلاب.',
+        c_duties:'حصر المهام المنجزة في موعدها من إجمالي المهام خلال أسبوعين.',
+        c_classroom_mgmt:'مقارنة زمن الانتقال بين الأنشطة في حصتين قبل الإجراء وبعده.',
+        c_analysis:'قياس تكرار خطأ شائع في مهمتين قبل التدخل وبعده.',
+        c_assessment:'مقارنة نتائج أداتين لقياس المهارة نفسها وتحديد إجراء واحد.',
+        c_improve_results:'مقارنة نسبة إتقان المهارة المستهدفة قبل الدعم وبعده.',
+        c_lesson_plan:'مراجعة خطتين وحصر الأهداف المرتبطة بمهمات تقيسها.',
+        c_strategies:'مقارنة نتائج مهمتين متكافئتين قبل تجربة الاستراتيجية وبعدها.'
+      };
+      const measure=p=>metrics[p.id]||p.indicator;
+      const brief=teacher?'':'<aside><h2>خلاصة المقوّم</h2><div>شكرًا لجهدك. ما الممارسة التي أحدثت فرقًا لدى طلابك؟</div>'+
+        line('للإشادة',model.praise||model.strengths?.[0]||'اطلب من المعلم مثالًا على ممارسة ناجحة.')+
+        line('للنقاش',first?.title||'ما الأولوية التي يراها المعلم؟')+
+        line('اتفاق مقترح',first&&measure(first)||'اختيار إجراء واحد وتحديد وسيلة قياس أثره وموعد المتابعة.')+'</aside>';
       const talk=teacher?'':('<h2>محاور الحوار</h2>'+model.focus.map(f=>'<div class="question">'+h(f.question)+'<span class="write"></span></div>').join(''));
       const table=plans.map(p=>'<section><h2>'+h(p.title)+(p.track?' · '+h(p.track):'')+'</h2><table><tbody>'+
-        [['٧٠٪ التطبيق',p.practice],['٢٠٪ تبادل الخبرة',p.peer],['١٠٪ التعلّم المباشر',p.training],['مؤشر النجاح',p.indicator]].map(([k,v])=>'<tr><th>'+k+'</th><td>'+h(v||'—')+'</td></tr>').join('')+
+        [['٧٠٪ التطبيق',p.practice],['٢٠٪ تبادل الخبرة',p.peer],['١٠٪ التعلّم المباشر',p.training],['مؤشر النجاح',teacher?p.indicator:p.indicator||measure(p)]].map(([k,v])=>'<tr><th>'+k+'</th><td>'+h(v||'—')+'</td></tr>').join('')+
         '</tbody></table><p><b>المسؤول والمساند</b> '+h(p.support||'—')+'　<b>المتابعة</b> '+date(p.due)+'</p></section>').join('');
       return `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>${title}</title>
       <style>@page{size:A4;margin:11mm 13mm}*{box-sizing:border-box}body{margin:auto;max-width:184mm;font:11.5pt/1.43 Arial,Tahoma,sans-serif;color:#18334a;overflow-wrap:anywhere}
@@ -6602,10 +6623,10 @@
       .meta{flex-wrap:wrap;border:1px solid #bfd4d7;padding:5px 8px;border-radius:6px}.meta span{width:48%}
       p{margin:3px 0;white-space:pre-wrap}b,th{color:#175857}.write{display:block;height:7mm;border-bottom:1px dotted #91a6ac}
       table{border-collapse:collapse;width:100%;font-size:11pt}td,th{border:1px solid #c1d4d7;text-align:right;padding:2px 6px;white-space:pre-wrap}th{width:35mm;background:#edf7f4}
-      tr,.question,footer,section{break-inside:avoid}footer{margin-top:10mm;border-top:1px solid #bed3d2;padding-top:5px}small{color:#465c69}time{white-space:nowrap}</style>
+      tr,.question,footer,section{break-inside:avoid}footer{margin-top:10mm;border-top:1px solid #bed3d2;padding-top:5px}small{color:#465c69}time{white-space:nowrap}${teacher?'':'body{font-size:11pt;line-height:1.32}aside{border-right:3px solid #13776c;padding:0 8px;margin-top:5px;background:#f1faf7}aside p{margin:1px 0}aside b{display:inline-block;min-width:25mm}aside p:nth-of-type(2) b{color:#895016}aside p:last-child b{color:#24548a}.write{height:8mm}td,th{padding:1px 5px}h2{margin-top:5px}'} </style>
       <header><div>المملكة العربية السعودية · وزارة التعليم<br>${h(meta.educationOffice||'')}<br><b>${h(meta.schoolName||'')}</b></div>${typeof reportLogo==='function'?reportLogo():''}</header>
       <h1>${title}</h1><div class="meta"><span><b>المعلم</b> ${h(d.name||'')}</span><span><b>التخصص</b> ${h(d.subject||'')}</span><span><b>المقوّم</b> ${h(d.reviewer||'')}</span><span><b>العام الدراسي</b> ${h(year)}</span><span><b>تاريخ الجلسة</b> ${date(d.meetingDate)}</span>${teacher?'':'<small>للمقوّم فقط · مقترحات للنقاش</small>'}</div>
-      <h2>الإنجازات المهنية</h2>${line('نقاط القوة',teacher?n.strengths:n.strengths||model.strengths.join(' • '))}
+      ${teacher?'<h2>الإنجازات المهنية</h2>'+line('نقاط القوة',n.strengths):brief+(n.strengths?line('نقاط القوة',n.strengths):'')}
       ${talk}<h2>${teacher?'خلاصة الجلسة والاتفاقات':'تدوين الحوار'}</h2>
       ${line('رأي المعلم',n.teacherFeedback)}${!n.teacherFeedback&&!teacher?'<span class="write"></span>':''}
       ${line('ملخص الحوار والتزامات المعلم',n.recommendations)}${line('التزام المدرسة بالدعم',n.schoolSupport)}
@@ -6616,7 +6637,17 @@
       const w=window.open('','_blank');if(!w)return showToast('اسمح بفتح نافذة الطباعة.','warn');
       w.opener=null;w.document.write(html);w.document.close();w.focus();
       const logo=w.document.querySelector?.('img');
-      if(logo?.decode)logo.decode().catch(()=>{}).then(()=>{if(!w.closed)w.print();});else w.print();
+      const printReady=()=>{
+        if(w.closed)return;
+        const body=w.document.body;
+        if(body&&w.document.querySelector?.('aside')){
+          body.style.width='184mm';
+          const height=body.getBoundingClientRect().height;
+          if(height>0)body.style.zoom=String(Math.max(.88,Math.min(1,273*96/25.4/height)));
+        }
+        w.print();
+      };
+      Promise.all([logo?.decode?.().catch(()=>{}),w.document.fonts?.ready]).then(printReady);
     }
     function printTeacherMinutes(){
       const m=activeMeeting();if(!m)return;
