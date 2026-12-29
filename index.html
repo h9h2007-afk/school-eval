@@ -534,7 +534,7 @@
   <script src="/evidence-incremental.js"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.102.0-growth-impact';
+    const BUILD_VERSION = 'v2.103.0-duty-evidence';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -2236,6 +2236,13 @@
       c_tech:[/(?:استخدام|توظيف|تطبيق|تفعيل|تشغيل|استعمال)/,/(?:سبوره تفاعليه|السبوره التفاعليه|السبوره الذكيه|كتاب تفاعلي|الكتاب التفاعلي|الكتاب النشط|منصه عين|بوابه عين|وسائل تقنيه|وسائط تعليميه|ادوات تقنيه|الادوات التقنيه|ادوات رقميه|الادوات الرقميه|الكتاب الالكتروني|مقاطع تفاعليه|منصه مدرستي)/,/(?:العمليه التعليميه|الدرس|الحصه|الطلاب|المتعلمين|المحتوي|تفاعل|التعلم|شرح|انشطه|تعزيز الفهم)/],
       c_environment:[/(?:استخدام|توظيف|تقديم|تنفيذ|تنويع|ممارسه تدريسيه)/,/(?:مصادر تعليميه|تنويع المصادر|مصادر تعلم|وسائل تقنيه|الادوات التقنيه|الادوات الرقميه|وسائط|منصه عين|بوابه عين|انشطه متمايزه|بيئه صفيه|بيئه تعليميه)/,/(?:تعزيز الفهم|لتعزيز الفهم|تيسير الفهم|فهم الطلاب|فهم المتعلمين|الفروق الفرديه|احتياجات المتعلمين|احتياجات الطلاب|تفاعل الطلاب|مشاركه الطلاب)/]
     };
+    // Count a teacher-specific activity report as a practice, never as proof of punctuality.
+    function recordedDutyActivity(q,whole){
+      if(/(?:^| )(?:لا|ولا|لم|ولم|لن|دون|بدون|عدم|ليس|غير|صفر|لمعلم اخر|للمعلمين|للمدرسه|لجميع المعلمين|نموذج|تجريبي|فارغ|افتراضي|مقترح|خطه|مستهدف|شرح|دليل استخدام|مجمع|جماعي|مجهول|محتمل|تعذر|غياب|انعدام|نفي|نفيا|ينفي|تنفي|[٠0]+)(?: |$)/u.test(whole))return false;
+      return /(?:تقرير|احصا|سجل|كشف|بيانات)/.test(q)&&/(?:^| )(?:للمعلم|للمعلمه|للمدرس|المعلم|المعلمه|بالمعلم|بالمعلمه)(?: |$)/.test(q)
+        &&/(?:تفعيل|تنفيذ|نشر|اسناد|تقديم|تصحيح|رصد) (?:المعلم |المعلمه )?(?:الدروس|الواجبات|الاختبارات|الانشطه|المهام التعليميه)/.test(q)
+        &&/(?:متابعه|تصحيح|تقييم) (?:حلول|اجابات|اعمال|اداء|تسليمات|واجبات) (?:الطلاب|الطالبات|المتعلمين)/.test(q);
+    }
     function nominalSavedPractice(a,c,expanded=false){
       const rules=(expanded&&LANGUAGE_PRACTICE[c.id])||NOMINAL_PRACTICE[c.id];if(!rules)return [];
       const out=[],seen=new Set(),parents=/(?:اولياء الامور|ولي الامر|اسر الطلاب|اسره الطالب)/;
@@ -2245,7 +2252,8 @@
         if(/(?:المعلمون الاخرون|المعلمين الاخرين|المدرب|معلم اخر|زميل اخر|مثال افتراضي|نموذج فارغ|نموذج ارشادي|مجرد عرض|لم يتم التنفيذ|لم يتم التطبيق|لم يحدث التواصل|لا يوجد تواصل|لا توجد رسائل)/.test(whole))continue;
         for(const quote of calibrationSegments(row.summary)){
           const q=normalizeArabic(quote);
-          if(seen.has(q)||!rules.every(r=>r.test(expanded?languageMatchText(q):q)))continue;
+          const dutyActivity=expanded&&c.id==='c_duties'&&recordedDutyActivity(q,whole);
+          if(seen.has(q)||(!dutyActivity&&!rules.every(r=>r.test(expanded?languageMatchText(q):q))))continue;
           // Require an explicit affirmative finding, rather than an objective,
           // title, mere tool description, or a hypothetical activity.
           if(!/^(?:يثبت|تثبت|يوثق|توثق|يوضح|توضح|يظهر|تظهر|يبين|تبين|يرصد|ترصد|يسجل|تسجل) (?:الشاهد|التقرير|الوثيقه|المستند|البطاقه|السجل|الصوره|الصور|الملف|المرفق|القراءة|القراءه)/.test(q))continue;
@@ -2257,7 +2265,7 @@
           if(expanded&&['c_environment','c_tech'].includes(c.id)&&!/(?:استخدام المعلم|توظيف المعلم|تطبيق المعلم|تفعيل المعلم|استعمال المعلم|قام المعلم|ممارسه تدريسيه|استخدام فعلي|تطبيق فعلي|تنفيذ فعلي|تم استخدام|تم توظيف|تم تطبيق|تم تفعيل|رصد اثر|رصد تفاعل)/.test(q))continue;
           if(c.id==='c_environment'&&/(?:استبيان|مقياس انماط|تحليل انماط|تصنيف انماط|vark)/.test(q))continue;
           if(c.id!=='c_lesson_plan'&&/(?:خطه|تخطيط|اعداد)/.test(q)&&!/(?:تنفيذ|تطبيق|استخدام|تقديم|تم ارسال)/.test(q))continue;
-          seen.add(q);out.push({file:i+1,quote,supported:false,reviewOnly:true,requirement:'ممارسة إيجابية موثقة في القراءة المحفوظة؛ استكمال الشروط للمراجعة',contextual:true,stage:'documented_practice',nominalContext:true});
+          seen.add(q);out.push({file:i+1,quote,supported:false,reviewOnly:true,requirement:dutyActivity?'نشاط تعليمي موثق ومتابعة أعمال الطلاب؛ لا يثبت الالتزام بالمواعيد':'ممارسة إيجابية موثقة في القراءة المحفوظة؛ استكمال الشروط للمراجعة',contextual:true,stage:'documented_practice',nominalContext:true});
         }
       }
       return out.slice(0,12);
