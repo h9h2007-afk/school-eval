@@ -79,22 +79,31 @@
   if(score<3){why='يحتاج تقدير القصور إلى ملاحظة أداء فعلية موثقة؛ لا يُستنتج من نقص الشواهد.';todo=['هل القصور المذكور ملاحظة أداء فعلية موثقة وتمثل الفترة المقيمة؟'];}
   return {...m,tone:supported&&score>=3?'positive':'caution',supported,title:locked?'التقدير الاسترشادي المحفوظ':supported?'أوصي بالدرجة '+grade:'ناقش الدرجة '+grade+' أوليًا',grade,descriptor:descriptors[score],basis,why,questions:locked?[]:todo,action:locked?'للعرض فقط؛ لا تعديل للسجل من هذه الخلاصة.':supported?'ثبّت الدرجة الرسمية فقط بعد المراجعة مع المعلم.':'لا تثبّت الدرجة الرسمية قبل استكمال التحقق مع المعلم.'};
  }
+ function descriptor(score){return Number.isInteger(score)&&score>=1&&score<=5?descriptors[score]:'';}
  function decision(c,estimate){
-  const m=decisionModel(c,estimate);
-  const tone=m.tone==='positive'?'border-emerald-200 bg-emerald-50/70 text-emerald-950':m.tone==='caution'?'border-amber-200 bg-amber-50/70 text-amber-950':'border-slate-200 bg-white text-slate-800';
-  return '<section class="rounded-xl border p-3 space-y-2 '+tone+'" aria-label="خلاصة القرار المهني">'+
-   '<div class="flex flex-wrap items-center justify-between gap-2"><span class="text-xs font-bold">خلاصة القرار المهني</span>'+(m.grade?'<span class="text-xs font-bold">'+h(m.descriptor)+(m.locked?' · محفوظة':m.supported?' · استرشادية مدعومة':' · أولية للمناقشة')+'</span>':'')+'</div>'+
-   '<p class="text-base font-extrabold leading-relaxed">'+h(m.title)+(m.locked&&m.grade?' · '+h(m.grade):'')+'</p>'+
-   (m.basis?'<p class="text-sm leading-relaxed">'+h(m.basis)+'</p>':'')+
-   (m.why?'<p class="text-sm leading-relaxed">'+h(m.why)+'</p>':'')+
-   (m.questions.length?'<div class="border-t pt-2"><p class="font-bold text-sm">اسأل المعلم أثناء المراجعة:</p><ul class="list-disc list-inside space-y-1 text-sm leading-relaxed">'+m.questions.map(q=>'<li>'+h(q)+'</li>').join('')+'</ul></div>':'')+
-   '<p class="text-xs leading-relaxed">'+h(m.action)+'</p></section>';
+  const score=c?.score;
+  const section=body=>'<section class="rounded-xl border border-slate-200 bg-white text-slate-800 p-3 space-y-1 text-sm leading-relaxed" aria-label="مبررات التقدير">'+body+'</section>';
+  const line=(name,value)=>'<p><strong>'+h(name)+'</strong> — '+h(value)+'</p>';
+  if(c?.status==='conflict')return section(line('تعارض في الشواهد','وردت ملاحظات متعارضة حول التنفيذ. لا يمكن ترجيح مستوى منها.'));
+  if(!descriptor(score)||!['checked','no_semantic'].includes(c?.status))return '';
+  const checks=unique((estimate?.checks||[]).filter(k=>k?.supported!==false&&!k?.reviewOnly).map(k=>k.requirement));
+  const quote=String(estimate?.practice?.quote||estimate?.practiceEvidence?.[0]?.quote||'').trim();
+  const basis=checks.join('، ')||(quote.length>180?quote.slice(0,180)+'…':quote)||(estimate?.humanConfirmed?'توثيق المقوّم لتنفيذ الممارسة':'تفاصيل السند في التحليل المحفوظ.');
+  const missing=unique(estimate?.missing).filter(x=>!checks.includes(x)&&!/^مراجعة أصالة/.test(x));
+  let body=line('مبرر الدرجة',basis+(missing.length?' · لم توثّق الشواهد '+missing.join('، '):''));
+  if(score<5){
+   const next=c.levels?.find(l=>l.level===score+1);
+   const gaps=unique(next?.missing);
+   const why=gaps.length?'لم توثّق الشواهد '+gaps.join('، ')+'.':next?.complete?'تتوفر مؤشرات أعلى مع بقاء التقدير المحفوظ.':score<3?'لا تكفي الملاحظات المسجلة لإثبات أداء المستوى التالي.':'لا يتوفر سند مكتمل للمستوى التالي.';
+   body+=line('سبب عدم اقتراح المستوى '+n(score+1),why);
+  }
+  return section(body);
  }
  function details(c){
   if(!c)return '';
   if(c.status!=='checked'&&c.status!=='conflict')return '<p class="guided-caption">ذكاء الاستحقاق: '+h(labels[c.status]||'غير متحقق')+'.</p>';
   if(c.score===5&&!c.opportunity&&c.status==='checked')return '';
-  return '<details class="mt-2 border-t pt-2"><summary class="cursor-pointer font-bold">'+(c.opportunity?'مؤشرات مستوى أعلى ('+n(c.opportunity)+') — للمناقشة فقط':'تدقيق استحقاق ٤ و٥')+'</summary><p class="guided-caption">'+(c.locked?'سجل محفوظ للعرض؛ لا تغييرات. ':'')+(c.score===3&&c.kind==='supported'?'الدرجة ٣ مدعومة وتبقى كذلك حتى اكتمال سند أعلى. ':c.score===3?'الدرجة ٣ أولية وليست حكمًا نهائيًا. ':'')+(c.status==='conflict'?h(labels.conflict)+'. ':'')+(c.calibrated?'معايرة السند المحفوظ: '+(c.previousScore==null?'ظهر تقدير كان بلا توصية رقمية':n(c.previousScore)+' ← '+n(c.score))+'؛ '+(c.kind==='supported'?'مدعوم استرشاديًا. ':'أولي للمناقشة. '):c.reprioritized?'أعاد المحرك ترجيح الاقتراح الأولي من '+n(c.providerProposal)+' إلى '+n(c.score)+' بعد تدقيق الشروط الأعلى. ':c.candidate?'توجد حقائق مستقلة تبرر مناقشة المستوى '+n(c.candidate)+' دون تغيير الدرجة المدعومة. ':'')+'الواجبات الاعتيادية ليست دليل تميز بذاتها؛ المؤشرات ليست درجات رسمية ولا تعني وجوب رفعها.</p>'+c.levels.map(l=>'<div class="mt-2"><strong>المستوى '+n(l.level)+' · '+n(l.verified)+' / '+n(l.total)+' شروط ذات سند متحقق</strong>'+(l.verifiedRequirements?.length?'<p>الشروط المثبتة: '+h(l.verifiedRequirements.join('، '))+'</p>':'')+(l.sourceReferences?.length?'<ul class="guided-caption">'+l.sourceReferences.map(k=>'<li>'+h(k.requirement)+' — الشاهد '+h(k.files.map(n).join('، '))+'</li>').join('')+'</ul>':'')+(l.discussionRequirements?.length?'<p>مؤشر للمناقشة (ليس شرطًا مكتملًا): '+h(l.discussionRequirements.join('، '))+'</p>':'')+(l.missing.length?'<p>ما يحتاج إثباتًا أو تحققًا: '+h(l.missing.join('، '))+'</p>':'<p>توفرت الشروط في التدقيق المحفوظ؛ تحقق من سياقها واكتمال القراءة.</p>')+'</div>').join('')+'</details>';
+  return '<details class="mt-2 border-t pt-2"><summary class="cursor-pointer font-bold">تدقيق استحقاق ٤ و٥</summary>'+c.levels.map(l=>'<div class="mt-2"><strong>المستوى '+n(l.level)+' · '+n(l.verified)+' / '+n(l.total)+' شروط ذات سند متحقق</strong>'+(l.verifiedRequirements?.length?'<p>الشروط المثبتة: '+h(l.verifiedRequirements.join('، '))+'</p>':'')+(l.sourceReferences?.length?'<ul class="guided-caption">'+l.sourceReferences.map(k=>'<li>'+h(k.requirement)+' — الشاهد '+h(k.files.map(n).join('، '))+'</li>').join('')+'</ul>':'')+(l.discussionRequirements?.length?'<p>مؤشر للمناقشة (ليس شرطًا مكتملًا): '+h(l.discussionRequirements.join('، '))+'</p>':'')+(l.missing.length?'<p>ما يحتاج إثباتًا أو تحققًا: '+h(l.missing.join('، '))+'</p>':'<p>توفرت الشروط في التدقيق المحفوظ؛ تحقق من سياقها واكتمال القراءة.</p>')+'</div>').join('')+'</details>';
  }
  function summarize(data,filtered){
   if(data?.status!=='ready'||!Array.isArray(data.teachers))return null;
@@ -141,5 +150,5 @@
    audit.criteria.map(c=>'<div class="border-b p-2"><strong>'+h(titles.get(c.id)||c.id)+' · '+(c.score===null?'—':n(c.score)+'/٥')+'</strong>'+details(c)+'</div>').join('')+'</details>').join(''):'<p>لا معلمين في النطاق المعروض.</p>')+
    '</details>'+worklistPanel(data,filtered,criteria,options.metadata,options.busy,options.stage)+'<p class="guided-caption">يفسر التدقيق ما أثبتته القراءات وما لم تثبته؛ لا يحكم على أداء المعلم من الشواهد الناقصة. تُراجع النتائج مع المعلم قبل الاعتماد.</p></section>';
  }
- return {decisionModel,decision,details,summarize,render,worklist,worklistPanel,progressLabel};
+ return {descriptor,decisionModel,decision,details,summarize,render,worklist,worklistPanel,progressLabel};
 });
