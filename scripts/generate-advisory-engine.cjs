@@ -7,12 +7,21 @@ section('    const RUBRIC_SUMMARIES =','\n'),
 section('    function normalizeArabic(raw)','    function showToast'),
 section('    const SCORE_REQUIREMENTS=','    const RUBRIC_RESPONSE_SCHEMA='),
 section('    const RUBRIC_RESPONSE_SCHEMA=','    async function requestSemanticRubricOnce(work)'),
-section('    function advisory(a,c)','    function autoAdvisoryState'),
+section('    function advisory(a,c,strict=false)','    // Display actionable workflow states').replace(
+  /    function canAnalyzeEvidence\(r\)\{[^\n]+\}\n    function missingEvidenceIndexes[\s\S]*?(?=    \/\/ A preliminary discussion estimate)/,
+  `    function missingEvidenceIndexes(rec,c){
+      const files=rec?.attachments?.[c.id]||[],a=currentAnalysis(rec,c);
+      return files.map((_,i)=>i).filter(i=>a?.results?.[i]?.ok!==true);
+    }
+    function missingAnalysisCriteria(rec,includeFailed=true){
+      return TEACHER_CRITERIA.filter(c=>(rec?.attachments?.[c.id]||[]).length&&(includeFailed?missingEvidenceIndexes(rec,c).length:!currentAnalysis(rec,c)));
+    }
+`),
 "// The background caller independently excludes archived rows before invoking this engine.",
 "function isLocalArchived(){return false;}",
 "const {CRITERIA}=require('./leadership-scope.cjs');",
 "const TEACHER_CRITERIA=CRITERIA.map(([id,title,weight])=>({id,title,weight}));",
 section('    function cachedReconciliationWork(r)','    function reconcileAllCached()'),
-"module.exports={partialEvidenceCandidate,preparePartialConfirmation,cachedReconciliationWork,displayAdvisory,currentAnalysis,materializeSemanticAssessmentV4,semanticSourceKey,semanticCompleted,currentSemanticAssessment,buildRubricRequest,parseRubricReply};",""].join('\n');
+"module.exports={fairnessAudit,partialEvidenceCandidate,preparePartialConfirmation,cachedReconciliationWork,displayAdvisory,currentAnalysis,materializeSemanticAssessmentV4,semanticSourceKey,semanticCompleted,currentSemanticAssessment,buildRubricRequest,parseRubricReply};",""].join('\n');
 const file=path.join(root,'lib/advisory-engine.cjs');
 if(process.argv.includes('--check')){if(fs.readFileSync(file,'utf8')!==out)throw Error('Generated advisory engine is stale');}else fs.writeFileSync(file,out);

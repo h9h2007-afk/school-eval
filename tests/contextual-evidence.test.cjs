@@ -1,5 +1,5 @@
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path'),assert=require('node:assert/strict'),test=require('node:test'),Module=require('node:module');
-const root=path.join(__dirname,'..'),extra='\n;globalThis.contextTest={contextualPractice,contextualPolicy,currentAdvisoryPolicy,displayAdvisory,fairnessAudit};';
+const root=path.join(__dirname,'..'),extra='\n;globalThis.contextTest={contextualPractice,contextualPolicy,facetPolicy,facetDeniesActual,currentAdvisoryPolicy,displayAdvisory,fairnessAudit};';
 const f=path.join(root,'lib/advisory-engine.cjs'),m=new Module(f,module);m.filename=f;m.paths=module.paths;m._compile(fs.readFileSync(f,'utf8')+extra,f);
 const server=globalThis.contextTest,html=fs.readFileSync(path.join(root,'index.html'),'utf8');
 const browser=vm.createContext({console,Intl,URL,Date,setTimeout,clearTimeout,setInterval:()=>0,clearInterval(){},window:{addEventListener(){}},document:{addEventListener(){},getElementById:()=>null},localStorage:{setItem(){},getItem(){return null}},fetch:()=>{throw Error('no network')}});
@@ -55,11 +55,47 @@ for(const [side,e] of [['server',server],['browser',browser.contextTest]]){
   for(const opts of [{workflowStatus:'approved',advisoryPolicyVersion:13},{workflowStatus:'submitted',advisoryPolicyVersion:13},{reportSignatures:{teacher:{name:'fiction'}},advisoryPolicyVersion:13},{reviewSession:{acknowledged:true},advisoryPolicyVersion:13}]){
    const {c,a,rec}=setup('c_improve_results',[examples.c_improve_results],opts);assert.equal(e.currentAdvisoryPolicy(rec).advisoryPolicyVersion,13);assert.equal(e.contextualPolicy(rec),false);assert.equal(e.displayAdvisory(rec,a,c)?.score??null,null);
   }
-  assert.equal(e.currentAdvisoryPolicy({workflowStatus:'draft',advisoryPolicyVersion:13}).advisoryPolicyVersion,14);
+  assert.equal(e.currentAdvisoryPolicy({workflowStatus:'draft',advisoryPolicyVersion:13}).advisoryPolicyVersion,15);
  });
  test(side+' duplicate summaries, failed reads, stale attachment and explicit conflict',()=>{
   const {c,a,rec}=setup('c_tech',[examples.c_tech,examples.c_tech]);assert.equal(e.contextualPractice(a,c).length,1);
   a.results[0].ok=false;a.results[1].visual=false;assert.equal(e.contextualPractice(a,c).length,0);a.results[0].ok=true;a.results[1].visual=true;
   rec.attachments[c.id][0].name='changed';assert.equal(e.displayAdvisory(rec,a,c),null);
  });
+}
+
+for(const [side,e] of [['server',server],['browser',browser.contextTest]]){
+  for(const [id,summary] of Object.entries(examples))test(side+' '+id+' positive practice survives limitation of recurrence, not a higher-tier proof',()=>{
+    const {c,a,rec}=setup(id,[summary.replace(/\.$/,'')+'، لا يثبت الشاهد انتظام التنفيذ الفعلي على امتداد الفصل.']);
+    assert(e.contextualPractice(a,c,true).length);const g=e.displayAdvisory(rec,a,c);
+    assert(g?.score>=3);if(g.cumulativePractice){assert.equal(g.kind,'provisional');assert.equal(g.score,3);}
+  });
+  test(side+' classroom technology includes named collaboration tools and teaching purposes',()=>{
+    const {c,a,rec}=setup('c_tech',[
+      'توضح الوثيقة تفعيل المعلم لوحات النقاش في منصة مدرستي لتنمية مهارات التواصل ضمن التعلم التعاوني، لا يثبت الشاهد تكرار التطبيق الفعلي خلال الفصل.',
+      'يظهر التقرير استخدام المعلم منصة Padlet للتعلم النشط والتفاعل مع المحتوى، ولا يثبت انتظام الاستخدام أو أثره المستدام.'
+    ]);
+    const g=e.displayAdvisory(rec,a,c);
+    assert.equal(e.contextualPractice(a,c,true).length,2);assert.equal(g.score,3);assert.equal(g.kind,'provisional');assert.equal(g.practiceEvidence.length,2);
+    assert.equal(e.fairnessAudit(rec,a,c,g).opportunity,null);assert.equal(rec.scores.c_tech,2);assert(g.missing.includes('استخدام منتظم'));
+  });
+  test(side+' actual-use denial blocks supplementary credit even if impact is also denied',()=>{
+    for(const tail of ['لا يثبت الشاهد الاستخدام الفعلي أو أثره.','لا يثبت الشاهد التطبيق الفعلي.','لم يستخدم المعلم الأداة مع الطلاب.']){
+      const {c,a}=setup('c_tech',['يوضح التقرير استخدام المعلم منصة Padlet للتعلم النشط. '+tail]);
+      assert.equal(e.facetDeniesActual(a.results[0].summary),true);assert.equal(e.contextualPractice(a,c,true).length,0);
+    }
+  });
+  test(side+' tutorial, hypothetical use, and unexecuted tool plan are not positive evidence',()=>{
+    for(const summary of [
+      'يوضح التقرير شرح كيفية استخدام المعلم منصة Padlet للتعلم النشط.',
+      'يظهر التقرير أن المعلم يخطط لاستخدام منصة Padlet للتفاعل مع الطلاب.',
+      'يعرض التقرير مثالا افتراضيا لاستخدام المعلم منصة Padlet للتعلم النشط.'
+    ]){const {c,a}=setup('c_tech',[summary]);assert.equal(e.contextualPractice(a,c,true).length,0);}
+  });
+  test(side+' historic policy 14 remains fixed on signed or approved records',()=>{
+    for(const opts of [{workflowStatus:'approved'},{workflowStatus:'submitted'},{reportSignatures:{teacher:{name:'fiction'}}},{reviewSession:{acknowledged:true}}]){
+      const {c,a,rec}=setup('c_tech',['يوضح التقرير استخدام المعلم منصة Padlet للتعلم النشط.'],{...opts,advisoryPolicyVersion:14});
+      assert.equal(e.facetPolicy(rec),false);assert.equal(e.currentAdvisoryPolicy(rec).advisoryPolicyVersion,14);assert.equal(e.displayAdvisory(rec,a,c)?.score??null,null);
+    }
+  });
 }
