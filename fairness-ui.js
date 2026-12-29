@@ -7,6 +7,8 @@
  // discussion indicator to a recommendation, nor modifies a grade.
  const descriptors=['','غير مرضٍ','بحاجة إلى تطوير','وافق التوقعات','تخطى التوقعات','مثالي'];
  const questions={
+  'تواصل منتظم عند الحاجة':'هل توجد رسائل أو لقاءات موثّقة في تواريخ مختلفة تُظهر متابعة الأسرة عند الحاجة؟',
+  'معلومات واضحة':'ما المعلومات التي وصلت إلى الأسرة عن التحصيل أو المواظبة أو إجراءات الدعم؟',
   'تحليلات وتوصيات':'هل قدم المعلم تحليلات فردية لمستوى الطلاب وتوصيات واضحة لأسرهم؟',
   'شراكة أسرية':'هل نفذ المعلم إجراءات مشتركة مع الأسر لمعالجة ضعف التحصيل أو السلوك؟',
   'تواصل دوري':'هل يوجد سجل يثبت التواصل الدوري مع أولياء الأمور؟',
@@ -54,7 +56,7 @@
   if(provisional){
    why='هذا تقدير أولي، لم يثبت اكتمال شروطه.';
    if(missing.length)why+=' ما يحتاج إثباتًا: '+missing.join('، ')+'.';
-   if(next&&next.missing?.length&&c.opportunity>score)why+=' لا يكفي مؤشر المستوى '+n(next.level)+' لرفع التوصية.';
+   if(next&&next.missing?.length&&(c.opportunity>score||c.id==='c_parents'))why+=' لترجيح المستوى '+n(next.level)+' ما زال يلزم توثيق '+unique(next.missing).join('، ')+'.';
    todo=review(missing);
   }else if(next){
    const gaps=unique(next.missing);
