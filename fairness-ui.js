@@ -101,7 +101,32 @@
   const unknown=rows.filter(x=>x.audit.status!=='checked').length,unverified=all.filter(c=>c.status!=='checked').length;
   return {rows,distribution,graded:graded.length,thirdSupported:graded.filter(c=>c.score===3&&c.kind==='supported').length,thirdProvisional:graded.filter(c=>c.score===3&&c.kind==='provisional').length,opportunities:all.filter(c=>c.opportunity!=null).length,teachersWithOpportunities:rows.filter(r=>r.audit.criteria.some(c=>c.opportunity!=null)).length,reprioritized:all.filter(c=>c.reprioritized).length,unknown,unverified,checked:all.length-unverified};
  }
- function render(data,filtered,criteria){
+ 
+ // A read-only action list. A checked criterion is not necessarily numerically graded.
+ function worklist(data,filtered){
+  const r=summarize(data,filtered);if(!r)return null;
+  const valid=c=>Number.isInteger(c?.score)&&c.score>=1&&c.score<=5;
+  const records=r.rows.filter(x=>x.audit.status!=='checked');
+  const missing=r.rows.flatMap(x=>x.audit.status==='checked'?(x.audit.criteria||[]).filter(c=>!valid(c)).map(c=>({...x,c})):[]);
+  const higher=r.rows.flatMap(x=>x.audit.status==='checked'?(x.audit.criteria||[]).filter(c=>c.opportunity!=null).map(c=>({...x,c})):[]);
+  return {matched:r.rows.length-records.length,records,missing,higher,checkedMissing:missing.filter(x=>x.c.status==='checked').length,uncheckedMissing:missing.filter(x=>x.c.status!=='checked').length};
+ }
+ const progressLabel=p=>!p?'لم يُفحص رفع الشواهد بعد':p.limited?'بيانات رفع جزئية مؤكدة':({complete:'رفع مكتمل في واعد',partial:'رفع جزئي في واعد',empty:'لم يظهر رفع مؤكد في واعد',unknown:'تعذر التحقق من واعد'})[p.status]||'تعذر التحقق من واعد';
+ function worklistPanel(data,filtered,criteria,metadata={},busy=false,stage='midyear'){
+  const w=worklist(data,filtered);if(!w)return '';
+  const titles=new Map((criteria||[]).map(c=>[c.id,c.title]));
+  const proof=c=>{const b=c.baseline;return b?'<p>شروط المستوى ٣ المثبتة: '+h(b.verifiedRequirements?.join('، ')||'لا شروط مثبتة')+'؛ ما يحتاج إثباتًا: '+h(b.missing?.join('، ')||'لا شروط ناقصة في التدقيق')+'</p>':'';};
+  const who=x=>h(x.teacher.name)+' · '+h(x.teacher.reviewer||'');
+  const item=x=>'<li class="border-b p-2"><strong>'+who(x)+' — '+h(titles.get(x.c.id)||x.c.id)+'</strong><p>'+h(labels[x.c.status]||'تدقيق محفوظ؛ لا درجة رقمية')+'</p>'+proof(x.c)+details(x.c)+'</li>';
+  const higherItem=x=>'<li class="border-b p-2"><strong>'+who(x)+' — '+h(titles.get(x.c.id)||x.c.id)+'</strong><p>الاسترشادية: '+(Number.isInteger(x.c.score)?n(x.c.score)+' / ٥':'لا توصية رقمية')+' · مؤشر المستوى '+n(x.c.opportunity)+'؛ لا يعني استحقاقه الكامل.</p>'+proof(x.c)+details(x.c)+'</li>';
+  const counts='<div class="leadership-filters"><span>سجلات دخلت التدقيق: <strong>'+n(w.matched)+'</strong></span><span>لم تدخل التدقيق: <strong>'+n(w.records.length)+'</strong></span><span>تدقيق مكتمل بلا درجة: <strong>'+n(w.checkedMissing)+'</strong></span><span>حالات أخرى بلا درجة: <strong>'+n(w.uncheckedMissing)+'</strong></span><span>مؤشرات أعلى: <strong>'+n(w.higher.length)+'</strong></span></div>';
+  return '<section id="fairnessWorklist" class="border rounded-xl p-3 mt-3"><h4>قائمة معالجة عدالة التقويم</h4>'+counts+'<p class="guided-caption">قائمة متابعة لا تغيّر أي تقدير. قد يظهر العنصر في أكثر من قائمة. عدم وجود سجل مطابق لا يدل على عدم رفع الشواهد.</p>'+
+   '<details open><summary>مطابقة السجلات ('+n(w.records.length)+')</summary>'+(stage==='midyear'&&w.records.some(x=>x.audit.status==='no_record')?'<button type="button" class="secondary-button" data-fairness-progress '+(busy?'disabled':'')+'>'+ (busy?'جارٍ فحص بيانات الرفع…':'تحقق من رفع الشواهد في واعد')+'</button><p class="guided-caption">فحص بيانات الرفع فقط؛ لا قراءة للملفات ولا إنشاء أو دمج للسجلات تلقائيًا.</p>':'')+
+   (w.records.length?'<ul>'+w.records.map(x=>{const p=metadata[String(x.teacher.id)],status=x.audit.status;return '<li class="border-b p-2"><strong>'+who(x)+'</strong><p>'+h(labels[status]||'تعذر التحقق من السجل')+(status==='no_record'&&stage==='midyear'?' · '+h(progressLabel(p))+(p&&!p.limited&&Number.isInteger(p.covered)?' ('+n(p.covered)+' / ١١)':''):'')+'</p><p class="guided-caption">'+(status==='no_record'?'تحقق من ربط السجل الحالي بالمعرّف والعام والمرحلة قبل البدء بالتقييم.':status==='archived'?'سجل تاريخي للعرض فقط.':'تحقق من الهوية والعام؛ لا تدمج السجلات بالتخمين.')+'</p></li>';}).join('')+'</ul>':'<p>لا حالات مطابقة معلقة.</p>')+'</details>'+
+   '<details><summary>عناصر بلا توصية رقمية ('+n(w.missing.length)+')</summary>'+(w.missing.length?'<ul>'+w.missing.map(item).join('')+'</ul>':'<p>لا عناصر بلا توصية ضمن السجلات المدققة.</p>')+'</details>'+
+   '<details><summary>تدقيق مؤشرات ٤ و٥ ('+n(w.higher.length)+')</summary>'+(w.higher.length?'<ul>'+w.higher.map(higherItem).join('')+'</ul>':'<p>لا مؤشرات أعلى مكتشفة في النطاق.</p>')+'</details></section>';
+ }
+ function render(data,filtered,criteria,options={}){
   const r=summarize(data,filtered),titles=new Map((criteria||[]).map(c=>[c.id,c.title]));
   if(!r)return '<section class="card"><h3>ذكاء الاستحقاق وعدالة التقويم</h3><p role="status">تعذر تحميل التدقيق السحابي؛ حدّث البيانات. لا تُستنتج درجات أو احتياجات من غياب البيانات.</p></section>';
   const k=(title,value,sub)=>'<div class="leadership-card"><span>'+h(title)+'</span><strong>'+h(value)+'</strong><small>'+h(sub)+'</small></div>';
@@ -112,7 +137,7 @@
   '<p>الاسترشادية ١ إلى ٥: '+r.distribution.map((v,j)=>n(j+1)+': '+n(v)).join(' · ')+' · ترجيحات أولية جديدة من السند المحفوظ: '+n(r.reprioritized)+' · العناصر التي اجتازت التدقيق الدلالي: '+n(r.checked)+'</p><details><summary>تفاصيل أسباب الاستحقاق حسب المعلم</summary>'+
   (r.rows.length?r.rows.map(({teacher,audit})=>'<details class="border-b p-3"><summary class="cursor-pointer font-bold">'+h(teacher.name)+' · '+h(teacher.subject||'')+' · '+(audit.status==='checked'?n(audit.criteria.filter(c=>c.opportunity!=null).length)+' مؤشرات أعلى':h(labels[audit.status]||'غير متحقق'))+'</summary>'+
    audit.criteria.map(c=>'<div class="border-b p-2"><strong>'+h(titles.get(c.id)||c.id)+' · '+(c.score===null?'—':n(c.score)+'/٥')+'</strong>'+details(c)+'</div>').join('')+'</details>').join(''):'<p>لا معلمين في النطاق المعروض.</p>')+
-   '</details><p class="guided-caption">يفسر التدقيق ما أثبتته القراءات وما لم تثبته؛ لا يحكم على أداء المعلم من الشواهد الناقصة. تُراجع النتائج مع المعلم قبل الاعتماد.</p></section>';
+   '</details>'+worklistPanel(data,filtered,criteria,options.metadata,options.busy,options.stage)+'<p class="guided-caption">يفسر التدقيق ما أثبتته القراءات وما لم تثبته؛ لا يحكم على أداء المعلم من الشواهد الناقصة. تُراجع النتائج مع المعلم قبل الاعتماد.</p></section>';
  }
- return {decisionModel,decision,details,summarize,render};
+ return {decisionModel,decision,details,summarize,render,worklist,worklistPanel,progressLabel};
 });
