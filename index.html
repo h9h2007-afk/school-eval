@@ -534,7 +534,7 @@
   <script src="/evidence-incremental.js"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.111.0-meeting-guide';
+    const BUILD_VERSION = 'v2.112.0-review-print';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -6429,10 +6429,14 @@
       const profile=typeof TeacherReviewUI!=='undefined'&&TeacherReviewUI.subjectProfile?.(subject)||{activity:'تطبيقات '+(subject||'المادة'),skills:'مهارات '+(subject||'المادة'),assessment:'أعمال الطلاب'};
       const source=r=>{
         const k=r.adv?.checks?.find(x=>x.supported!==false&&!x.reviewOnly&&r.tags.includes(x.requirement));
-        return k?' (الشاهد '+Number(k.file).toLocaleString('ar-SA')+')':'';
+        const name=k&&r.files?.[k.file-1]?.name;
+        return name?' («'+String(name).replace(/\.(pdf|png|jpe?g)$/i,'').slice(0,85)+'»)':k?' (الشاهد '+Number(k.file).toLocaleString('ar-SA')+')':'';
       };
-      const strengths=items.filter(r=>r.tags.length).sort((a,b)=>(b.sc||0)-(a.sc||0)||b.tags.length-a.tags.length).slice(0,3).map(r=>'نقدّر جهدك في '+r.c.title+'، ويظهر ذلك في '+r.tags.slice(0,2).join(' و')+source(r)+'.');
+      const strengths=items.filter(r=>r.tags.length).sort((a,b)=>(b.sc||0)-(a.sc||0)||b.tags.length-a.tags.length).slice(0,3).map((r,i)=>['نقدّر عنايتك بمجال ','ومن نقاط قوتك ','ويبرز جهدك في '][i]+r.c.title+' من خلال '+r.tags.slice(0,2).join(' و')+source(r)+'.');
       const ranked=items.filter(r=>plan.some(p=>p.id===r.c.id)).sort((a,b)=>(a.sc??6)-(b.sc??6)||Number(b.visual>0)-Number(a.visual>0)||Number(b.tags.length>0)-Number(a.tags.length>0)||plan.findIndex(p=>p.id===a.c.id)-plan.findIndex(p=>p.id===b.c.id));
+      const track=r=>r.sc&&r.sc<=2?'معالجة فجوة الأداء':r.sc>=4||r.tags.length&&r.sc===3?'تعزيز التميز':'التطوير المهني';
+      const priority=r=>track(r)==='معالجة فجوة الأداء'?0:track(r)==='تعزيز التميز'?2:1;
+      ranked.sort((a,b)=>priority(a)-priority(b));
       const focus=ranked.slice(0,2).map((r,i)=>{
         const p=plan.find(x=>x.id===r.c.id),topic=subject||'المادة';
         const prompt={
@@ -6451,7 +6455,7 @@
         const rubric=typeof SCORE_REQUIREMENTS!=='undefined'?SCORE_REQUIREMENTS[r.c.id]:null;
         const next=r.sc&&r.sc<5?r.sc+1:null;
         const requirements=next&&(rubric?.[next]||(typeof RUBRIC_SUMMARIES!=='undefined'&&RUBRIC_SUMMARIES[r.c.id]?.[next-1]?[RUBRIC_SUMMARIES[r.c.id][next-1]]:[]))||[];
-        return {id:r.c.id,title:r.c.title,question:(r.tags.length?'من شواهدك «'+r.tags[0]+'»'+source(r)+'. ':'')+'في '+topic+'، '+prompt,practice:p.practice||'',indicator:p.indicator||'',path:requirements.length?'مؤشرات المستوى '+next.toLocaleString('ar-SA')+' · '+requirements.join('، '):r.sc===5?'كيف تحافظ على الأثر وتنقله إلى الزملاء؟':'حدّدوا خط الأساس من أعمال الطلاب.',extension:r.sc===3&&rubric?.[5]?'للتوسع نحو ٥ · '+rubric[5].join('، '):''};
+        return {id:r.c.id,title:r.c.title,track:track(r),question:(r.tags.length?'من شواهدك «'+r.tags[0]+'»'+source(r)+'. ':'')+'في '+topic+'، '+prompt,practice:p.practice||'',indicator:p.indicator||'',path:requirements.length?'مؤشرات المستوى '+next.toLocaleString('ar-SA')+' · '+requirements.join('، '):r.sc===5?'كيف تحافظ على الأثر وتنقله إلى الزملاء؟':'حدّدوا خط الأساس من أعمال الطلاب.',extension:r.sc===3&&rubric?.[5]?'للتوسع نحو ٥ · '+rubric[5].join('، '):''};
       });
       const initiatives=items.flatMap(r=>r.tags.filter(tag=>/مبادر|ابتكار|قيادة|نقل الخبر/.test(tag)).map(tag=>r.c.title+' — '+tag+source(r))).slice(0,2);
       return {strengths,focus,initiatives};
@@ -6469,12 +6473,12 @@
         #meetingGuide label,#meetingGuide small{display:block;margin-top:6px}#meetingGuide small{color:#475569;font-size:14px}
         #meetingGuide button{margin:4px;white-space:normal}#meetingGuide textarea{background:white;font:inherit}
         </style>
-        <div class="flex flex-wrap items-center justify-between gap-2"><strong>دليل الحوار · ${h(subject||'المادة')}</strong><button type="button" class="secondary-button" onclick="printMeetingBrief()">طباعة ورقة الجلسة</button></div>
+        <div class="flex flex-wrap items-center justify-between gap-2"><strong>دليل الحوار · ${h(subject||'المادة')}</strong><button type="button" class="secondary-button" onclick="printMeetingBrief()">طباعة ورقة المقوّم</button></div>
         <small>مقترحات من السجل المحفوظ. اختيار المحاور للحوار لا يعني وجود قصور.</small>
         <div class="mg-grid">
         ${card('#127457','١ · الإشادة والتميز',list(model.strengths)||'<p>ما الإنجاز الذي تود مشاركته؟</p>')}
         ${card('#235d98','٢ · الحوار المهني',model.focus.map(f=>'<p><b>'+h(f.title)+'</b><br>'+h(f.question)+'</p>').join('')+'<button type="button" class="secondary-button" onclick="document.getElementById(\'reviewNote-teacherFeedback\').focus()">رأي المعلم</button>')}
-        ${card('#965000','٣ · فرص التطوير',model.focus.map((f,i)=>'<p><b>'+h(f.title)+'</b><br>'+h(f.practice)+'<small>'+h(f.path)+'</small><small>'+h(f.extension)+'</small><small>قياس الأثر · '+h(f.indicator)+'</small><button type="button" class="secondary-button" onclick="meetingFocus('+i+')">خطة ٧٠–٢٠–١٠ وموعد المتابعة</button></p>').join(''))}
+        ${card('#965000','٣ · فرص التطوير',model.focus.map((f,i)=>'<p><b>'+h(f.title)+' · '+h(f.track||'')+'</b><br>'+h(f.practice)+'<small>'+h(f.path)+'</small><small>'+h(f.extension)+'</small><small>قياس الأثر · '+h(f.indicator)+'</small><button type="button" class="secondary-button" onclick="meetingFocus('+i+')">خطة ٧٠–٢٠–١٠ وموعد المتابعة</button></p>').join(''))}
         ${card('#664693','٤ · الاتفاق والمتابعة',editable?`<label>ملخص ما نوقش فعليًا<textarea id="mgDiscussion" maxlength="700" rows="2"></textarea></label><label>الإجراء المتفق عليه والمسؤول عنه<textarea id="mgAction" maxlength="700" rows="2"></textarea></label><small>دوّن رأي المعلم والدعم في حقولهما أدناه، وعدّل موعد القياس داخل الخطة. تُنقل الملاحظات إلى حقل التوصيات عند الصياغة.</small><button type="button" class="primary-button" onclick="composeMeeting()">صياغة محضر الجلسة</button>`:'<p>راجع الملاحظات والخطة المحفوظة أدناه.</p>')}
         </div>
         ${list(model.initiatives)||'<p>هل لديك مبادرة في هذا التخصص؟ من استفاد منها وكيف لاحظت أثرها؟</p>'}
@@ -6521,12 +6525,26 @@
       const draft=draftTeacherPreview(),rows=reportRows(r);
       const model=meetingModel(rows,draft.plan,draft.subject);
       meetingContext={r,token:state.cloud.token,model,dirty:false};
-      panel.oninput=()=>{if(activeMeeting())meetingContext.dirty=true;};
+      panel.oninput=e=>{if(e.target.name!=='meetingAgreed'&&activeMeeting())meetingContext.dirty=true;};
       document.getElementById('reportSignatureEditor').open=false;
       panel.open=true;
       panel.querySelector('summary').textContent='جلسة المراجعة المهنية · '+r.name;
       const editable=!r.reviewSession&&!['approved','submitted'].includes(r.workflowStatus)&&typeof hasReportSignatures==='function'&&!hasReportSignatures(r);
       if(editable){
+        for(const f of model.focus){
+          const due=document.getElementById('review-'+f.id+'-due'),practice=document.getElementById('review-'+f.id+'-practice');
+          if(due){
+            const days=f.track==='معالجة فجوة الأداء'?28:f.track==='تعزيز التميز'?84:42;
+            const offset=['c_plc','c_improve_results','c_parents'].includes(f.id)?14:0;
+            due.value=reviewDateAfter(draft.meetingDate||reviewToday(),days+offset);
+          }
+          if(f.track==='تعزيز التميز'&&practice){
+            f.practice='وثّق ممارسة ناجحة في '+f.title+' وشارك نموذجها مع زملاء '+(r.subject||'التخصص')+'، ثم قارن أثر تطبيقها في حصتين.';
+            practice.value=f.practice;
+            const indicator=document.getElementById('review-'+f.id+'-indicator');
+            if(indicator)indicator.value=f.indicator='نموذج مشترك ومقارنة لنتائج التطبيق في حصتين مع ملاحظة من زميل.';
+          }
+        }
         const praise=document.getElementById('reviewNote-strengths'),opportunities=document.getElementById('reviewNote-improvements');
         if(praise&&model.strengths.length)praise.value=model.strengths.join('\n');
         if(opportunities)opportunities.value=model.focus.map(f=>f.title+' — '+f.practice).join('\n').slice(0,2000);
@@ -6535,8 +6553,14 @@
           if(field){field.placeholder=key==='recommendations'?'تُضاف هنا مسودة المحضر القابلة للتعديل':'دوّن الدعم المتفق عليه فقط';field.value='';}
         }
       }
+
       panel.querySelector('summary').insertAdjacentHTML('afterend',meetingCards(model,r.subject,h,editable));
-      const guide=document.getElementById('meetingGuide');guide.focus();guide.scrollIntoView({block:'start'});
+      const guide=document.getElementById('meetingGuide');
+      if(guide.insertAdjacentHTML){
+        const ready=r.reviewSession?.acknowledged===true;
+        guide.insertAdjacentHTML('afterbegin',ready?'<details><summary>طباعة محضر المعلم · اختر المحاور المتفق عليها</summary>'+TEACHER_CRITERIA.map(c=>'<label><input type="checkbox" name="meetingAgreed" value="'+h(c.id)+'"> '+h(c.title)+'</label>').join('')+'<button class="primary-button" type="button" onclick="printTeacherMinutes()">طباعة محضر المعلم</button></details>':'<button type="button" disabled class="secondary-button">محضر المعلم متاح بعد توثيق الجلسة</button>');
+      }
+      guide.focus();guide.scrollIntoView({block:'start'});
     }
     function activeMeeting(){
       const m=meetingContext;
@@ -6547,19 +6571,68 @@
       const box=document.getElementById('review-'+f.id+'-due')?.closest('details');
       if(box){box.open=true;box.scrollIntoView({block:'center'});}
     }
-    function meetingSheet(d,model,h){
-      const line=(label,value)=>'<p><b>'+h(label)+'</b> '+h(String(value||'________________________'))+'</p>';
-      return '<!doctype html><html dir="rtl" lang="ar"><meta charset="utf-8"><title>ورقة جلسة المراجعة</title><style>@page{size:A4;margin:13mm}body{font:14px/1.55 Arial;color:#173449;overflow-wrap:anywhere}h1,h2{color:#126653;border-bottom:1px solid #9bc9ba;font-size:18px;margin:10px 0 4px}h1{font-size:22px}p{margin:4px 0;white-space:pre-wrap}section{break-inside:avoid}</style><h1>ورقة جلسة المراجعة المهنية</h1>'+line('المعلم',d.name)+line('التخصص',d.subject)+line('المقوّم',d.reviewer)+line('موعد الجلسة',d.meetingDate)+'<small>ورقة عمل داخلية · لا تثبت الحضور أو الاعتماد. تُراجع المقترحات مع المعلم.</small><h2>الحوار المهني</h2>'+line('نقاط القوة',d.notes.strengths||model.strengths.join(' • '))+(model.initiatives.length?line('المبادرات',model.initiatives.join(' • ')):'')+line('فرص التطوير',d.notes.improvements)+line('رأي المعلم',d.notes.teacherFeedback)+line('ملخص الحوار والتوصيات',d.notes.recommendations)+line('دعم المدرسة',d.notes.schoolSupport)+model.focus.map(f=>{
-        const p=d.plan.find(x=>x.id===f.id);if(!p)return '';
-        return '<section><h2>'+h(f.title)+'</h2>'+line('سؤال',f.question)+line('٧٠٪ تطبيق',p.practice)+line('٢٠٪ تبادل خبرات',p.peer)+line('١٠٪ تعلّم مباشر',p.training)+line('مؤشر الأثر',p.indicator)+line('المساند والمسؤول',p.support)+line('موعد المتابعة',p.due)+'</section>';
-      }).join('')+'<section style="display:flex;justify-content:space-between;margin-top:28px"><b>توقيع المعلم للاطلاع ______________</b><b>توقيع المقوّم ______________</b></section></html>';
+    function meetingDateHtml(value,h){
+      if(!/^\d{4}-\d\d-\d\d$/.test(value||''))return '—';
+      const date=new Date(value+'T12:00:00Z');
+      if(!Number.isFinite(+date)||date.toISOString().slice(0,10)!==value)return '—';
+      const hijri=new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura-nu-arab',{day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Riyadh'}).format(date);
+      return '<time datetime="'+h(value)+'">'+h(hijri)+'</time>';
+    }
+    function signedMeetingData(r,criteria,selected,reviewer){
+      const s=r.reviewSession;
+      if(s?.acknowledged!==true||!s.meetingDate||!s.notes||!Array.isArray(s.plan)||!criteria.length||s.plan.length!==criteria.length||!criteria.every(c=>s.plan.some(p=>p.id===c.id&&p.score===Number(r.scores?.[c.id])&&p.score>=1&&p.score<=5)))return null;
+      const plan=s.plan.filter(p=>selected.includes(p.id)).map(p=>({...p,title:criteria.find(c=>c.id===p.id).title}));
+      if(!plan.length||plan.length!==selected.length)return null;
+      return {name:r.name,subject:r.subject,academicYear:r.academicYear,reviewer,meetingDate:s.meetingDate,notes:s.notes,plan};
+    }
+    function meetingSheet(d,model,h,teacher=false){
+      const meta=typeof state!=='undefined'?state.schoolMeta||{}:{},n=d.notes||{},title=teacher?'محضر المراجعة النصف سنوية للأداء الوظيفي':'ورقة إدارة جلسة المراجعة النصف سنوية';
+      const year=String(d.academicYear||meta.academicYear||'').replace(/[0-9]/g,v=>'٠١٢٣٤٥٦٧٨٩'[v]);
+      const date=v=>meetingDateHtml(v,h);
+      const line=(label,value)=>'<p><b>'+h(label)+'</b> '+(value?h(String(value)):'<span class="write"></span>')+'</p>';
+      const plans=teacher?d.plan:model.focus.map(f=>({...d.plan.find(p=>p.id===f.id),title:f.title,track:f.track}));
+      const talk=teacher?'':('<h2>محاور الحوار</h2>'+model.focus.map(f=>'<div class="question">'+h(f.question)+'<span class="write"></span></div>').join(''));
+      const table=plans.map(p=>'<section><h2>'+h(p.title)+(p.track?' · '+h(p.track):'')+'</h2><table><tbody>'+
+        [['٧٠٪ التطبيق',p.practice],['٢٠٪ تبادل الخبرة',p.peer],['١٠٪ التعلّم المباشر',p.training],['مؤشر النجاح',p.indicator]].map(([k,v])=>'<tr><th>'+k+'</th><td>'+h(v||'—')+'</td></tr>').join('')+
+        '</tbody></table><p><b>المسؤول والمساند</b> '+h(p.support||'—')+'　<b>المتابعة</b> '+date(p.due)+'</p></section>').join('');
+      return `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>${title}</title>
+      <style>@page{size:A4;margin:11mm 13mm}*{box-sizing:border-box}body{margin:auto;max-width:184mm;font:11.5pt/1.43 Arial,Tahoma,sans-serif;color:#18334a;overflow-wrap:anywhere}
+      header,footer,.meta{display:flex;justify-content:space-between;align-items:center;gap:8px}header{border-top:4px solid #147c71;padding-top:5px;font-size:10.5pt}img{width:26mm;height:18mm;object-fit:contain}
+      h1{text-align:center;font-size:16pt;color:#11675d;margin:3px 0 7px}h2{font-size:12pt;color:#12685f;margin:7px 0 3px;border-bottom:1px solid #7eb6aa;break-after:avoid}
+      .meta{flex-wrap:wrap;border:1px solid #bfd4d7;padding:5px 8px;border-radius:6px}.meta span{width:48%}
+      p{margin:3px 0;white-space:pre-wrap}b,th{color:#175857}.write{display:block;height:7mm;border-bottom:1px dotted #91a6ac}
+      table{border-collapse:collapse;width:100%;font-size:11pt}td,th{border:1px solid #c1d4d7;text-align:right;padding:2px 6px;white-space:pre-wrap}th{width:35mm;background:#edf7f4}
+      tr,.question,footer,section{break-inside:avoid}footer{margin-top:10mm;border-top:1px solid #bed3d2;padding-top:5px}small{color:#465c69}time{white-space:nowrap}</style>
+      <header><div>المملكة العربية السعودية · وزارة التعليم<br>${h(meta.educationOffice||'')}<br><b>${h(meta.schoolName||'')}</b></div>${typeof reportLogo==='function'?reportLogo():''}</header>
+      <h1>${title}</h1><div class="meta"><span><b>المعلم</b> ${h(d.name||'')}</span><span><b>التخصص</b> ${h(d.subject||'')}</span><span><b>المقوّم</b> ${h(d.reviewer||'')}</span><span><b>العام الدراسي</b> ${h(year)}</span><span><b>تاريخ الجلسة</b> ${date(d.meetingDate)}</span>${teacher?'':'<small>للمقوّم فقط · مقترحات للنقاش</small>'}</div>
+      <h2>الإنجازات المهنية</h2>${line('نقاط القوة',teacher?n.strengths:n.strengths||model.strengths.join(' • '))}
+      ${talk}<h2>${teacher?'خلاصة الجلسة والاتفاقات':'تدوين الحوار'}</h2>
+      ${line('رأي المعلم',n.teacherFeedback)}${!n.teacherFeedback&&!teacher?'<span class="write"></span>':''}
+      ${line('ملخص الحوار والتزامات المعلم',n.recommendations)}${line('التزام المدرسة بالدعم',n.schoolSupport)}
+      ${teacher&&n.improvements?line('مسارات التطوير',n.improvements):''}
+      ${table}${teacher?'<footer><b>توقيع المعلم للاطلاع والمشاركة __________</b><b>توقيع المقوّم __________</b></footer>':''}</html>`;
+    }
+    function sendMeetingToPrint(html){
+      const w=window.open('','_blank');if(!w)return showToast('اسمح بفتح نافذة الطباعة.','warn');
+      w.opener=null;w.document.write(html);w.document.close();w.focus();
+      const logo=w.document.querySelector?.('img');
+      if(logo?.decode)logo.decode().catch(()=>{}).then(()=>{if(!w.closed)w.print();});else w.print();
+    }
+    function printTeacherMinutes(){
+      const m=activeMeeting();if(!m)return;
+      const r=m.r,identity=reportIdentity(r);
+      if(!signatureCurrent(r,'teacher',identity)||!signatureCurrent(r,'evaluator',identity))return showToast('تحتاج النسخة إلى توقيعي المعلم والمقوّم الحاليين.','warn');
+      const ids=Array.from(document.querySelectorAll('#meetingGuide input[name="meetingAgreed"]:checked'),e=>e.value);
+      const d=signedMeetingData(r,TEACHER_CRITERIA,ids,identity.evaluatorName);
+      if(!d)return showToast('اختر محاور الخطة المتفق عليها من جلسة موثّقة مطابقة للسجل.','warn');
+      if(!confirm('هل راجعت المحضر المحفوظ وتأكدت أن الملاحظات والمحاور المختارة تعكس ما اتفقتما عليه؟ لن تُطبع التعديلات غير الموثقة.'))return;
+      sendMeetingToPrint(meetingSheet(d,null,escapeHtml,true));
     }
     function printMeetingBrief(){
       if(meetingPending())return showToast('اضغط «صياغة محضر الجلسة» قبل طباعة الملاحظات.','warn');
       const m=activeMeeting();if(!m)return showToast('أعد فتح جلسة المعلم الحالية.','warn');
       const d=draftTeacherPreview();d.meetingDate=document.getElementById('reviewMeetingDate').value;
-      const w=window.open('','_blank');if(!w)return showToast('اسمح بفتح نافذة الطباعة.','warn');
-      w.opener=null;w.document.write(meetingSheet(d,m.model,escapeHtml));w.document.close();w.focus();w.print();
+      sendMeetingToPrint(meetingSheet(d,m.model,escapeHtml));
     }
     function renderReviewPanel(){
       meetingContext=null;
