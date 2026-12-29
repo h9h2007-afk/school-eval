@@ -520,7 +520,7 @@
   <script src="/growth-continuity.js"></script>
   <script src="/quality-governance.js"></script>
   <script src="/executive-intelligence.js"></script>
-  <script src="/fairness-ui.js"></script>
+  <script src="/fairness-ui.js?v=2104"></script>
   <script src="/fairness-assurance.js"></script>
   <script src="/professional-impact.js"></script>
   <script src="/teacher-history.js"></script>
@@ -534,7 +534,7 @@
   <script src="/evidence-incremental.js"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.103.0-duty-evidence';
+    const BUILD_VERSION = 'v2.104.0-observed-evidence';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -1435,8 +1435,10 @@
     }
     function semanticCompleted(s){return [SEMANTIC_RUBRIC_VERSION,5,6,7,8].includes(s?.version);}
 
+    const observationSources=new WeakMap();
     function currentSemanticAssessment(a,c){
-      const s=a?.semanticAssessment,results=a?.results;
+      const source=observationSources.get(a)||a;
+      const s=source?.semanticAssessment,results=source?.results;
       if(![1,2,3,4,5,6,7,8].includes(s?.version)||!Array.isArray(results)||s.sourceKey!==semanticSourceKey(results))return null;
       const raw={criterionId:c.id,proposal:s.proposal,reason:s.reason,checks:s.checks,returnedChecks:s.returnedChecks,responseState:s.responseState,providerReason:s.providerReason};
       return s.version===1?materializeSemanticAssessmentV1(c,raw,results):s.version===2?materializeSemanticAssessmentV2(c,raw,results):s.version===3?materializeSemanticAssessmentV3(c,raw,results):s.version===5?materializeSemanticAssessmentV5(c,raw,results):s.version===6?materializeSemanticAssessmentV6(c,raw,results):s.version===7?materializeSemanticAssessmentV7(c,raw,results):s.version===8?materializeSemanticAssessmentV8(c,raw,results):materializeSemanticAssessmentV4(c,raw,results);
@@ -1845,6 +1847,33 @@
     function combinedAllPolicy(rec){
       return [12,13,14,15,16,17,18,19,20].includes(rec?.advisoryPolicyVersion)||(!frozenAdvisory(rec)&&rec?.workflowStatus!=='submitted'&&rec?.reviewSession?.acknowledged!==true);
     }
+    // Draft-only view. Keep verbatim excerpts and use original rows for semantic keys.
+    function observedReadings(a){
+      if(!a?.results?.length||observationSources.has(a))return a;
+      const results=a.results.map(row=>{
+        if(!row?.ok||!row.visual||typeof row.summary!=='string')return row;
+        const summary=row.summary.split(/(?<=[.!؟؛])\s+|\n+/u).map(sentence=>{
+          if(/(?:لم ينفذ|لم يتم|لم يطبق|لا يثبت التنفيذ|معلم آخر|لم يرسل|لم يعقد|لم يناقش)/.test(sentence))return sentence;
+          const at=sentence.search(/(?:بالإضافة إلى |بالاضافة الى |ومن |ضمن |وتشمل |وتضمنت |و)?(?:التوصيات\s*[:(（]|توصيات\s*[:(（]|أوصى |أوصت |يوصى |يُوصى |يوصي |ينبغي |سيتم |سوف |يُقترح |يقترح |الخطة المستقبلية|الإجراءات المقترحة)/u);
+          if(at<0)return sentence;
+          return sentence.slice(0,at).replace(/[،,\s]+$/u,'');
+        }).join(' ').trim();
+        return summary===row.summary?row:{...row,summary};
+      });
+      const view={...a,results};observationSources.set(view,a);return view;
+    }
+    function familyFinding(q){
+      const audience=/(?:اولياء الامور|ولي الامر|اسره الطالب|اسر الطلاب|الاسر(?:ه)?(?: |$))/;
+      if(!audience.test(q)||/(?:لم يثبت|لم يقدم|لم يعرض|لم يوضح|لم يبلغ|لا يثبت|لا يقدم|لا يعرض|لا يناقش|دون عرض|غير واضحه|جدول اعمال|خطه ل|خطه التواصل|مقترح|بهدف|نموذج فارغ|لم يتم|لم يعقد|لم يرسل|لم يناقش|لا يوجد|عدم |دون تنفيذ|معلم اخر|افتراضي|سوف|سيتم|دعوه ل|غير منفذ)/.test(q))return {};
+      const meeting=/(?:تقرير اجتماع|محضر اجتماع|عقد المعلم|عقد اجتماع|تم عقد|اجتمع المعلم)/.test(q)&&/(?:الاجراءات والتنفيذ|اثناء الاجتماع|خلال الاجتماع|تم عرض|ناقش المعلم|عرض المعلم|تمت مناقشه|مخرجات الاجتماع)/.test(q);
+      const info=(meeting||/(?:تواصل المعلم|ارسل المعلم|ابلغ المعلم|ناقش المعلم|قدم المعلم)/.test(q))&&/(?:عرض (?:مستوي |نتائج |درجات )?(?:التحصيل|الطلاب|الاختبار)|مناقشه (?:الحضور|المواظبه|الغياب|الانضباط)|توضيح قنوات التواصل)/.test(q)
+        ||/(?:ابلغ المعلم|ارسل المعلم|زود المعلم|ناقش المعلم|قدم المعلم|تم ارسال|تم ابلاغ|ارسال تقارير|ارسال رسائل)/.test(q)&&/(?:مستوي التحصيل|نتائج الاختبارات|درجات الطلاب|تقرير الغياب|مستوي الطالب|تفاصيل الواجبات|معلومات واضحه|تقارير عن الواجبات|نتائج الطلاب|نتائج ابنائهم|تحصيل الطالب)/.test(q);
+      const recurring=/(?:تواصل المعلم|يتواصل المعلم|ارسل المعلم|يرسل المعلم|تم ارسال|سجل تواصل|توثيق تواصل|وجود تواصل|وثق المعلم تواصلا|تواصل منتظم)/.test(q)
+        &&/(?:تواصل(?: المعلم)?(?: مع (?:اولياء الامور|ولي الامر|الاسره))? (?:دوري|منتظم|اسبوعي|شهري|بصفه دوريه|بشكل منتظم|بانتظام)|(?:اسبوعيا|شهريا|كل اسبوع|كل شهر|بتواريخ متعدده|علي مدار الفصل))/.test(q)
+        &&!/(?:مره واحده|لم يتكرر|غير منتظم|متقطع|الاتفاق علي|اتفق علي|التوصيات|الحث علي|لا يثبت انتظام)/.test(q);
+      const periodic=recurring&&/(?:دوري|اسبوعي|شهري|كل اسبوع|كل شهر|بتواريخ متعدده|علي مدار الفصل)/.test(q);
+      return {info,recurring,periodic};
+    }
     function unifiedCompositeProof(a,c,expandedPLC=false,calibrated=false){
       const reqs=SCORE_REQUIREMENTS[c.id];
       if(!reqs||!Array.isArray(a?.results)||!a.results.some(r=>r?.ok===true&&r.visual===true))return null;
@@ -1897,6 +1926,11 @@
       function baseline(p,i){
         const q=p.q,req=reqs[3][i];
         if(!domain[c.id]?.test(q))return false;
+        if(c.id==='c_parents'&&observationSources.has(a)){
+          const f=familyFinding(q);
+          if(i===0)return !!f.recurring;
+          if(i===1)return !!f.info;
+        }
         if(/منتظم|انتظام/.test(req)&&!regular(q))return false;
         if(c.id==='c_improve_results'&&i===0&&!special3[c.id][i](q))return false;
         if(c.id==='c_environment'&&i===0&&!special3[c.id][i](q))return false;
@@ -1906,6 +1940,12 @@
       function higher(p,level,i){
         const q=p.q,req=reqs[level][i];
         if(!domain[c.id]?.test(q))return false;
+        if(c.id==='c_parents'&&observationSources.has(a)&&level===4){
+          const f=familyFinding(q);
+          if(!('info' in f))return false;
+          if(i===0)return !!f.periodic;
+          if(i===2&&!/(?:نفذ|طبق|شارك اولياء الامور|شاركت الاسره|انجز|تم تنفيذ)/.test(q))return false;
+        }
         if(!actual(q)&&!isPlan(level,i+1)&&!/(?:تحسن|ارتفع|انخفض|اعتمدها|طبقها الزملاء)/.test(q))return false;
         if(/منتظم|دوري|مستمرة/.test(req)&&!regular(q))return false;
         if(level===5){
@@ -1943,7 +1983,10 @@
         const owners=new Map(),matched=new Map();
         function match(i,seen){
           for(const k of candidates[i]){
-            const key=normalizeArabic(k.quote);if(!key||seen.has(key))continue;seen.add(key);
+            const q=normalizeArabic(k.quote);
+            // Distinct facts may share a sentence: cadence and message content.
+            const key=c.id==='c_parents'&&level===3&&observationSources.has(a)&&familyFinding(q).recurring&&familyFinding(q).info?q+'#'+i:q;
+            if(!q||seen.has(key))continue;seen.add(key);
             const prev=owners.get(key);
             if(prev===undefined||match(prev,seen)){owners.set(key,i);matched.set(i,k);return true;}
           }
@@ -1977,7 +2020,7 @@
       const hasFacts=levels.some(l=>l.checks.length||l.review.length);
       const fullyRead=a.results.every(r=>r?.ok===true&&r.visual===true);
       const supported=fullyRead&&!conflict?(four.complete&&five.complete?five:four.complete?four:three.complete?three:null):null;
-      const candidate=!conflict&&four.checks.filter(k=>c.id!=='c_duties'||k.index>1).length>=2&&three.checks.length>=1?four:null;
+      const candidate=!conflict&&!(c.id==='c_parents'&&observationSources.has(a)&&!four.complete)&&four.checks.filter(k=>c.id!=='c_duties'||k.index>1).length>=2&&three.checks.length>=1?four:null;
       return {levels,hasFacts,conflict,supported,candidate,providerProposal:s?.proposal??null,low};
     }
     function unifiedCompositeEstimate(a,c,allowDraft){
@@ -2112,7 +2155,7 @@
     function calibrationPolicy(rec){return rec?.advisoryPolicyVersion===18||(!frozenAdvisory(rec)&&['draft','returned'].includes(rec?.workflowStatus||'draft')&&rec?.reviewSession?.acknowledged!==true);}
     function evidenceContextPolicy(rec){return rec?.advisoryPolicyVersion===19||(!frozenAdvisory(rec)&&['draft','returned'].includes(rec?.workflowStatus||'draft')&&rec?.reviewSession?.acknowledged!==true);}
     function languageContextPolicy(rec){return rec?.advisoryPolicyVersion===20||(!frozenAdvisory(rec)&&['draft','returned'].includes(rec?.workflowStatus||'draft')&&rec?.reviewSession?.acknowledged!==true);}
-    function advisoryContextMode(rec){return languageContextPolicy(rec)?20:evidenceContextPolicy(rec)?19:calibrationPolicy(rec)?18:precisionPLCPolicy(rec)?17:environmentPolicy(rec)?16:facetPolicy(rec)?15:contextualPolicy(rec);}
+    function advisoryContextMode(rec){return !frozenAdvisory(rec)&&['draft','returned'].includes(rec?.workflowStatus||'draft')&&rec?.reviewSession?.acknowledged!==true?21:languageContextPolicy(rec)?20:evidenceContextPolicy(rec)?19:calibrationPolicy(rec)?18:precisionPLCPolicy(rec)?17:environmentPolicy(rec)?16:facetPolicy(rec)?15:contextualPolicy(rec);}
     const FACET_TECH_RULES=[
       /(?:السبوره التفاعليه|تقنيات التعليم|الوسائل التعليميه|وسائل تعليميه|وسيله تعليميه|وسائل رقميه|منصه مدرستي|منصه رقميه|اداه رقميه|محاكاه|الكتاب الالكتروني|تطبيق رقمي|لوحات النقاش|لوحه النقاش|منصه بادلت|بادلت|padlet|wordwall|كاهوت|kahoot|quizizz|نماذج الكترونيه|منصه تعليميه|اداه الكترونيه)/,
       /(?:تطبيق|طبق|استخدام|استخدم|تفعيل|فعل|توظيف|وظف|تنفيذ|نفذ)/,
@@ -2292,6 +2335,7 @@
       return {...old,score:chosen,kind,reason:'معايرة القراءات المحفوظة: '+(focus.checks.length?'الشروط ذات السند: '+focus.checks.map(k=>k.requirement).join('، ')+'. ':'ممارسة فعلية موثقة، لا تثبت اكتمال شروط المستوى. ')+(focus.missing.length?'ما يحتاج تحققًا: '+focus.missing.join('، ')+'. ':'')+' القرار النهائي بعد المراجعة مع المعلم.',checks:focus.checks,missing:focus.missing,practice:focus.checks[0]||proof.practices[0],practiceEvidence:proof.practices,confidence:kind==='supported'?(files>1?90:60):null,responseState:'grounded',calibrated:true,previousScore:old.score??null,previousKind:old.kind,fairnessPreliminary:chosen>3&&kind==='provisional'};
     }
     function cumulativeCompositeProof(a,c,contextual=false){
+      if(contextual===21)return cumulativeCompositeProof(observedReadings(a),c,20);
       if([19,20].includes(contextual)){const prior=cumulativeCompositeProof(a,c,contextual-1);if(!prior)return null;const extra=nominalSavedPractice(a,c,contextual===20);return {...prior,practices:[...prior.practices,...extra.filter(p=>!prior.practices.some(k=>normalizeArabic(k.quote)===normalizeArabic(p.quote)))],hasFacts:prior.hasFacts||extra.length>0};}
       const base=unifiedCompositeProof(a,c,[17,18].includes(contextual),contextual===18);if(!base)return null;
       const practices=cumulativePractice(a,c).filter(p=>![15,16,17,18].includes(contextual)||!facetDeniesActual(a.results[p.file-1]?.summary));
@@ -2320,6 +2364,7 @@
       return {...base,practices,conflict:base.conflict||!!(low&&independent),hasFacts:base.hasFacts||practices.length>0};
     }
     function cumulativeCompositeEstimate(a,c,allowDraft,contextual=false){
+      if(contextual===21)return cumulativeCompositeEstimate(observedReadings(a),c,allowDraft,20);
       if(contextual===20)return evidenceContextEstimate(a,c,allowDraft,true);
       if(contextual===19)return evidenceContextEstimate(a,c,allowDraft);
       const proof=cumulativeCompositeProof(a,c,contextual);if(!proof)return null;
