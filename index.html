@@ -534,7 +534,7 @@
   <script src="/evidence-incremental.js"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.106.0-saved-practice';
+    const BUILD_VERSION = 'v2.107.0-family-minutes';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -1862,7 +1862,18 @@
       });
       const view={...a,results};observationSources.set(view,a);return view;
     }
+    function documentedFamilyDiscussion(q){
+      // An agenda alone is not execution. Separate attendance and outcomes
+      // corroborate that the meeting took place, not frequency or partnership.
+      return /(?:تقريرا?|محضرا?) (?:ل?اجتماع|ل?لقاء|الاجتماع|اللقاء)/.test(q)
+        && /(?:اولياء الامور|اسر الطلاب|الاسر )/.test(q)
+        && /(?:نسبه? الحضور|سجل الحضور|توقيعات الحضور|نسب حضور)/.test(q)
+        && /(?:نتائج قياس رضا|نتائج استبانه رضا|صور توثيقيه للاجتماع|صور توثيقيه للقاء|مخرجات الاجتماع)/.test(q)
+        && /(?:مناقشه|نوقش|تم عرض|عرض) (?:مستوي )?(?:التحصيل|السلوك|نتائج الطلاب|المواظبه|الغياب)/.test(q)
+        && !/(?:دعوه |مقترح|خطه |نموذج |افتراضي|لم |لا |دون |عدم |غير |سوف |سيتم |ينبغي |لمناقشه|تاجيل|الغاء|معلم اخر|توصيات.*مناقشه|بند من جدول|مدرج علي جدول|جدول الاعمال فقط|اقتصرت|لم تتم|دون مناقشه)/.test(q);
+    }
     function familyFinding(q){
+      if(documentedFamilyDiscussion(q))return {info:true,recurring:false,periodic:false};
       const audience=/(?:اولياء الامور|ولي الامر|اسره الطالب|اسر الطلاب|الاسر(?:ه)?(?: |$))/;
       if(!audience.test(q)||/(?:لم يثبت|لم يقدم|لم يعرض|لم يوضح|لم يبلغ|لا يثبت|لا يقدم|لا يعرض|لا يناقش|دون عرض|غير واضحه|جدول اعمال|خطه ل|خطه التواصل|مقترح|بهدف|نموذج فارغ|لم يتم|لم يعقد|لم يرسل|لم يناقش|لا يوجد|عدم |دون تنفيذ|معلم اخر|افتراضي|سوف|سيتم|دعوه ل|غير منفذ)/.test(q))return {};
       const meeting=/(?:تقرير اجتماع|محضر اجتماع|عقد المعلم|عقد اجتماع|تم عقد|اجتمع المعلم)/.test(q)&&/(?:الاجراءات والتنفيذ|اثناء الاجتماع|خلال الاجتماع|تم عرض|ناقش المعلم|عرض المعلم|تمت مناقشه|مخرجات الاجتماع)/.test(q);
@@ -2659,6 +2670,11 @@
       if(partial||visualDone||semanticDone)return {label:'الشواهد غير كافية للتقدير',note:'',cls:'advisory-wait'};
       if(visual)return {label:'استكمال التقدير',note:failed?'أعد التقدير من القراءات المحفوظة فقط':'استخدم تحديث التحليل الذكي • القراءة محفوظة',cls:'advisory-provisional'};
       return {label:'استكمال القراءة',note:read?'القراءة البصرية تحتاج استكمالًا':'تعذر قراءة الشواهد',cls:'advisory-wait'};
+    }
+    function savedReadingDetails(ai){
+      const rows=ai.results||[];
+      if(!rows.some(x=>x?.ok&&String(x.summary||'').trim()))return String(ai.summary||'').split('\n\nمبرر الدرجة الاسترشادية:')[0];
+      return rows.map((x,i)=>'الشاهد '+(i+1)+' — '+(x?.name||'')+'\n'+(x?.ok&&x.summary?x.summary:'لم تكتمل القراءة')).join('\n\n');
     }
     function autoAdvisoryState(rec,c){
       const a=currentAnalysis(rec,c),adv=displayAdvisory(rec,a,c),files=rec?.attachments?.[c.id]||[],semantic=currentSemanticAssessment(a,c);
@@ -5573,7 +5589,7 @@
                 ${adv?.practice?`<div class="mt-1 text-slate-700">الممارسة الموثقة للتقدير الحالي • ${escapeHtml(ai.results?.[adv.practice.file-1]?.name||'الشاهد')}: «${escapeHtml(adv.practice.quote)}»</div>`:''}
                 ${adv?.practiceEvidence?.length?`<details class="mt-2 border-t pt-2"><summary class="cursor-pointer font-bold text-indigo-900">الممارسات الموثقة</summary><p class="text-xs text-slate-600 mt-1">لا تثبت هذه الممارسات وحدها اكتمال المستوى أو الأثر.</p>${adv.practiceEvidence.map(p=>`<div class="mt-1 text-slate-700">• ${escapeHtml(ai.results?.[p.file-1]?.name||'الشاهد')}: «${escapeHtml(p.quote)}»</div>`).join('')}</details>`:''}
                 ${adv?.checks?.length?`<div class="mt-2 border-t pt-2 font-semibold">${adv.kind==='supported'?'متطلبات المستوى المدعومة':'أدلة التقدير'}</div>${adv.checks.map(k=>`<div class="mt-1">• ${escapeHtml(k.requirement)} — ${escapeHtml(ai.results?.[k.file-1]?.name||'الشاهد')}<div class="text-slate-600">«${escapeHtml(k.quote)}»</div>${(k.related||[]).map(x=>`<div class="mt-1 text-slate-600">شاهد مكمل: ${escapeHtml(ai.results?.[x.file-1]?.name||"الشاهد")} — «${escapeHtml(x.quote)}»</div>`).join("")}${k.explanation?`<div class="text-slate-700">${escapeHtml(k.explanation)}</div>`:''}</div>`).join('')}`:''}
-                <details class="mt-2"><summary class="cursor-pointer font-bold text-indigo-900">عرض تفاصيل قراءة الشواهد</summary><div class="mt-2 whitespace-pre-wrap">${escapeHtml(ai.summary.split('\n\nمبرر الدرجة الاسترشادية:')[0])}</div></details>
+                <details class="mt-2"><summary class="cursor-pointer font-bold text-indigo-900">عرض تفاصيل قراءة الشواهد</summary><div class="mt-2 whitespace-pre-wrap">${escapeHtml(savedReadingDetails(ai))}</div></details>
               </details>
             ` : ''}
           </div>
