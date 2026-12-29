@@ -534,7 +534,7 @@
   <script src="/evidence-incremental.js"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.107.0-family-minutes';
+    const BUILD_VERSION = 'v2.108.0-family-contact';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -1863,6 +1863,7 @@
       const view={...a,results};observationSources.set(view,a);return view;
     }
     function documentedFamilyDiscussion(q){
+      if(/^(?:يثبت|يوثق|يظهر|يوضح) (?:الشاهد|التقرير|المحضر) (?:تنفيذ|عقد) (?:اجتماع|لقاء)/.test(q)&&/اولياء الامور|اسر الطلاب/.test(q)&&/(?:استعراضا?|عرضا?|مناقشه) (?:ل?مستوي التحصيل|التحصيل|نتائج الطلاب|الانضباط|قنوات التواصل)/.test(q)&&!/(?:لم |لا |دون |عدم |غير |سوف |سيتم |مقترح|بهدف|جدول اعمال|جدول الاعمال|خطه |توصيات.*(?:عرض|مناقشه))/.test(q))return true;
       // An agenda alone is not execution. Separate attendance and outcomes
       // corroborate that the meeting took place, not frequency or partnership.
       return /(?:تقريرا?|محضرا?) (?:ل?اجتماع|ل?لقاء|الاجتماع|اللقاء)/.test(q)
