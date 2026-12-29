@@ -534,7 +534,7 @@
   <script src="/evidence-incremental.js"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.105.0-clear-advisory';
+    const BUILD_VERSION = 'v2.106.0-saved-practice';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -2286,9 +2286,34 @@
         &&/(?:تفعيل|تنفيذ|نشر|اسناد|تقديم|تصحيح|رصد) (?:المعلم |المعلمه )?(?:الدروس|الواجبات|الاختبارات|الانشطه|المهام التعليميه)/.test(q)
         &&/(?:متابعه|تصحيح|تقييم) (?:حلول|اجابات|اعمال|اداء|تسليمات|واجبات) (?:الطلاب|الطالبات|المتعلمين)/.test(q);
     }
+    // Only a recorded action qualifies. Never infer impact or repetition from it.
+    function documentedActions(a,c){
+      const rules={
+        c_plc:[/زياره تبادليه|زيارات تبادليه/,/تبادل.*خبرات/,/مناقشه|توثيق بصري|تغذيه راجعه/],
+        c_parents:[/ارسال|ارسل المعلم|ابلغ المعلم|تواصل المعلم/,/ولي الامر|اولياء الامور|اسره الطالب/,/التحصيل|الواجبات|مستوي الطالب|نتائج الطالب/],
+        c_lesson_plan:[/خطه توزيع منهج|خطه توزيع المنهج|توزيع المقرر/,/موضوعات|وحدات|دروس/,/لكل اسبوع|اسابيع دراسيه|حسب الاسابيع/],
+        c_tech:[/استخدام (?:المعلم )?منصه مدرستي|وظف المعلم منصه مدرستي/,/رصد|اسناد|متابعه/,/واجبات|اختبارات/,/تصحيح|تقييم|تغذيه راجعه/],
+        c_environment:[/تهيئه الصف|تنظيم البيئه الصفيه/,/تنظيم المقاعد|تجهيز الوسائل/,/صور توثيقيه للصف|صور فعليه للصف/,/امنه|محفزه|جاهزه للتعلم/]
+      }[c.id];
+      if(!rules||!a.results.every(x=>x?.ok===true&&x.visual===true))return [];
+      const out=[];
+      for(const [i,x] of a.results.entries()){
+        const whole=normalizeArabic(x.summary);
+        if(/لم يتم التنفيذ|لم ينفذ|لم تتم الزياره|لم يستخدم|لم يرسل|مجرد نموذج|نموذج فارغ|لمعلم اخر|افتراضي|تجريبي|غير منفذ|لا يثبت حدوث/.test(whole))continue;
+        for(const quote of String(x.summary||'').split(/[.!؟؛\n]|[،,]?\s+(?:ولكنه|لكنها|ولكن|لكنه|لكن)\s+/u)){
+          const q=normalizeArabic(quote);
+          if(!/^(?:يقدم|يثبت|يظهر|يوثق|يبين|يوضح|يعرض) (?:الشاهد|التقرير|السجل|المرفق|المستند|الملف) /.test(q))continue;
+          if(/(?:^| )(?:[وف]?(?:لا|لم|لن|ليس|عدم|دون|غير|سوف)|بلا|بدون|ينفي|غياب|يمكن|كيفيه|شرح|دليل|خطوات|اقتراح|يهدف|بهدف|سيتم|مقترح\p{L}*|مثال|مجرد|تعذر)(?: |$)/u.test(q))continue;
+          if(/معلم اخر/.test(q)&&!(c.id==='c_plc'&&/بين معلم ومعلم اخر/.test(q)))continue;
+          if(c.id!=='c_lesson_plan'&&/خطه|تخطيط|نموذج|مستقبلي|توصيه|توصيات/.test(q))continue;
+          if(rules.every(re=>re.test(q)))out.push({file:i+1,quote:quote.trim(),supported:false,reviewOnly:true,contextual:true,nominalContext:true,stage:'documented_practice',requirement:'ممارسة منفذة موثقة في القراءة المحفوظة'});
+        }
+      }
+      return out;
+    }
     function nominalSavedPractice(a,c,expanded=false){
       const rules=(expanded&&LANGUAGE_PRACTICE[c.id])||NOMINAL_PRACTICE[c.id];if(!rules)return [];
-      const out=[],seen=new Set(),parents=/(?:اولياء الامور|ولي الامر|اسر الطلاب|اسره الطالب)/;
+      const out=expanded&&observationSources.has(a)?documentedActions(a,c):[],seen=new Set(out.map(x=>normalizeArabic(x.quote))),parents=/(?:اولياء الامور|ولي الامر|اسر الطلاب|اسره الطالب)/;
       for(const [i,row] of (a.results||[]).entries()){
         if(row?.ok!==true||row.visual!==true)continue;
         const whole=normalizeArabic(row.summary);
@@ -2888,10 +2913,10 @@
       const host=document.getElementById('teacherAdvisorySummary'),r=state.currentTeacher;if(!host||!r)return;
       const a=batchRecordSummary(r),n=reportNumber,h=escapeHtml;
       const graded=a.criteria.filter(c=>c.score!=null);
-      const partial=TEACHER_CRITERIA.filter(c=>autoAdvisoryState(r,c).label==='الشواهد غير كافية للتقدير');
+      const partial=a.criteria.filter(c=>c.score==null);
       host.innerHTML='<div class="advisory-overview-title flex-wrap"><div><strong>الدرجات الاسترشادية المتاحة — '+h(r.name||'اختر معلمًا')+'</strong><p class="text-sm">مستقلة عن الدرجة الرسمية المدخلة أعلاه</p></div><div class="text-sm font-bold" role="status">'+n(a.graded)+' / '+n(TEACHER_CRITERIA.length)+' عناصر مقدّرة</div></div>'+
         (graded.length?'<div class="advisory-grid">'+graded.map(c=>'<div class="advisory-cell '+(c.kind==='supported'?'advisory-good':'advisory-provisional')+'"><small>'+h(c.title)+'</small><strong>'+n(c.score)+' / ٥</strong><small>' +h(FairnessUI.descriptor(c.score))+'</small></div>').join('')+'</div>':'<p>لا توجد درجات استرشادية محفوظة بعد.</p>')+
-        (partial.length&&!advisoryReadOnly(r)&&r.workflowStatus!=='submitted'?'<div class="advisory-grid mt-3">'+partial.map(c=>'<div class="advisory-cell advisory-wait"><small>'+h(c.title)+'</small><strong>الشواهد غير كافية للتقدير</strong><button type="button" class="secondary-button" onclick="showExistingAdvisory();document.getElementById(\'partial-'+c.id+'\')?.scrollIntoView({block:\'center\'})">عرض الشواهد</button></div>').join('')+'</div>':'')+
+        (partial.length&&!advisoryReadOnly(r)&&r.workflowStatus!=='submitted'?'<div class="advisory-grid mt-3">'+partial.map(c=>'<div class="advisory-cell advisory-wait"><small>'+h(c.title)+'</small><strong>'+h(!r.attachments?.[c.id]?.length?'لا شواهد':c.read?'لم يثبت مستوى رقمي':'لا قراءة محفوظة')+'</strong><button type="button" class="secondary-button" onclick="showExistingAdvisory();document.getElementById(\'partial-'+c.id+'\')?.scrollIntoView({block:\'center\'})">عرض الشواهد</button></div>').join('')+'</div>':'')+
         FairnessAssurance.renderCheck(currentFairnessCheck(r),r.subject)+
         (state.activeTab!=='eval'?'<div class="flex gap-2 flex-wrap items-center mt-3"><button type="button" class="secondary-button" onclick="showExistingAdvisory()">عرض التحليل الذكي</button></div>':'');
     }
@@ -3203,6 +3228,10 @@
       }).join('')+'</div>';
     }
 
+    function wouldLoseReadings(before,after){
+      const count=a=>a?.results?.filter(row=>row?.ok===true).length||0;
+      return count(before)>count(after);
+    }
     async function importWaedTeacher(teacherId, teacherName = '', teacherSubject = '', options={}) {
       const opened=state.currentTeacher,tokenAtStart=state.cloud.token;
       const code = getProxySchoolCode();
@@ -3257,7 +3286,8 @@
             const previous=existing.attachments?.[c.id]||[],incoming=nextRec.attachments?.[c.id]||[];
             const retained=retainUnchangedWaedEvidence(previous,incoming);
             if(retained){if(previous.length)nextRec.attachments[c.id]=retained;else delete nextRec.attachments[c.id];}
-            else {const result=EvidenceIncremental.reconcile(previous,incoming,currentAnalysis(existing,c));if(result.analysis)nextRec.aiAnalyses[c.id]=result.analysis;else delete nextRec.aiAnalyses[c.id];changed=true;}
+            else {const result=EvidenceIncremental.reconcile(previous,incoming,currentAnalysis(existing,c));if(options.refreshOnly&&wouldLoseReadings(existing.aiAnalyses?.[c.id],result.analysis))throw Error('اختلفت بيانات الملفات في واعد. يعرض السجل آخر نسخة محفوظة دون استبدال القراءات.');
+              if(result.analysis)nextRec.aiAnalyses[c.id]=result.analysis;else delete nextRec.aiAnalyses[c.id];changed=true;}
           }
           const retainedUnmatched=retainUnchangedWaedEvidence(existing.unmatchedEvidence||[],nextRec.unmatchedEvidence);
           if(retainedUnmatched)nextRec.unmatchedEvidence=retainedUnmatched;else changed=true;
@@ -5283,7 +5313,7 @@
       const r=state.currentTeacher;if(evidenceRefreshBusy||activeAnalysis||durableBusy||advisoryCloudRunning||!canAnalyzeEvidence(r)||!batchRecordInScope(r)||!r.waedTeacherId||r.stage==='final')return;
       const key=JSON.stringify([r.id,r.waedTeacherId,r.academicYear]);if(!manual&&Date.now()-(evidenceRefreshChecks.get(key)||0)<120000)return;
       evidenceRefreshBusy=true;evidenceRefreshChecks.set(key,Date.now());
-      try{await importWaedTeacher(r.waedTeacherId,r.name,r.subject,{auto:true,refreshOnly:true});}finally{evidenceRefreshBusy=false;}
+      try{await importWaedTeacher(r.waedTeacherId,r.name,r.subject,{auto:manual,refreshOnly:true});}finally{evidenceRefreshBusy=false;}
     }
     function guidedLocalList(){
       const map=new Map();
