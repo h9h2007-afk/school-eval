@@ -1,0 +1,74 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow,noarchive"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src blob:; frame-src blob:; base-uri 'none'; form-action 'none'"><title>المراجعة المستقلة | كعب بن عمرو</title>
+<style>*{box-sizing:border-box}body{background:#eef5f5;color:#183f48;font:16px/1.75 Tahoma,Arial;margin:0}main{max-width:860px;padding:16px;margin:auto}section,header{background:white;border-radius:16px;padding:18px;margin:12px 0}header{background:#094e51;color:white}h1,h2{font-size:21px;margin:0}button,select,textarea,label{font:inherit;color:inherit;border:1px solid #bbd5d4;border-radius:10px;background:white;padding:9px;max-width:100%;margin:3px;cursor:pointer}label{display:block}label:has(:checked),button.primary{background:#086963;color:white}textarea,progress{width:98%;accent-color:#36bca3}button:disabled{opacity:.45}img,iframe{width:100%;border:0}iframe{height:72vh}small{display:block}#status{position:sticky;top:0;background:#def4ef;padding:6px;z-index:2}#status.err{background:#ffebd9;color:#8d3400}a{color:#066}p{margin:6px 0}</style>
+<main><header>ثانوية كعب بن عمرو · المراجعة النصف سنوية<h1>التقويم المستقل للشواهد</h1><div id="count"></div><progress max="55" value="0"></progress></header><div id="status" role="status">جارٍ التحقق من الرابط…</div>
+<div id="app" hidden><section><small>هذا الرابط شخصي. قد تتضمن الشواهد بيانات تعريفية، فاحفظ سريتها. راجع الملفات قبل اختيار المستوى. عند غياب الدليل الكافي اختر «الشواهد غير كافية». إذا تعذّر فتح ملف، اترك العنصر مؤقتًا وعاود المحاولة.</small>
+<select aria-label="المعلم" id="teacher"></select><select aria-label="العنصر" id="criterion"></select><button id="nextEmpty">أول عنصر متبقٍ</button>
+<h2 id="title"></h2><div id="files"></div><div id="viewer"></div></section>
+<section><h2>أي مستوى تثبته الشواهد؟</h2><div id="levels"></div><textarea id="note" placeholder="ملاحظات اختيارية دون أسماء" maxlength="600" rows="2"></textarea><button id="prev">السابق</button><button id="save">حفظ الآن</button><button id="next" class="primary">حفظ والتالي</button><button id="submit" hidden>تسليم التقييم النهائي للعينة</button></section></div></main>
+<script>
+const TEACHER_CRITERIA = [
+      { id: 'c_duties', title: 'أداء الواجبات الوظيفية', weight: 10 },
+      { id: 'c_plc', title: 'التفاعل مع المجتمع المهني', weight: 10 },
+      { id: 'c_parents', title: 'التفاعل مع أولياء الأمور', weight: 10 },
+      { id: 'c_strategies', title: 'التنويع في استراتيجيات التدريس', weight: 10 },
+      { id: 'c_improve_results', title: 'تحسين نتائج المتعلمين', weight: 10 },
+      { id: 'c_lesson_plan', title: 'إعداد خطط التعلم وتنفيذها', weight: 10 },
+      { id: 'c_tech', title: 'توظيف التقنيات والوسائل التعليمية', weight: 10 },
+      { id: 'c_environment', title: 'تهيئة بيئة تعليمية داعمة', weight: 5 },
+      { id: 'c_classroom_mgmt', title: 'الإدارة الصفية', weight: 5 },
+      { id: 'c_analysis', title: 'تحليل نتائج المتعلمين وتشخيص مستوياتهم', weight: 10 },
+      { id: 'c_assessment', title: 'تنوع أساليب التقويم', weight: 10 }
+    ];
+const RUBRIC_SUMMARIES = {"c_duties":["الحد الأدنى مع إهمال الضوابط أو تأخر وغياب دون مبرر","التزام جزئي يحتاج توجيها مستمرا","أداء الواجبات الأساسية والالتزام بالمواعيد","التزام كامل ومبادرة ودعم الزملاء وحلول استباقية","قدوة وممارسات مبتكرة متبناة وأثر جماعي مستدام"],"c_plc":["مشاركة محدودة جدا","مشاركة متقطعة وتفاعل محدود","مشاركة منتظمة وتعاون وتبادل معرفة","تنظيم أنشطة مهنية ونقل الخبرات وحلول مشتركة","قيادة مبادرات وأدوات متبناة ونقل أثر المشاركة"],"c_parents":["تواصل عند الضرورة ومعلومات أساسية","تواصل متقطع ومعلومات غير كافية","تواصل منتظم عند الحاجة ومعلومات واضحة","تواصل دوري وتحليلات وتوصيات وشراكة أسرية","مبادرات مبتكرة متبناة وشراكة مستدامة ذات أثر ملموس"],"c_strategies":["طرق تقليدية دون إشراك المتعلمين","تنويع محدود غير ملائم للأهداف","استراتيجيات متنوعة مناسبة ومنتظمة","تنويع فعال يراعي الفروق ومشاركة الممارسات","استراتيجيات مبتكرة متبناة ومبادرات ذات أثر مستدام"],"c_improve_results":["نادرا ما يقدم دعما للمتعثرين","دعم غير كاف لتحسين ملموس","دعم إضافي وأهداف لتحسين الأداء","تشخيص وخطط علاجية ومتابعة وتحسن ملحوظ","برامج علاجية مبتكرة متبناة وتحسن مستدام"],"c_tech":["نادرا ما يستخدم الوسائل المناسبة","استخدام محدود غير ملائم للمحتوى","استخدام منتظم مناسب للمحتوى","توظيف فعال وتكييف الوسائل وتدريب الزملاء","ابتكار أدوات ومبادرات تقنية متبناة ذات أثر مستدام"],"c_environment":["نادرا ما يهيئ بيئة محفزة","بيئة تدعم الفهم جزئيا","بيئة تعزز الفهم وتراعي الفروق","بيئة آمنة وتفاعلية وتعاون وانضباط ذاتي","بيئات مبتكرة متبناة ومبادرات ذات أثر مستدام"],"c_lesson_plan":["نادرا ما يعد خطة ويعتمد على التدريس المباشر دون إعداد","أهداف غير واضحة واعتماد على مواد جاهزة دون تخصيص","خطة بأهداف واضحة محددة تراعي الفروق وتغطي المحتوى","خطط متكاملة وأنشطة إثرائية ومراجعة مستمرة وفق نتائج التقويم ومشاركة الزملاء","نماذج تخطيط مرنة ومتقدمة متبناة ومبادرات جماعية وأثر مستدام في جودة التعلم"],"c_classroom_mgmt":["نادرا ما يدير الصف بفاعلية","يدير الصف دون مراعاة القوانين والتعليمات الصفية","يدير الصف بفاعلية ويوجه المتعلمين لتطبيق القواعد","إدارة تشاركية تعزز الانضباط الذاتي وتحد من السلوك السلبي وتعاون مع الزملاء","نماذج إدارة مبتكرة متبناة ومبادرات مدرسية وأثر ملموس في الانضباط الذاتي"],"c_analysis":["نادرا ما يحلل النتائج منهجيا","تحليل محدود دون أدوات دقيقة","تحليل أساسي باستخدام بعض الأدوات المتاحة","تحليل دوري متعدد المصادر وتشخيص الاحتياجات وتقارير ومعالجات ومشاركة الزملاء","أدوات تحليل مبتكرة متبناة ومبادرات تحول البيانات إلى قرارات وأثر مستدام"],"c_assessment":["نادرا ما يستخدم أدوات تقويم مناسبة","يعتمد على نوع واحد غير شامل","أدوات مناسبة على أسس علمية وأساليب مرتبطة بالأهداف والمخرجات","تقويم متنوع مرتبط بالأهداف وتتبع منتظم للتقدم وتحسين التدريس ومشاركة النتائج","أدوات مبتكرة متبناة ومبادرات توظف نتائج التقويم استراتيجيا بأثر مستدام"]};
+const $=id=>document.getElementById(id),key=location.hash.slice(1),letters=['أ','ب','ج','د','هـ'],num=n=>n.toLocaleString('ar-SA-u-nu-arab'),msg=(v,err=false)=>{$('status').textContent=v;$('status').className=err?'err':''};
+let idx=0,rev,answers,counts,timer,url,epoch=0,dirty=false,saving=false,blocked=false;
+async function call(action,data={}){
+ const r=await fetch('/api/blind',{method:'POST',headers:{'Content-Type':'application/json','X-Review-Key':key},body:JSON.stringify({action,...data}),cache:'no-store'});
+ if(!r.ok){if([403,409].includes(r.status))blocked=true;throw Error(r.status===409?'تغيّر السجل في نافذة أخرى. حدّث الصفحة قبل المتابعة.':r.status===403?'الرابط غير صالح أو انتهت صلاحيته.':'تعذر الاتصال أو تنفيذ الطلب. أعد المحاولة.')}
+ return action==='file'?r.blob():r.json();
+}
+function clearFile(){epoch++;$('viewer').replaceChildren();if(url)URL.revokeObjectURL(url);url=null}
+async function show(k){
+ clearFile();const ticket=epoch,v=$('viewer');v.textContent='جارٍ فتح الشاهد…';
+ try{const file=await call('file',{index:idx,file:k});if(ticket!==epoch)return;
+ if(!['application/pdf','image/png','image/jpeg','image/webp'].includes(file.type))throw Error();
+ url=URL.createObjectURL(file);const el=document.createElement(file.type==='application/pdf'?'iframe':'img');el.src=url;el.title='معاينة الشاهد';
+ const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener noreferrer';a.textContent='فتح في نافذة مستقلة';v.replaceChildren(a,el);
+ }catch{if(ticket===epoch)v.textContent='تعذّر عرض الشاهد أو تغيّر الملف. لا تحتسب ذلك نقصًا في الأداء. أعد المحاولة أو أبلغ المدير.'}
+}
+const complete=i=>Number.isInteger(answers[i]?.value);
+function update(){
+ const n=Array.from({length:55},(_,i)=>complete(i)).filter(Boolean).length;
+ $('count').textContent='اكتمل '+num(n)+' من ٥٥ عنصرًا';document.querySelector('progress').value=n;$('submit').hidden=n!==55;
+ $('teacher').replaceChildren(...letters.map((x,i)=>new Option('المعلم '+x+' · '+num(TEACHER_CRITERIA.filter((_,k)=>complete(i*11+k)).length)+'/١١',i)));
+ $('criterion').replaceChildren(...TEACHER_CRITERIA.map((c,i)=>new Option((complete(idx-idx%11+i)?'✓ ':'')+c.title,i)));
+ $('teacher').value=Math.floor(idx/11);$('criterion').value=idx%11;
+}
+function render(){
+ clearFile();update();const c=TEACHER_CRITERIA[idx%11];$('title').textContent=c.title+' · '+num(counts[idx])+' مرفقات';
+ $('files').replaceChildren();for(let k=0;k<counts[idx];k++){const b=document.createElement('button');b.textContent='شاهد '+num(k+1);b.onclick=()=>show(k);$('files').append(b)}
+ $('levels').replaceChildren();[...RUBRIC_SUMMARIES[c.id],'الشواهد غير كافية للتقدير'].forEach((desc,i)=>{
+ const l=document.createElement('label'),input=document.createElement('input');input.type='radio';input.name='level';input.value=(i+1)%6;input.checked=answers[idx]?.value===Number(input.value);
+ input.onchange=change;l.append(input,(i<5?num(i+1)+' · ':'')+desc);$('levels').append(l)});
+ $('note').value=answers[idx]?.note||'';$('prev').disabled=idx===0;$('next').disabled=idx===54;window.scrollTo(0,0)
+}
+function change(){
+ const choice=document.querySelector('input:checked');answers[idx]={value:choice?Number(choice.value):null,note:$('note').value};dirty=true;update();msg('تعديلات لم تُحفظ بعد');clearTimeout(timer);timer=setTimeout(()=>save(),650);
+}
+function finish(){clearFile();dirty=false;$('app').remove();msg('تم تسليم تقييمك وإغلاقه. شكرًا لمشاركتك.')}
+async function save(to=idx,submit=false){
+ if(blocked||saving){update();return}
+ clearTimeout(timer);saving=true;const editing=document.activeElement===$('note');$('app').inert=true;
+ try{
+ if(dirty){msg('جارٍ الحفظ…');const d=await call('save',{rev,index:idx,...answers[idx]});if(d.submitted)return finish();rev=d.rev;dirty=false}
+ msg('تم حفظ التقدم · يمكنك العودة من الرابط نفسه');
+ if(submit&&confirm('تسليم جميع التقديرات وإغلاق التعديل؟')){const d=await call('submit',{rev});if(d.submitted)return finish()}
+ if(to!==idx&&to>=0&&to<55){idx=to;render()}else update();
+ }catch(e){msg(e.message,true);update()}finally{saving=false;if($('app')){$('app').inert=false;if(editing&&!blocked)$('note').focus()}}
+}
+const first=()=>Array.from({length:55},(_,i)=>i).find(i=>!complete(i));
+$('note').oninput=change;$('save').onclick=()=>save();$('submit').onclick=()=>save(idx,true);$('next').onclick=()=>save(idx+1);$('prev').onclick=()=>save(idx-1);
+$('teacher').onchange=e=>save(Number(e.target.value)*11);$('criterion').onchange=e=>save(idx-idx%11+Number(e.target.value));$('nextEmpty').onclick=()=>save(first()??idx);
+window.onbeforeunload=e=>{if(dirty){e.preventDefault();e.returnValue=''}};
+if(/^[a-f0-9]{64}$/.test(key))call('open').then(d=>{if(d.submitted)return finish();({rev,answers,counts}=d);idx=first()??0;render();$('app').hidden=false;msg('صالح حتى '+new Date(d.expires).toLocaleString('ar-SA-u-ca-gregory',{timeZone:'Asia/Riyadh'}))}).catch(e=>msg(e.message,true));else msg('افتح الرابط الشخصي كاملًا.',true);
+</script></html>
