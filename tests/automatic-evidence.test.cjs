@@ -179,3 +179,27 @@ test('SHA-256 baseline, same-name same-size overwrite, replay and restoration',a
 test('truncated storage response cannot establish a fingerprint',async()=>{
  await assert.rejects(auto.fingerprints({a:[{...old,signedUrl:old.sourceUrl}]},origin,async()=>new Response('xx',{headers:{'Content-Length':'3'}}),[]),/incomplete/);
 });
+test('whole estimate requires the exact digest multiset and restores indexed audit order',async()=>{
+ const {f,apply,history}=eventFixture();
+ const file=(name,key)=>({name,teacherId:teacher,sourceUrl:origin+'/storage/v1/object/sign/teacher-review-evidence/'+name,digest:key.repeat(64)});
+ const a=file('first','a'),b=file('second','b'),x=file('extra','a');
+ const r=f.row.record_json;r.attachments[cid]=[a,b];
+ r.aiAnalyses[cid]={summary:'full summary',totalEvidence:2,suggestedScore:3,auditInput:{index:1},results:[a,b].map(v=>({name:v.name,ok:true,visual:true,sourceIdentity:{digest:v.digest}}))};
+ const analysis=()=>f.row.record_json.aiAnalyses[cid];
+ await apply([a]);assert.equal(analysis().suggestedScore,null);
+ await apply([a,x]);assert.equal(analysis().suggestedScore,null);
+ await apply([b,a,x]);assert.equal(analysis().suggestedScore,null);
+ await apply([b,{...a,name:'renamed'}]);
+ assert.equal(analysis().summary,'full summary');assert.equal(analysis().suggestedScore,3);
+ assert.deepEqual(analysis().auditInput,{index:1});
+ assert.deepEqual(analysis().results.map(x=>x.name),['renamed','second']);
+ assert.deepEqual(f.row.record_json.attachments[cid].map(x=>x.digest),[a.digest,b.digest]);
+ assert.equal(f.row.record_json.scores[cid],4);assert.deepEqual(f.row.record_json.waedSync.restored,[cid]);
+ assert.equal(f.requests.length+f.sent.length,0);assert.equal(history.length,4);
+});
+test('do not restore a full summary from a missing or contradictory fingerprint',async()=>{
+ const {f,apply,history}=eventFixture(),file={...old,digest:'a'.repeat(64)};
+ f.row.record_json.attachments[cid]=[file];Object.assign(f.row.record_json.aiAnalyses[cid],{summary:'original',suggestedScore:3});
+ await apply([]);history[0].archived[cid].analysis.results[0].sourceIdentity={digest:'b'.repeat(64)};
+ await apply([file]);assert.equal(f.row.record_json.aiAnalyses[cid].suggestedScore,null);
+});
