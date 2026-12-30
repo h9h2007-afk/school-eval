@@ -374,8 +374,8 @@ export default async function handler(req, res) {
     try{
       const {teacherId,year}=typeof req.body==='string'?JSON.parse(req.body):req.body;
       const snapshot=await specialtySnapshot(cfg,'principal');
-      const state=await automaticEvidence.firstDraft({teacherId,year,snapshot,query:(path,opts)=>sbFetch(cfg,path,opts),verifyCode:generateVerifyCode()});
-      return res.status(state==='empty'?409:200).json({ok:state!=='empty',state});
+      const state=await automaticEvidence.evidenceEvent({teacherId,year,snapshot,query:(path,opts)=>sbFetch(cfg,path,opts),verifyCode:generateVerifyCode()});
+      return res.status(200).json({ok:true,state:state==='created'?'created':'existing',result:state});
     }catch(_){return res.status(503).json({ok:false});}
   }
 
