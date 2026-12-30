@@ -203,3 +203,22 @@ test('do not restore a full summary from a missing or contradictory fingerprint'
  await apply([]);history[0].archived[cid].analysis.results[0].sourceIdentity={digest:'b'.repeat(64)};
  await apply([file]);assert.equal(f.row.record_json.aiAnalyses[cid].suggestedScore,null);
 });
+test('legacy timeline requires human review and preserves official scores',()=>{
+ const {row}=fixture(),digest='b'.repeat(64);
+ const r=auto.planCurrent({...row.record_json,attachments:{},aiAnalyses:{}},{[cid]:[{...old,digest}]},origin).next;
+ const v={files:[{...old,sourceUrl:""}],analysis:{...row.record_json.aiAnalyses[cid],at:'2026-12-01'}};
+ const m={digest,at:v.analysis.at,created:'2026-11-01',modified:'2026-11-02',version:'v',level:'timeline'};
+ const h={archived:{[cid]:v},record_version:1,storage_matches:{[cid]:[m]}};
+ assert(auto.legacyMatch(r,h,cid,0).canReview);
+ assert(!auto.acceptLegacy(r,h,cid,0,'c'.repeat(64),'tester'));
+ const restored=auto.acceptLegacy(r,h,cid,0,digest,'tester');
+ assert(restored.aiAnalyses[cid].results[0].ok);
+ assert.equal(restored.aiAnalyses[cid].results[0].historicalReview.actor,'tester');
+ assert.equal(restored.aiAnalyses[cid].suggestedScore,null);
+ assert.deepEqual(restored.scores,row.record_json.scores);
+ assert(!auto.acceptLegacy(restored,h,cid,0,digest,'tester'));
+ assert(!r.aiAnalyses[cid].results[0].ok);
+ m.modified='2026-12-02';assert(!auto.acceptLegacy(r,h,cid,0,digest,'tester'));
+ m.modified=m.created;m.level='ambiguous';assert(!auto.acceptLegacy(r,h,cid,0,digest,'tester'));
+ m.level='timeline';assert(!auto.acceptLegacy({...r,waedTeacherId:'another'},h,cid,0,digest,'tester'));
+});
