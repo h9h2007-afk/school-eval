@@ -30,7 +30,7 @@ async function call(action,data={}){
 function clearFile(){epoch++;$('viewer').replaceChildren();if(url)URL.revokeObjectURL(url);url=null}
 async function show(k){
  clearFile();const ticket=epoch,v=$('viewer');v.textContent='جارٍ فتح الشاهد…';
- try{const file=await call('file',{index:idx,file:k});if(ticket!==epoch)return;
+ try{let file;try{file=await call('file',{index:idx,file:k})}catch(e){if(ticket!==epoch||blocked)throw e;v.textContent='تأخر الاتصال، نعيد فتح الشاهد تلقائيًا…';file=await call('file',{index:idx,file:k})}if(ticket!==epoch)return;
  if(!['application/pdf','image/png','image/jpeg','image/webp'].includes(file.type))throw Error();
  url=URL.createObjectURL(file);const el=document.createElement(file.type==='application/pdf'?'iframe':'img');el.src=url;el.title='معاينة الشاهد';
  const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener noreferrer';a.textContent='فتح في نافذة مستقلة';v.replaceChildren(a,el);
@@ -69,6 +69,7 @@ async function save(to=idx,submit=false){
 const first=()=>Array.from({length:55},(_,i)=>i).find(i=>!complete(i));
 $('note').oninput=change;$('save').onclick=()=>save();$('submit').onclick=()=>save(idx,true);$('next').onclick=()=>save(idx+1);$('prev').onclick=()=>save(idx-1);
 $('teacher').onchange=e=>save(Number(e.target.value)*11);$('criterion').onchange=e=>save(idx-idx%11+Number(e.target.value));$('nextEmpty').onclick=()=>save(first()??idx);
+window.onhashchange=()=>{if(location.hash.slice(1)!==key){clearFile();$('app')?.remove();dirty=false;location.reload()}};
 window.onbeforeunload=e=>{if(dirty){e.preventDefault();e.returnValue=''}};
 if(/^[a-f0-9]{64}$/.test(key))call('open').then(d=>{if(d.submitted)return finish();({rev,answers,counts}=d);idx=first()??0;render();$('app').hidden=false;msg('صالح حتى '+new Date(d.expires).toLocaleString('ar-SA-u-ca-gregory',{timeZone:'Asia/Riyadh'}))}).catch(e=>msg(e.message,true));else msg('افتح الرابط الشخصي كاملًا.',true);
 </script></html>
