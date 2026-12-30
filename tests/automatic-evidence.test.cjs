@@ -159,3 +159,23 @@ test('event rejects wrong year, ambiguous records and conflicts, protects approv
  await assert.rejects(apply([],{query:async(p,o)=>o?[]:f.args.query(p,o)}),/retry/);
  f.row.workflow_status='approved';assert.equal(await apply([]),'protected');assert(f.row.record_json.attachments[cid]);
 });
+test('SHA-256 baseline, same-name same-size overwrite, replay and restoration',async()=>{
+ const {f,apply,history}=eventFixture();
+ let body='abc';
+ const fetcher=async url=>url===f.args.env.WAED_BRIDGE_URL?Response.json({teacher:{id:teacher},ok:true,schema:2,items:[{criterionId:cid,files:[{...old,signedUrl:old.sourceUrl}],references:[]}],evidenceSummary:{fileCount:1,total:1,referenceCount:0,unavailableCount:0}}):new Response(body,{headers:{etag:'"tag"'}});
+ const run=()=>apply([],{fetcher,receipt:[]});
+ f.row.record_json.advisoryConfirmations={[cid]:true};
+ const r=()=>f.row.record_json;
+ assert.equal(await run(),'synced');
+ assert.equal(r().attachments[cid][0].digest,'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+ assert.equal(r().advisoryConfirmations[cid],true);assert.equal(history.length,0);
+ assert.equal(await run(),'unchanged');body='abd';
+ assert.equal(await run(),'synced');assert(r().aiAnalyses[cid].results[0].pending);
+ assert.equal(history[0].archived[cid].analysis.results[0].ok,true);
+ assert.equal(await run(),'unchanged');body='abc';assert.equal(await run(),'synced');
+ assert.equal(r().aiAnalyses[cid].results[0].ok,true);
+ assert.equal(f.requests.length+f.sent.length,0);
+});
+test('truncated storage response cannot establish a fingerprint',async()=>{
+ await assert.rejects(auto.fingerprints({a:[{...old,signedUrl:old.sourceUrl}]},origin,async()=>new Response('xx',{headers:{'Content-Length':'3'}}),[]),/incomplete/);
+});
