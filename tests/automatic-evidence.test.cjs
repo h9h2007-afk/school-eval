@@ -116,3 +116,21 @@ test('removed attachment restored from archive without any provider',async()=>{
  assert.equal((await apply([])).state,'synced');assert(!f.row.record_json.aiAnalyses[cid]);
  assert.equal((await apply([old])).state,'synced');assert.equal(f.row.record_json.aiAnalyses[cid].results[0].ok,true);assert.equal(f.row.record_json.scores[cid],4);
 });
+test('first upload creates a single draft, without scores, approval, downloads or jobs',async()=>{
+ const f=fixture();let saved;
+ const args={...f.args,teacherId:teacher,year:scope.normalizeYear(year),verifyCode:'test',snapshot:{year,roster:[{id:teacher,name:'test'}]},query:async(path,opt)=>{
+ if(!opt)return saved?[{academicYear:year}]:[];
+ assert.equal(opt.method,'POST');assert(!saved);saved=JSON.parse(opt.body);return [saved]}};
+ assert.equal(await auto.firstDraft(args),'created');
+ assert.equal(await auto.firstDraft(args),'existing');
+ assert.equal(saved.workflow_status,'draft');assert.equal(saved.record_json.attachments[cid].length,2);
+ assert.deepEqual(saved.record_json.scores,{});assert.deepEqual(saved.record_json.aiAnalyses,{});
+ assert(!saved.record_json.advisoryQueue);assert.equal(f.requests.length+f.downloads.length+f.sent.length,0);
+ await assert.rejects(auto.firstDraft({...args,teacherId:'another'}));
+ await assert.rejects(auto.firstDraft({...args,year:'1447'}));
+});
+test('no draft for empty inventory or incomplete source',async()=>{
+ const f=fixture(),body={schema:2,ok:true,teacher:{id:teacher},items:[],evidenceSummary:{fileCount:0,referenceCount:0,unavailableCount:0,total:0}};
+ const args={...f.args,teacherId:teacher,year:scope.normalizeYear(year),snapshot:{year,roster:[{id:teacher,name:'test'}]},query:async(p,o)=>{assert(!o);return []},fetcher:async()=>Response.json(body)};
+ assert.equal(await auto.firstDraft(args),'empty');body.evidenceSummary.total=1;await assert.rejects(auto.firstDraft(args));
+});
