@@ -166,7 +166,7 @@ function stripHeavyBase64(recordObj) {
         cloned.attachments[cid] = cloned.attachments[cid].map(a => ({
           name: a.name || '',
           groupId: a.groupId || a.name || '',
-          ...(!cloned.finalArchiveId?{revision:String(a.revision||''),digest:String(a.digest||''),storagePath:String(a.storagePath||'')}:{}),
+          ...(!cloned.finalArchiveId?{contentTag:String(a.contentTag||''),revision:String(a.revision||''),digest:String(a.digest||''),storagePath:String(a.storagePath||'')}:{}),
           mimeType: a.mimeType || '',
           sizeBytes: Number(a.sizeBytes || 0),
           sourceUrl: cloned.stage==='final'&&a.evidenceId?'':a.sourceUrl || '',
@@ -374,8 +374,9 @@ export default async function handler(req, res) {
     try{
       const {teacherId,year}=typeof req.body==='string'?JSON.parse(req.body):req.body;
       const snapshot=await specialtySnapshot(cfg,'principal');
-      const state=await automaticEvidence.evidenceEvent({teacherId,year,snapshot,query:(path,opts)=>sbFetch(cfg,path,opts),verifyCode:generateVerifyCode()});
-      return res.status(200).json({ok:true,state:state==='created'?'created':'existing',result:state});
+      const fingerprints=[];
+      const state=await automaticEvidence.evidenceEvent({receipt:fingerprints,teacherId,year,snapshot,query:(path,opts)=>sbFetch(cfg,path,opts),verifyCode:generateVerifyCode()});
+      return res.status(200).json({ok:true,state:state==='created'?'created':'existing',result:state,fingerprints});
     }catch(_){return res.status(503).json({ok:false});}
   }
 
