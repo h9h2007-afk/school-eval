@@ -594,7 +594,7 @@ export default async function handler(req, res) {
       const snapshot=await specialtySnapshot(cfg,session.role),query=(path,options)=>sbFetch(cfg,path,options);
       if(action==='review_workspace')return res.status(200).json({ok:true,...await reviewWorkspace.load(query,snapshot,session)});
       if(action==='save_notification_baseline')return res.status(200).json({ok:true,notice:await reviewWorkspace.saveNotice(query,snapshot,session,body)});
-      const rows=await query('eval_records?select=id,stage,model_key,workflow_status,rating_band,record_json&order=updated_at.desc&limit=500');
+      const rows=await query('eval_records?select=id,stage,model_key,workflow_status,rating_band,version,record_json&order=updated_at.desc&limit=500');
       if(!Array.isArray(rows)||rows.length>=500)throw Object.assign(Error('تعذر التحقق من حالة المراجعات.'),{status:503});
       const teachers=leadershipDataset(snapshot,session.role,rows,'midyear').teachers;
       return res.status(200).json({ok:true,schedule:await reviewWorkspace.saveSchedule(query,snapshot,session,body,teachers)});
@@ -629,7 +629,7 @@ export default async function handler(req, res) {
     if(action==='leadership_dashboard'){
       const stage=body.stage==='final'?'final':'midyear';
       const snapshot=await specialtySnapshot(cfg,session.role);
-      const rows=await sbFetch(cfg,'eval_records?select=id,stage,model_key,workflow_status,rating_band,record_json&order=updated_at.desc&limit=500');
+      const rows=await sbFetch(cfg,'eval_records?select=id,stage,model_key,workflow_status,rating_band,version,record_json&order=updated_at.desc&limit=500');
       if(!Array.isArray(rows)||rows.length>=500)return res.status(503).json({ok:false,error:'عدد السجلات أكبر من حد القراءة الآمنة؛ يلزم تحديث آلية التحميل.'});
       const dataset=leadershipDataset(snapshot,session.role,rows,stage);
       if(body.includeGovernance===true){

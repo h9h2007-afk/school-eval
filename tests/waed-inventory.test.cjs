@@ -43,3 +43,10 @@ test('cloud action cannot change approved, out-of-scope, stale, duplicate or arc
  for(const opt of [{locked:true},{archive:true},{duplicate:true},{stale:true}])assert.equal(await run(opt,scope),409);
  await assert.rejects(run({out:true},scope));
 });
+test('a legacy unique filename only excludes an existing row, never relinks its analysis',()=>{
+ const old={name:'ملف0',sizeBytes:100},one={...file(0),sizeBytes:100};
+ const r={attachments:{c_plc:[old]},aiAnalyses:{c_plc:{totalEvidence:1,results:[{name:old.name,ok:true}]}}};
+ const p=inv.append(r,{c_plc:[one,file(1)]},origin);
+ assert.equal(p.changes.c_plc.length,1);assert.equal(p.next.attachments.c_plc[0],old);assert.equal(p.next.aiAnalyses.c_plc.results[0].ok,true);
+ for(const files of [[one,{...file(1),name:old.name}],[{...one,sizeBytes:200},file(1)]])assert.equal(inv.append(r,{c_plc:files},origin).blocked.length,1);
+});
