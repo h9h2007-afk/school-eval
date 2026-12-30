@@ -134,3 +134,28 @@ test('no draft for empty inventory or incomplete source',async()=>{
  const args={...f.args,teacherId:teacher,year:scope.normalizeYear(year),snapshot:{year,roster:[{id:teacher,name:'test'}]},query:async(p,o)=>{assert(!o);return []},fetcher:async()=>Response.json(body)};
  assert.equal(await auto.firstDraft(args),'empty');body.evidenceSummary.total=1;await assert.rejects(auto.firstDraft(args));
 });
+function eventFixture(){
+ const f=fixture(),history=[];
+ const query=(p,o)=>p.startsWith('eval_evidence_history')?(o?history.push(JSON.parse(o.body)):history):f.args.query(p,o);
+ const apply=(files,extra={})=>auto.evidenceEvent({...f.args,teacherId:teacher,year:scope.normalizeYear(year),snapshot,query,fetcher:async()=>Response.json({teacher:{id:teacher},ok:true,schema:2,items:[{criterionId:cid,files,references:[]}],evidenceSummary:{fileCount:files.length,total:files.length,referenceCount:0,unavailableCount:0}}),...extra});
+ return {f,history,apply};
+}
+test('events add, rename, replace, remove last, replay and restore without analysis',async()=>{
+ const {f,history,apply}=eventFixture();
+ assert.equal(await apply([old,fresh]),'synced');
+ assert.equal(await apply([{...old,name:'renamed'},fresh]),'synced');
+ assert.equal(f.row.record_json.aiAnalyses[cid].results[0].ok,true);
+ assert.equal(await apply([{...fresh,name:old.name}]),'synced');
+ assert.equal(f.row.record_json.aiAnalyses[cid].results[0].pending,true);
+ assert.equal(await apply([]),'synced');assert.equal(await apply([]),'unchanged');
+ assert.equal(history.length,4);assert(!f.row.record_json.attachments[cid]);
+ assert.equal(await apply([old]),'synced');assert(f.row.record_json.aiAnalyses[cid].results[0].ok);
+ assert.equal(f.row.record_json.scores[cid],4);assert.equal(f.sent.length+f.downloads.length+f.requests.length,0);
+});
+test('event rejects wrong year, ambiguous records and conflicts, protects approval',async()=>{
+ const {f,apply}=eventFixture();
+ await assert.rejects(apply([],{year:'1446'}));
+ await assert.rejects(apply([],{query:async()=>[f.row,f.row]}));
+ await assert.rejects(apply([],{query:async(p,o)=>o?[]:f.args.query(p,o)}),/retry/);
+ f.row.workflow_status='approved';assert.equal(await apply([]),'protected');assert(f.row.record_json.attachments[cid]);
+});
