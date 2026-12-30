@@ -28,6 +28,8 @@ import reviewReport from '../lib/review-report.cjs';
 import professionalDevelopment from '../lib/professional-development.cjs';
 import growthFiles from '../lib/teacher-growth-files.cjs';
 import qrSvg from '../lib/qr.cjs';
+import waedInventory from '../lib/waed-inventory.cjs';
+import waedProgress from '../lib/evidence-progress.cjs';
 import draftSync from '../lib/draft-sync.cjs';
 import reviewWorkspace from '../lib/review-workspace.cjs';
 import teacherHistory from '../lib/teacher-history.cjs';
@@ -163,6 +165,7 @@ function stripHeavyBase64(recordObj) {
         cloned.attachments[cid] = cloned.attachments[cid].map(a => ({
           name: a.name || '',
           groupId: a.groupId || a.name || '',
+          ...(!cloned.finalArchiveId?{revision:String(a.revision||''),digest:String(a.digest||''),storagePath:String(a.storagePath||'')}:{}),
           mimeType: a.mimeType || '',
           sizeBytes: Number(a.sizeBytes || 0),
           sourceUrl: cloned.stage==='final'&&a.evidenceId?'':a.sourceUrl || '',
@@ -692,6 +695,33 @@ export default async function handler(req, res) {
       return res.status(200).json({ok:true,progress:professionalDevelopment.state(updated),summary:professionalDevelopment.summary(updated,today),archived:false});
     }
     // Only existing editable teacher drafts: merge manual grades, never approve or re-read evidence.
+    if(action==='append_waed_inventory'){
+      const snapshot=await specialtySnapshot(cfg,session.role),id=String(body.teacherId||''),year=normalizeYear(snapshot.year);
+      assertTeacherScope(teacherScopeIds(snapshot,session.role),id);
+      const fail=message=>res.status(409).json({ok:false,error:message});
+      if(!year||year!==normalizeYear(body.academicYear))return fail('حدّث العام الدراسي.');
+      const peers=await sbFetch(cfg,'eval_records?stage=eq.midyear&record_json->>waedTeacherId=eq.'+encodeURIComponent(id)+'&select=id,stage,model_key,workflow_status,version,record_json&limit=500');
+      const candidates=Array.isArray(peers)?peers.filter(x=>!normalizeYear(x.record_json?.academicYear)||normalizeYear(x.record_json.academicYear)===year):[];
+      if(candidates.length!==1||peers.length>=500)return fail('تعذرت مطابقة سجل واحد للمعلم والعام.');
+      const row=candidates[0],r=row.record_json;
+      if(row.id!==body.recordId||getRecordTeacher(row)!==id||normalizeYear(r.academicYear)!==year||!draftSync.canEdit(row)||durable.active(r.advisoryQueue)||await parentIsArchived(row))return fail('السجل غير مؤهل للإضافة أو مقفل.');
+      if(!Number.isInteger(row.version)||row.version!==body.version)return fail('تغير إصدار السجل. اجلب النسخة السحابية أولًا.');
+      const bridge=String(process.env.WAED_BRIDGE_URL||'').trim(),key=String(process.env.WAED_SYNC_SECRET||'').trim();
+      if(!bridge||!key)return fail('تعذر الاتصال بواعد.');
+      const response=await fetch(bridge,{method:'POST',headers:{'Content-Type':'application/json','x-sync-key':key},body:JSON.stringify({action:'get_teacher_evidence',teacherId:id,teacher_id:id,academicYear:snapshot.year}),signal:AbortSignal.timeout(32000)});
+      const data=await response.json().catch(()=>null);
+      if(!response.ok||normalizeYear(data?.academicYear)!==year)return fail('تعذر تأكيد عام الشواهد في واعد.');
+      const groups=Object.create(null);
+      const live=waedProgress.summarize(id,data,snapshot.year,body.expected,new URL(bridge).origin,groups);
+      if(!live.inventory||live.limited||!Number.isInteger(body.expected)||live.fileCount+live.referenceCount!==body.expected||leadershipScope.CRITERIA.some(([cid])=>live.inventory[cid]!==body.inventory?.[cid]))return fail('تغيّرت قائمة واعد أو لم تكتمل. حدّث المتابعة.');
+      const {next,changes,blocked}=waedInventory.append(r,groups,new URL(bridge).origin);
+      if(!Object.keys(changes).length)return fail('لم تثبت إضافة آمنة. قد يكون الملف مستبدلًا أو تغيّر تصنيفه.');
+      const version=row.version+1;next.version=version;
+      const saved=await sbFetch(cfg,'eval_records?id=eq.'+encodeURIComponent(row.id)+'&version=eq.'+row.version+'&workflow_status=eq.'+row.workflow_status,{method:'PATCH',prefer:'return=representation',body:JSON.stringify({version,record_json:next,last_modified_by:session.name,last_modified_role:session.role})});
+      if(!Array.isArray(saved)||saved.length!==1)return fail('تغيرت نسخة السجل أثناء المطابقة. أعد التحديث.');
+      await writeAuditLog(cfg,{recordId:row.id,recordName:r.name,action:'append_waed_inventory',summary:'إضافة بيانات المرفقات الجديدة من واعد دون قراءة أو تعديل درجات',changes:Object.entries(changes).map(([field,add])=>({field,from:r.attachments?.[field]?.length||0,to:next.attachments[field].length})),actorName:session.name,actorRole:session.role});
+      return res.status(200).json({ok:true,version,changes,blocked});
+    }
     if(action==='sync_draft_scores'){
       const row=await getRow(String(body.recordId||''));
       if(!row)return res.status(404).json({ok:false,error:'احفظ المسودة السحابية أولًا.'});
