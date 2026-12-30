@@ -74,3 +74,45 @@ test('failure after a successful new reading still schedules synthesis, never a 
  const result=await auto.consume({...f.args,message:f.sent.at(-1),fetcher:async()=>{throw Error('manifest should not be needed')}});
  assert.equal(result.state,'estimating');assert.equal(f.downloads.length,downloads);assert.equal(f.row.record_json.autoEvidence.partial,true);
 });
+
+test('current manifest retains matching observations, drops removed and never matches by name',()=>{
+ const {row}=fixture(),r=row.record_json;
+ const before=JSON.stringify(r);
+ const p=auto.planCurrent(r,{[cid]:[fresh,old]},origin);
+ assert.equal(p.kept,1);assert.equal(p.pending,1);assert.equal(p.next.aiAnalyses[cid].results[1].summary,r.aiAnalyses[cid].results[0].summary);
+ assert.deepEqual(auto.planCurrent(p.next,{[cid]:[old,fresh]},origin).changed,[]);
+ const replaced=auto.planCurrent(r,{[cid]:[{...fresh,name:old.name}]},origin);
+ assert.equal(replaced.kept,0);assert.equal(replaced.pending,1);
+ const removed=auto.planCurrent(r,{},origin);
+ assert(!removed.next.attachments[cid]);assert(!removed.next.aiAnalyses[cid]);assert.equal(removed.archive[cid].analysis.results[0].ok,true);
+ assert.deepEqual(removed.next.scores,r.scores);assert.equal(JSON.stringify(r),before);
+ assert.throws(()=>auto.planCurrent(r,{[cid]:[old,old]},origin));assert.throws(()=>auto.planCurrent(r,{[cid]:[{...old,teacherId:'other'}]},origin));
+});
+test('signed URL rotation and renamed stable file never trigger provider',()=>{
+ const r=fixture().row.record_json;
+ const p=auto.planCurrent(r,{[cid]:[{...old,sourceUrl:old.sourceUrl.replace('token=1','token=2')}]},origin);
+ assert.deepEqual(p.changed,[]);assert.equal(auto.planCurrent(r,{[cid]:[{...old,name:'renamed'}]},origin).kept,1);
+ r.attachments[cid]=[{...old,revision:'1'}];assert.equal(auto.planCurrent(r,{[cid]:[{...old,revision:'2'}]},origin).kept,0);
+});
+test('sync delivery archives before update, replays idempotently without fetching bytes or model',async()=>{
+ const f=fixture(),history=[],query=(path,o)=>path.startsWith('eval_evidence_history')?(o?history.push(JSON.parse(o.body)):history):f.args.query(path,o);
+ await auto.scan({snapshot,query,send:f.args.send});
+ const message=f.sent[0];assert(message.syncOnly);
+ const opts={...f.args,query,message};
+ assert.equal((await auto.consume(opts)).state,'synced');
+ assert.equal(history[0].archived[cid].analysis.results[0].ok,true);
+ assert.equal((await auto.consume(opts)).state,'unchanged');assert.equal(history.length,1);
+ assert.equal(f.requests.length+f.downloads.length,0);
+});
+test('failed archive or incomplete response leaves draft intact',async()=>{
+ const f=fixture(),before=JSON.stringify(f.row);
+ await assert.rejects(auto.synchronize({...f.args,row:f.row,snapshot,role:'principal',query:(path,o)=>{if(path.startsWith('eval_evidence_history'))throw Error('offline');return f.args.query(path,o)}}));
+ await assert.rejects(auto.synchronize({...f.args,row:f.row,snapshot,role:'principal',fetcher:async()=>Response.json({ok:true,schema:2,items:[],teacher:{id:teacher},evidenceSummary:{total:1,fileCount:0,referenceCount:0,unavailableCount:1}})}));
+ assert.equal(JSON.stringify(f.row),before)
+});
+test('removed attachment restored from archive without any provider',async()=>{
+ const f=fixture(),history=[],query=(p,o)=>p.startsWith('eval_evidence_history')?(o?history.push(JSON.parse(o.body)):history):f.args.query(p,o);
+ const apply=files=>auto.synchronize({...f.args,query,row:f.row,snapshot,role:'principal',fetcher:async()=>Response.json({teacher:{id:teacher},ok:true,schema:2,items:[{criterionId:cid,files,references:[]}],evidenceSummary:{fileCount:files.length,total:files.length,referenceCount:0,unavailableCount:0}})});
+ assert.equal((await apply([])).state,'synced');assert(!f.row.record_json.aiAnalyses[cid]);
+ assert.equal((await apply([old])).state,'synced');assert.equal(f.row.record_json.aiAnalyses[cid].results[0].ok,true);assert.equal(f.row.record_json.scores[cid],4);
+});
