@@ -159,6 +159,11 @@
     .advisory-inline{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
     .advisory-overview{background:#f7fbfa;border:1px solid #d7e5e0;border-radius:12px;padding:12px;color:#1d2739}
     .advisory-overview-title{display:flex;justify-content:space-between;gap:8px;margin-bottom:10px;font-size:13px}
+    .advisory-overview-title{flex-wrap:wrap}
+    .advisory-filter{display:flex;align-items:center;gap:8px;cursor:pointer;margin:8px 0;font-size:14px}
+    .advisory-filter input{width:18px;height:18px}
+    @media screen{.advisory-filter:has(input:checked) + .advisory-grid .is-rated{display:none}}
+    @media print{.advisory-filter{display:none}}
     .advisory-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
     .advisory-cell{padding:7px 9px;min-width:87px;border:1px solid #c8d9d7;border-radius:9px;display:flex;flex-direction:column;gap:3px;background:#f3f7f7;color:#223c46;text-align:center}
     .advisory-cell strong{unicode-bidi:isolate;direction:ltr}.advisory-cell.advisory-wait strong{direction:rtl;font-size:13px;line-height:1.5}.advisory-cell small{font-size:10px;line-height:1.4}.advisory-cell strong{font-size:19px;line-height:1.2;font-weight:850}
@@ -5988,6 +5993,7 @@
       const aiLevels=TEACHER_CRITERIA.filter(c=>liveAdvisory(r,c)?.score!=null);
       const aiWeighted=aiLevels.length===11?aiLevels.reduce((sum,c)=>sum+liveAdvisory(r,c).score*c.weight/100,0).toFixed(2)+'/5':'غير مكتملة ('+aiLevels.length+'/11)';
       const provisionalLevels=TEACHER_CRITERIA.filter(c=>displayAdvisory(r,currentAnalysis(r,c),c)?.kind==='provisional');
+      const ratedIds=new Set(TEACHER_CRITERIA.filter(c=>displayAdvisory(r,currentAnalysis(r,c),c)?.score!=null).map(c=>c.id)),pendingCount=TEACHER_CRITERIA.length-ratedIds.size;
       const analyzedLevels=TEACHER_CRITERIA.filter(c=>currentAnalysis(r,c)?.results?.some(x=>x.ok));
       const synthesizedLevels=TEACHER_CRITERIA.filter(c=>semanticCompleted(currentSemanticAssessment(currentAnalysis(r,c),c)));
       const aiConfidence=aiLevels.length===11?Math.round(aiLevels.reduce((sum,c)=>sum+liveAdvisory(r,c).confidence*c.weight/100,0)):null;
@@ -6009,7 +6015,7 @@
           ${r.advisoryQueue?'<div class="w-full bg-slate-700 rounded-lg p-2" role="status">'+escapeHtml(queueLabel(r))+' • '+(r.advisoryQueue.completed||0)+' من '+(r.advisoryQueue.total||0)+(r.advisoryQueue.newGrades!=null?' • درجات مضافة: '+r.advisoryQueue.newGrades:'')+' <button class="underline" onclick="refreshDurableQueue(true)">تحديث</button></div>':''}
           ${durableStatus&&state.activeTab==='eval'?'<p class="w-full" role="status">'+escapeHtml(durableStatus)+'</p>':''}
           ${activeAnalysis?'<div class="w-full"><p id="analysisProgress" role="status" class="mb-1"></p><div class="h-2 rounded bg-slate-700"><div id="analysisBar" class="h-2 rounded bg-emerald-400" style="width:0%"></div></div></div>':''}
-          <div class="advisory-overview w-full" id="advisoryResultPanel"><div class="advisory-overview-title"><strong>الدرجات الاسترشادية التلقائية</strong><span>قُرئ شاهد واحد على الأقل في ${reportNumber(analyzedLevels.length)} من ١١ عنصرًا • ${reportNumber(TEACHER_CRITERIA.filter(c=>displayAdvisory(r,currentAnalysis(r,c),c)?.score!=null).length)} تقديرات • عناصر مقروءة بلا تقدير ${reportNumber(analyzedLevels.filter(c=>displayAdvisory(r,currentAnalysis(r,c),c)?.score==null).length)}</span></div><div class="advisory-grid">${TEACHER_CRITERIA.map(c=>{const x=autoAdvisoryState(r,c);return `<div class="advisory-cell ${x.cls}"><small>${escapeHtml(c.title)}</small><strong>${x.label}</strong><small>${x.note}</small></div>`;}).join('')}</div><p>${(useLegacyAdvisory(r)||useVersionFive(r)||useVersionSix(r)||useVersionSeven(r)||useVersionEight(r))?'تم حفظ منهجية الاسترشاد السابقة لهذا التقرير الموقّع أو المعتمد؛ لا يعاد احتسابه حفاظًا على النسخة السابقة.':'يحتسب المجموع من التقديرات المدعومة فقط. تبقى الدرجات الرسمية مستقلة.'}</p></div>
+          <div class="advisory-overview w-full" id="advisoryResultPanel"><div class="advisory-overview-title"><strong>الدرجات الاسترشادية التلقائية</strong><span>قُرئ شاهد واحد على الأقل في ${reportNumber(analyzedLevels.length)} من ١١ عنصرًا • ${reportNumber(ratedIds.size)} تقديرات • عناصر مقروءة بلا تقدير ${reportNumber(analyzedLevels.filter(c=>displayAdvisory(r,currentAnalysis(r,c),c)?.score==null).length)}</span></div>${pendingCount?`<label class="advisory-filter"><input type="checkbox">عرض العناصر بلا تقدير فقط (${reportNumber(pendingCount)})</label>`:""}<div class="advisory-grid">${TEACHER_CRITERIA.map(c=>{const x=autoAdvisoryState(r,c);return `<div class="advisory-cell ${x.cls}${ratedIds.has(c.id)?" is-rated":""}"><small>${escapeHtml(c.title)}</small><strong>${x.label}</strong><small>${x.note}</small></div>`;}).join('')}</div><p>${(useLegacyAdvisory(r)||useVersionFive(r)||useVersionSix(r)||useVersionSeven(r)||useVersionEight(r))?'تم حفظ منهجية الاسترشاد السابقة لهذا التقرير الموقّع أو المعتمد؛ لا يعاد احتسابه حفاظًا على النسخة السابقة.':'يحتسب المجموع من التقديرات المدعومة فقط. تبقى الدرجات الرسمية مستقلة.'}</p></div>
           <div class="w-full text-slate-200">مؤشر سند التحليل = 90 × نسبة الشروط المدعومة × نسبة القراءة البصرية، بحد أقصى 60 عند الاعتماد على شاهد واحد. ليس احتمال صحة الدرجة.</div><div class="font-bold">🧾 ورقة التحقق البصري (A4): عناصر قُرئ لها شاهد واحد على الأقل ${analyzedLevels.length} من ${TEACHER_CRITERIA.length}</div>
           <div class="text-emerald-300">إجمالي الشواهد المصنّفة: ${Object.values(r.attachments || {}).reduce((acc, arr) => acc + (Array.isArray(arr) ? arr.length : 0), 0)} • بانتظار التصنيف: ${unmatchedList.length}</div>
         </div>
