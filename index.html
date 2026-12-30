@@ -4457,26 +4457,49 @@
       const missing=d.teachers.filter(t=>t.subjectSource==='missing').length,manual=d.teachers.filter(t=>t.subjectSource==='manual').length,conflicts=d.teachers.filter(t=>t.subjectConflict).length;
       return '<div class="card"><h3>إدارة تخصصات المعلمين</h3><p>المعلمون ضمن صلاحيتك: '+n(d.teachers.length)+' · يدوي: '+n(manual)+' · ناقص: '+n(missing)+' · تعارض مع واعد: '+n(conflicts)+'</p><button class="secondary-button" onclick="toggleSpecialtyEditor()">'+(specialtyEditorOpen?'إخفاء':'إدخال وتعديل التخصصات جماعيًا')+'</button>'+(specialtyMessage?'<p role="status">'+h(specialtyMessage)+'</p>':'')+(specialtyEditorOpen?'<p>يُحفظ التخصص اليدوي سحابيًا، ولا يستبدله واعد حتى تختار استخدام تخصص واعد. لا تتغير الدرجات أو الشواهد أو الاعتماد.</p><div style="overflow:auto"><table class="leadership-table"><thead><tr><th>المعلم</th><th>التخصص</th><th>المصدر / المقارنة</th></tr></thead><tbody>'+d.teachers.map(t=>{const e=edits.get(t.id),value=e?(e.useWaed?t.waedSubject:e.subject):t.subjectSource==='missing'?'':t.subject;return '<tr><td>'+h(t.name)+'</td><td><input aria-label="تخصص '+h(t.name)+'" data-teacher-id="'+h(t.id)+'" maxlength="180" value="'+h(value)+'" placeholder="أدخل التخصص" '+(specialtyBusy?'disabled':'')+' oninput="editTeacherSpecialty(this.dataset.teacherId,this.value)"></td><td>'+h(t.subjectSource==='manual'?'يدوي · سحابي':t.subjectSource==='waed'?'واعد':'ناقص')+(t.subjectConflict?' <strong>تعارض: واعد '+h(t.waedSubject)+'</strong>':'')+(t.manualSubject&&t.waedSubject?' <button class="secondary-button" data-teacher-id="'+h(t.id)+'" onclick="chooseWaedSpecialty(this.dataset.teacherId)" '+(specialtyBusy?'disabled':'')+'>استخدام واعد: '+h(t.waedSubject)+'</button>':'')+'</td></tr>';}).join('')+'</tbody></table></div><p id="specialtyCount">'+n(edits.size)+' تعديلات غير محفوظة</p><button id="saveSpecialtyBtn" class="primary-button" onclick="saveTeacherSpecialties()" '+(!edits.size||specialtyBusy?'disabled':'')+'>حفظ التخصصات سحابيًا</button>':'')+'</div>';
     }
+    function ratingDistribution(criteria,teachers){
+      return criteria.map(c=>{
+        const counts=[0,0,0,0,0,0];let provisional=0;
+        for(const t of teachers){
+          const row=t.criteria?.find(x=>x.id===c.id),v=row?.score;
+          if(!Number.isInteger(v)||v<1||v>5){counts[0]++;continue;}
+          counts[v]++;if(row.kind==='provisional')provisional++;
+        }
+        return {counts,provisional,scored:teachers.length-counts[0]};
+      });
+    }
+    function calibrationGrid(criteria,headers,rows){
+      return '<div style="overflow:auto" tabindex="0"><table class="leadership-table"><thead><tr><th scope="col">العنصر</th>'+headers.map(x=>'<th scope="col">'+escapeHtml(x)+'</th>').join('')+'</tr></thead><tbody>'+criteria.map((c,i)=>'<tr><th scope="row">'+escapeHtml(c.title)+'</th>'+rows[i].map(v=>'<td>'+escapeHtml(typeof v==='number'?reportNumber(v):v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+    }
+    function distributionPanel(criteria,teachers){
+      const rows=ratingDistribution(criteria,teachers),sum=rows.reduce((n,r)=>n+r.scored,0),three=rows.reduce((n,r)=>n+r.counts[3],0);
+      return '<details class="card"><summary style="cursor:pointer;font-weight:700">توزيع التقديرات الاسترشادية حسب العنصر</summary><p>المعلمون المفحوصون ضمن التصفية '+reportNumber(teachers.length)+' · التقديرات '+reportNumber(sum)+' · تكرار الدرجة ٣ '+(sum?reportNumber(three)+' من '+reportNumber(sum)+' ('+reportNumber(Math.round(100*three/sum))+'٪)':'—')+'</p><p>يشمل التوزيع التقديرات الأولية. لا يدخل غياب التقدير في النسبة. تكرار درجة معينة وحده لا يثبت وجود تحيز.</p>'+
+        calibrationGrid(criteria,['١','٢','٣','٤','٥','بلا تقدير','تقديرات أولية'],rows.map(r=>[...r.counts.slice(1),r.counts[0],r.provisional]))+'</details>';
+    }
+    function comparisonGrid(criteria,stats){
+      return '<p>تقتصر مقارنة النظام على العناصر التي اتفق عليها المقوّمان ولها تقدير. الأعلى والأقل يصفان اتجاه الفرق عن اتفاقهما. النتائج تخص العينة المدخلة فقط.</p>'+
+        calibrationGrid(criteria,['اختلاف المقوّمين','اتفاق بلا تقدير آلي','قابل للمقارنة','مطابق','أعلى','أقل','فارق درجتين فأكثر','متوسط الفارق المطلق'],stats.map(r=>[r.disagree,r.missing,r.paired,r.exact,r.above,r.below,r.paired-r.near,r.paired?reportNumber(Math.round(100*r.distance/r.paired)/100):'—']));
+    }
     function compareIndependentRatings(sample){
       const totals={cases:0,disagree:0,missing:0,paired:0,exact:0,near:0,above:0,below:0};
-      const items=[];
+      const items=[],stats=Array.from({length:11},()=>({ ...totals,distance:0 }));
       for(const row of sample){
         const parse=x=>String(x).trim().replace(/[١-٥]/g,d=>'٠١٢٣٤٥'.indexOf(d)).split(/[،,\s]+/);
         const a=parse(row.first),b=parse(row.second);
         if(!row.first.trim()&&!row.second.trim())continue;
         if([a,b].some(v=>v.length!==11||v.some(n=>!(/^[1-5]$/.test(n)))))throw Error('أدخل ١١ درجة من ١ إلى ٥ لكل مقوّم في الصف المختار، وافصلها بمسافات.');
         a.forEach((v,i)=>{
-          totals.cases++;
-          if(v!==b[i]){totals.disagree++;return;}
+          const increment=key=>{totals[key]++;stats[i][key]++;};increment('cases');
+          if(v!==b[i]){increment('disagree');return;}
           const score=row.scores[i];
-          if(!Number.isInteger(score)||score<1||score>5){totals.missing++;return;}
-          const gap=score-Number(v);totals.paired++;
-          if(!gap)totals.exact++;else if(gap>0)totals.above++;else totals.below++;
-          if(Math.abs(gap)<=1)totals.near++;
+          if(!Number.isInteger(score)||score<1||score>5){increment('missing');return;}
+          const gap=score-Number(v);stats[i].distance+=Math.abs(gap);increment('paired');
+          if(!gap)increment('exact');else if(gap>0)increment('above');else increment('below');
+          if(Math.abs(gap)<=1)increment('near');
           else items.push({name:row.name,index:i,gap});
         });
       }
-      return {totals,items};
+      return {totals,items,stats};
     }
     function bindIndependentSample(root,d,rows){
       if(state.cloud.user?.role!=='principal'||d.fairness?.status!=='ready'||d.criteria?.length!==11)return;
@@ -4484,19 +4507,23 @@
       const byId=new Map(d.fairness.teachers.filter(t=>t.status==='checked').map(t=>[String(t.id),t]));
       const eligible=rows.filter(t=>byId.has(String(t.id)));if(!eligible.length)return;
       const h=escapeHtml,n=reportNumber,box=document.createElement('details');box.className='card';
+      const view=document.createElement('div');view.innerHTML=distributionPanel(d.criteria,eligible.map(t=>byId.get(String(t.id))));
+      const panel=view.firstElementChild;root.querySelector('.leadership-panel')?.appendChild(panel);
       box.innerHTML='<summary>معايرة التقدير بمقوّمين مستقلين</summary><p>أدخل تقديرين أُعدّا بصورة مستقلة قبل الاطلاع على مقترحات النظام. اختر عينة من القائمة المصفّاة واترك بقية الصفوف فارغة. المدخلات مؤقتة وتُمسح عند تحديث اللوحة.</p><p>'+d.criteria.map((c,i)=>n(i+1)+' · '+h(c.title)).join('، ')+'</p>'+
         eligible.map(t=>'<fieldset style="min-width:0"><legend>'+h(t.name)+'</legend><div class="review-path">'+['المقوّم الأول','المقوّم الثاني'].map(label=>'<label>'+label+'<input dir="ltr" autocomplete="off" style="width:100%;min-height:44px" maxlength="100" placeholder="١١ درجة تفصلها مسافات"></label>').join('')+'</div></fieldset>').join('')+
-        '<button type="button" class="secondary-button">مقارنة دون حفظ</button> <button type="button" class="secondary-button">مسح العينة</button><p role="status"></p>';
+        '<button type="button" class="secondary-button">مقارنة دون حفظ</button> <button type="button" class="secondary-button">مسح العينة</button><p role="status"></p><div data-comparison></div>';
       const out=box.querySelector('[role=status]'),inputs=box.querySelectorAll('input'),buttons=box.querySelectorAll('button');
-      box.oninput=()=>out.textContent='';
-      buttons[1].onclick=()=>{inputs.forEach(x=>x.value='');out.textContent='';};
+      const detail=box.querySelector('[data-comparison]');
+      box.oninput=()=>{detail.textContent='';out.textContent='';};
+      buttons[1].onclick=()=>{detail.textContent='';inputs.forEach(x=>x.value='');out.textContent='';};
       buttons[0].onclick=()=>{
-        if(!batchScopeReady()||leadershipData!==d||leadershipDataScope!==guidedScope()||state.cloud.user?.role!=='principal')return box.remove();
+        if(!batchScopeReady()||leadershipData!==d||leadershipDataScope!==guidedScope()||state.cloud.user?.role!=='principal'){panel.remove();box.remove();return;}
         try{
-          const sample=eligible.map((t,i)=>({name:t.name,first:inputs[i*2].value,second:inputs[i*2+1].value,scores:d.criteria.map(c=>byId.get(String(t.id)).criteria.find(x=>x.id===c.id)?.score)}));
-          const {totals:t,items}=compareIndependentRatings(sample),pct=x=>t.paired?n(Math.round(1000*x/t.paired)/10)+'٪':'—';
+          const sample=eligible.map((t,i)=>({name:t.name,first:inputs[i*2].value,second:inputs[i*2+1].value,scores:d.criteria.map(c=>byId.get(String(t.id)).criteria?.find(x=>x.id===c.id)?.score)}));
+          const {totals:t,items,stats}=compareIndependentRatings(sample),pct=x=>t.paired?n(Math.round(1000*x/t.paired)/10)+'٪':'—';
+          detail.innerHTML=t.cases?comparisonGrid(d.criteria,stats):'';
           out.textContent=t.cases?['العناصر '+n(t.cases),'اختلاف المقوّمين '+n(t.disagree),'دون اقتراح بعد اتفاقهما '+n(t.missing),'المقارنة الفعلية '+n(t.paired),'تطابق '+pct(t.exact),'ضمن درجة '+pct(t.near),'أعلى من الاتفاق '+n(t.above),'أقل منه '+n(t.below),...items.map(x=>x.name+' · '+d.criteria[x.index].title+' · فارق '+n(Math.abs(x.gap)))].join(' | '):'أدخل تقديرات معلم واحد على الأقل.';
-        }catch(e){out.textContent=e.message;}
+        }catch(e){detail.textContent='';out.textContent=e.message;}
       };
       root.querySelector('.leadership-panel')?.appendChild(box);
     }
