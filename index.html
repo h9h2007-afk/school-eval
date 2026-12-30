@@ -630,7 +630,7 @@
       if(!valid())throw Error('سجّل الدخول بالحساب المخوّل لفتح الشاهد.');
       if(item.teacherId&&String(item.teacherId)!==String(rec.waedTeacherId))throw Error('الشاهد لا يطابق المعلم الحالي.');
       progress('جاري التحقق من رابط الشاهد الآمن…');
-      const fresh=validFileGrantTime(item)&&waedMidyearObjectKey(getItemUrl(item))?item:await manualPreviewWait(refreshMidyearEvidence(item,rec),signal);
+      const fresh=validFileGrantTime(item)&&waedMidyearObjectKey(getItemUrl(item))?item:await manualPreviewWait(refreshMidyearEvidence(item,rec,false,true),signal);
       if(!valid())throw Error('أُلغي تحميل الشاهد.');
       const url=getItemUrl(fresh),key=stableWaedEvidenceKey(fresh);
       // The same server-side grant and teacher-scope checks used by the portfolio.
@@ -3879,6 +3879,23 @@
     // identifier. Recover a transient, scoped link only if the complete current
     // criterion inventory matches the saved names and the requested title is
     // unique on both sides. Never mutate the attachment or cached readings.
+    function currentWaedPreviewOnly(item,rec,files){
+      if(!item?.name||!rec.academicYear||item.storagePath||item.digest||item.evidenceId||getItemUrl(item))return null;
+      const owners=TEACHER_CRITERIA.filter(c=>(rec.attachments?.[c.id]||[]).includes(item));
+      if(owners.length!==1)return null;
+      const cid=owners[0].id,norm=v=>String(v||'').normalize('NFC').trim().toLowerCase(),name=norm(item.name);
+      const named=f=>[f.name,f.fileName,f.file_name,f.title].some(v=>norm(v)===name);
+      if(!name||rec.attachments[cid].filter(named).length!==1)return null;
+      const found=files.filter(f=>matchWaedCriterionId(f)===cid&&named(f));
+      if(found.length!==1)return null;
+      const f=found[0],mime=v=>norm(v).split(';')[0].replace(/^image\/jpg$/,'image/jpeg');
+      if([f.teacherId,f.teacher_id].some(id=>id&&String(id)!==String(rec.waedTeacherId)))return null;
+      if(!waedMidyearObjectKey(getItemUrl(f)))return null;
+      if(item.mimeType&&(f.mimeType||f.mime_type)&&mime(item.mimeType)!==mime(f.mimeType||f.mime_type))return null;
+      const size=Number(f.sizeBytes||f.size_bytes||0);
+      if(Number(item.sizeBytes)>0&&size>0&&Number(item.sizeBytes)!==size)return null;
+      return f;
+    }
     function legacyMidyearWitness(item,rec,files){
       const owners=TEACHER_CRITERIA.filter(c=>(rec.attachments?.[c.id]||[]).includes(item));
       if(owners.length!==1||!item.name||!rec.academicYear)return null;
@@ -3937,7 +3954,7 @@
       }
       const p=await cached.pending;if(signal?.aborted||!isCurrent())throw Error('أُلغي تحميل الشاهد.');return p;
     }
-    async function refreshMidyearEvidence(item,rec,force=false){
+    async function refreshMidyearEvidence(item,rec,force=false,previewOnly=false){
       const teacherId=String(rec?.waedTeacherId||''),token=state.cloud.token;
       const object=waedMidyearObjectKey(getItemUrl(item)),id=String(item?.evidenceId||'');
       if(!token||!teacherId||!batchRecordInScope(rec)||item?.teacherId&&String(item.teacherId)!==teacherId)throw Error('سجّل الدخول بالحساب المخوّل وافتح سجل المعلم الصحيح.');
@@ -3952,7 +3969,8 @@
       }
       const files=await cached.pending;
       if(state.currentTeacher!==rec||state.cloud.token!==token)throw Error('تغير السجل أو الحساب أثناء فتح الشاهد.');
-      const recovered=!object&&!id?legacyMidyearWitness(item,rec,files):null;
+      const recovered=!object&&!id?(previewOnly?currentWaedPreviewOnly(item,rec,files):legacyMidyearWitness(item,rec,files)):null;
+      if(previewOnly&&!object&&!id&&!recovered)throw Error('لا توجد نسخة فريدة يمكن التحقق منها لهذا الاسم في العنصر نفسه. راجع الشواهد الحالية في واعد. بقي التحليل محفوظًا.');
       const matches=recovered?[recovered]:files.filter(f=>{
         const candidate=waedMidyearObjectKey(getItemUrl(f)),candidateId=String(f.evidenceId||f.id||'');
         return !!(candidate&&(object?candidate===object:id&&candidateId===id));
@@ -4089,6 +4107,8 @@
         if (activePreviewBlobUrl) { URL.revokeObjectURL(activePreviewBlobUrl); activePreviewBlobUrl = ''; }
         const fetched = await manualPreviewWait(manualPreviewBytes(item,selectedRecord,token,controller.signal,msg=>{if(current()&&body)body.textContent=msg;}),controller.signal);
         if(!current()||controller.signal.aborted)return;
+        if(midyearWaedItem(item,selectedRecord)&&!item.evidenceId&&!getItemUrl(item)&&!item.base64&&!item.dataUrl)
+          setTxt('evPreviewSubtitle',label+' · نسخة واعد الحالية بالاسم، قد تختلف عن النسخة المحللة');
         const blob = new Blob([fetched.bytes], { type: fetched.mimeType || 'application/pdf' });
         activePreviewBlobUrl = URL.createObjectURL(blob);
         if (openLink) openLink.href = activePreviewBlobUrl;
