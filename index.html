@@ -534,7 +534,7 @@
   <script src="/evidence-incremental.js"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.113.0-review-brief';
+    const BUILD_VERSION = 'v2.114.0-review-focus';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -6476,13 +6476,13 @@
         #meetingGuide label,#meetingGuide small{display:block;margin-top:6px}#meetingGuide small{color:#475569;font-size:14px}
         #meetingGuide button{margin:4px;white-space:normal}#meetingGuide textarea{background:white;font:inherit}
         </style>
-        <div class="flex flex-wrap items-center justify-between gap-2"><strong>دليل الحوار · ${h(subject||'المادة')}</strong><button type="button" class="secondary-button" onclick="printMeetingBrief()">طباعة ورقة المقوّم</button></div>
+        <div class="flex flex-wrap items-center justify-between gap-2"><strong>دليل الحوار · ${h(subject||'المادة')}</strong>${model.focus.length>1?'<label>نطاق ورقة المقوّم <select id="mgPrintScope" style="max-width:100%;font:inherit"><option value="all">المحوران معًا</option>'+model.focus.map((f,i)=>'<option value="'+i+'">'+h(f.title)+'</option>').join('')+'</select></label>':''}<button type="button" class="secondary-button" onclick="printMeetingBrief()">طباعة ورقة المقوّم</button></div>
         <small>مقترحات من السجل المحفوظ. اختيار المحاور للحوار لا يعني وجود قصور.</small>
         <div class="mg-grid">
         ${card('#127457','١ · الإشادة والتميز',list(model.strengths)||'<p>ما الإنجاز الذي تود مشاركته؟</p>')}
         ${card('#235d98','٢ · الحوار المهني',model.focus.map(f=>'<p><b>'+h(f.title)+'</b><br>'+h(f.question)+'</p>').join('')+'<button type="button" class="secondary-button" onclick="document.getElementById(\'reviewNote-teacherFeedback\').focus()">رأي المعلم</button>')}
-        ${card('#965000','٣ · فرص التطوير',model.focus.map((f,i)=>'<p><b>'+h(f.title)+' · '+h(f.track||'')+'</b><br>'+h(f.practice)+'<small>'+h(f.path)+'</small><small>'+h(f.extension)+'</small><small>قياس الأثر · '+h(f.indicator)+'</small><button type="button" class="secondary-button" onclick="meetingFocus('+i+')">خطة ٧٠–٢٠–١٠ وموعد المتابعة</button></p>').join(''))}
-        ${card('#664693','٤ · الاتفاق والمتابعة',editable?`<label>ملخص ما نوقش فعليًا<textarea id="mgDiscussion" maxlength="700" rows="2"></textarea></label><label>الإجراء المتفق عليه والمسؤول عنه<textarea id="mgAction" maxlength="700" rows="2"></textarea></label><small>دوّن رأي المعلم والدعم في حقولهما أدناه، وعدّل موعد القياس داخل الخطة. تُنقل الملاحظات إلى حقل التوصيات عند الصياغة.</small><button type="button" class="primary-button" onclick="composeMeeting()">صياغة محضر الجلسة</button>`:'<p>راجع الملاحظات والخطة المحفوظة أدناه.</p>')}
+        ${card('#965000','٣ · فرص التطوير',model.focus.map((f,i)=>'<p><b>'+h(f.title)+' · '+h(f.track||'')+'</b><br>'+h(f.practice)+'<small>'+h(f.path)+'</small><small>'+h(f.extension)+'</small><small>قياس الأثر · '+h(f.indicator)+'</small><button type="button" class="secondary-button" onclick="meetingFocus('+i+')">خطة ٧٠–٢٠–١٠ وموعد المتابعة</button>'+(editable?'<button type="button" class="secondary-button" onclick="prepareMeetingAction('+i+')">اقتراح إجراء من الخطة</button>':'')+'</p>').join(''))}
+        ${card('#664693','٤ · الاتفاق والمتابعة',editable?`<label>ملخص ما نوقش فعليًا<textarea id="mgDiscussion" maxlength="700" rows="2"></textarea></label><label>مسودة الإجراء والمسؤول عنه · ناقشها قبل الصياغة<textarea id="mgAction" maxlength="700" rows="2"></textarea></label><small>دوّن رأي المعلم والدعم في حقولهما أدناه، وعدّل موعد القياس داخل الخطة. تُنقل الملاحظات إلى حقل التوصيات عند الصياغة.</small><button type="button" class="primary-button" onclick="composeMeeting()">صياغة محضر الجلسة</button>`:'<p>راجع الملاحظات والخطة المحفوظة أدناه.</p>')}
         </div>
         ${list(model.initiatives)||'<p>هل لديك مبادرة في هذا التخصص؟ من استفاد منها وكيف لاحظت أثرها؟</p>'}
         <small>راجع المسودة قبل التوثيق. لا تُحفظ التعديلات سحابيًا بمجرد فتح الجلسة أو طباعة الورقة.</small>
@@ -6528,7 +6528,7 @@
       const draft=draftTeacherPreview(),rows=reportRows(r);
       const model=meetingModel(rows,draft.plan,draft.subject);
       meetingContext={r,token:state.cloud.token,model,dirty:false};
-      panel.oninput=e=>{if(e.target.name!=='meetingAgreed'&&activeMeeting())meetingContext.dirty=true;};
+      panel.oninput=e=>{if(e.target.name!=='meetingAgreed'&&e.target.id!=='mgPrintScope'&&activeMeeting())meetingContext.dirty=true;};
       document.getElementById('reportSignatureEditor').open=false;
       panel.open=true;
       panel.querySelector('summary').textContent='جلسة المراجعة المهنية · '+r.name;
@@ -6569,6 +6569,24 @@
       const m=meetingContext;
       return m&&m.r===state.currentTeacher&&m.token===state.cloud.token&&meetingAllowed(m.r)&&document.getElementById('meetingGuide')?m:null;
     }
+    function prepareMeetingAction(i){
+      const m=activeMeeting(),r=m?.r,f=m?.model.focus[i],field=document.getElementById('mgAction');
+      if(!f||!field||field.disabled||field.readOnly||r.reviewSession||['approved','submitted'].includes(r.workflowStatus)||hasReportSignatures(r))return;
+      const d=draftTeacherPreview(),p=d.plan.find(x=>x.id===f.id);
+      if(!p?.practice?.trim()||!p.indicator?.trim()||!p.support?.trim()||!p.due||!d.meetingDate||p.due<=d.meetingDate){
+        meetingFocus(i);return showToast('أكمل الإجراء والدعم ومؤشر القياس وحدّد موعد متابعة بعد تاريخ الجلسة.','warn');
+      }
+      const day=new Date(p.due+'T12:00:00Z');
+      if(!Number.isFinite(+day)||day.toISOString().slice(0,10)!==p.due)return showToast('تحقق من موعد المتابعة.','warn');
+      const due=day.toLocaleDateString('ar-SA-u-ca-islamic-umalqura-nu-arab',{dateStyle:'long',timeZone:'Asia/Riyadh'});
+      const part=[f.title+' — '+p.practice,'المسؤول والمساند — '+p.support,'قياس الأثر — '+p.indicator,'المتابعة — '+due].join('\n');
+      const prior=field.value.trim(),notes=document.getElementById('reviewNote-recommendations')?.value||'';
+      if([prior,notes].some(t=>t.includes(f.title+' — ')))return showToast('يوجد إجراء لهذا المحور. راجعه قبل إضافة إجراء آخر.','warn');
+      const next=[prior,part].filter(Boolean).join('\n');
+      if(next.length>field.maxLength)return showToast('اختصر نص الإجراء قبل الإضافة. بقيت ملاحظاتك كاملة.','warn');
+      field.value=next;m.dirty=true;field.rows=6;field.focus();
+      showToast('أضيف مقترح قابل للتحرير. راجعه مع المعلم قبل صياغة المحضر.','success');
+    }
     function meetingFocus(i){
       const f=activeMeeting()?.model.focus[i];if(!f)return;
       const box=document.getElementById('review-'+f.id+'-due')?.closest('details');
@@ -6607,11 +6625,11 @@
         c_lesson_plan:'مراجعة خطتين وحصر الأهداف المرتبطة بمهمات تقيسها.',
         c_strategies:'مقارنة نتائج مهمتين متكافئتين قبل تجربة الاستراتيجية وبعدها.'
       };
-      const measure=p=>metrics[p.id]||p.indicator;
+      const measure=p=>p.indicator?.trim()||metrics[p.id];
       const brief=teacher?'':'<aside><h2>خلاصة المقوّم</h2><div>شكرًا لجهدك. ما الممارسة التي أحدثت فرقًا لدى طلابك؟</div>'+
         line('للإشادة',model.praise||model.strengths?.[0]||'اطلب من المعلم مثالًا على ممارسة ناجحة.')+
-        line('للنقاش',first?.title||'ما الأولوية التي يراها المعلم؟')+
-        line('اتفاق مقترح',first&&measure(first)||'اختيار إجراء واحد وتحديد وسيلة قياس أثره وموعد المتابعة.')+'</aside>';
+        line('للنقاش',plans.map(p=>p.title).join(' • ')||'ما الأولوية التي يراها المعلم؟')+
+        line('اتفاق مقترح',first?.practice?.trim()||first&&measure(first)||'اختيار إجراء واحد وتحديد وسيلة قياس أثره وموعد المتابعة.')+'</aside>';
       const talk=teacher?'':('<h2>محاور الحوار</h2>'+model.focus.map(f=>'<div class="question">'+h(f.question)+'<span class="write"></span></div>').join(''));
       const table=plans.map(p=>'<section><h2>'+h(p.title)+(p.track?' · '+h(p.track):'')+'</h2><table><tbody>'+
         [['٧٠٪ التطبيق',p.practice],['٢٠٪ تبادل الخبرة',p.peer],['١٠٪ التعلّم المباشر',p.training],['مؤشر النجاح',teacher?p.indicator:p.indicator||measure(p)]].map(([k,v])=>'<tr><th>'+k+'</th><td>'+h(v||'—')+'</td></tr>').join('')+
@@ -6623,7 +6641,7 @@
       .meta{flex-wrap:wrap;border:1px solid #bfd4d7;padding:5px 8px;border-radius:6px}.meta span{width:48%}
       p{margin:3px 0;white-space:pre-wrap}b,th{color:#175857}.write{display:block;height:7mm;border-bottom:1px dotted #91a6ac}
       table{border-collapse:collapse;width:100%;font-size:11pt}td,th{border:1px solid #c1d4d7;text-align:right;padding:2px 6px;white-space:pre-wrap}th{width:35mm;background:#edf7f4}
-      tr,.question,footer,section{break-inside:avoid}footer{margin-top:10mm;border-top:1px solid #bed3d2;padding-top:5px}small{color:#465c69}time{white-space:nowrap}${teacher?'':'body{font-size:11pt;line-height:1.32}aside{border-right:3px solid #13776c;padding:0 8px;margin-top:5px;background:#f1faf7}aside p{margin:1px 0}aside b{display:inline-block;min-width:25mm}aside p:nth-of-type(2) b{color:#895016}aside p:last-child b{color:#24548a}.write{height:8mm}td,th{padding:1px 5px}h2{margin-top:5px}'} </style>
+      tr,.question,footer,section{break-inside:avoid}footer{margin-top:10mm;border-top:1px solid #bed3d2;padding-top:5px}small{color:#465c69}time{white-space:nowrap}${teacher?'':'body{font-size:11pt;line-height:1.32}aside{border-right:3px solid #13776c;padding:0 8px;margin-top:5px;background:#f1faf7}aside p{margin:1px 0}aside b{display:inline-block;min-width:25mm}aside p:nth-of-type(2) b{color:#895016}aside p:last-child b{color:#24548a}p{orphans:2;widows:2}section h2{break-after:avoid}section{margin-top:5px}.write{height:8mm}td,th{padding:1px 5px}h2{margin-top:5px}'} </style>
       <header><div>المملكة العربية السعودية · وزارة التعليم<br>${h(meta.educationOffice||'')}<br><b>${h(meta.schoolName||'')}</b></div>${typeof reportLogo==='function'?reportLogo():''}</header>
       <h1>${title}</h1><div class="meta"><span><b>المعلم</b> ${h(d.name||'')}</span><span><b>التخصص</b> ${h(d.subject||'')}</span><span><b>المقوّم</b> ${h(d.reviewer||'')}</span><span><b>العام الدراسي</b> ${h(year)}</span><span><b>تاريخ الجلسة</b> ${date(d.meetingDate)}</span>${teacher?'':'<small>للمقوّم فقط · مقترحات للنقاش</small>'}</div>
       ${teacher?'<h2>الإنجازات المهنية</h2>'+line('نقاط القوة',n.strengths):brief+(n.strengths?line('نقاط القوة',n.strengths):'')}
@@ -6641,9 +6659,13 @@
         if(w.closed)return;
         const body=w.document.body;
         if(body&&w.document.querySelector?.('aside')){
-          body.style.width='184mm';
+          body.style.width='184mm';body.style.maxWidth='184mm';
           const height=body.getBoundingClientRect().height;
-          if(height>0)body.style.zoom=String(Math.max(.88,Math.min(1,273*96/25.4/height)));
+          if(height>0){
+            const fit=273*96/25.4/height;
+            body.style.zoom=String(Math.max(.90,Math.min(1,fit)));
+            if(fit<.90)showToast('ستمتد الورقة غالبًا لأكثر من صفحة لحفظ النص كاملًا. يمكنك اختيار محور واحد للطباعة.','warn');
+          }
         }
         w.print();
       };
@@ -6663,7 +6685,10 @@
       if(meetingPending())return showToast('اضغط «صياغة محضر الجلسة» قبل طباعة الملاحظات.','warn');
       const m=activeMeeting();if(!m)return showToast('أعد فتح جلسة المعلم الحالية.','warn');
       const d=draftTeacherPreview();d.meetingDate=document.getElementById('reviewMeetingDate').value;
-      sendMeetingToPrint(meetingSheet(d,m.model,escapeHtml));
+      const choice=document.getElementById('mgPrintScope')?.value||'all';
+      const focus=choice==='all'?m.model.focus:m.model.focus.filter((_,i)=>String(i)===choice);
+      if(!focus.length&&choice!=='all')return showToast('اختر محورًا متاحًا للطباعة.','warn');
+      sendMeetingToPrint(meetingSheet(d,{...m.model,focus},escapeHtml));
     }
     function renderReviewPanel(){
       meetingContext=null;
