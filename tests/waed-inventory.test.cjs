@@ -50,3 +50,14 @@ test('a legacy unique filename only excludes an existing row, never relinks its 
  assert.equal(p.changes.c_plc.length,1);assert.equal(p.next.attachments.c_plc[0],old);assert.equal(p.next.aiAnalyses.c_plc.results[0].ok,true);
  for(const files of [[one,{...file(1),name:old.name}],[{...one,sizeBytes:200},file(1)]])assert.equal(inv.append(r,{c_plc:files},origin).blocked.length,1);
 });
+test('year-scoped bridge can omit echo but never supply conflicting year; compare and swap updates only attachments and cache',async()=>{
+ const source=fs.readFileSync(path.join(__dirname,'../api/cloud.js'),'utf8');
+ const start=source.indexOf("    if(action==='append_waed_inventory')"),end=source.indexOf("    if(action==='sync_draft_scores')",start);
+ const run=new Function('scope','waedInventory','waedProgress','manifest','record','inventory','saved',`return (async()=>{
+ const action='append_waed_inventory',body={teacherId:'t',recordId:'r',academicYear:'1448',version:1,expected:23,inventory},cfg={},session={role:'student_vp'},academicYear=()=>'1448',specialtySnapshot=async()=>({year:'1448'}),teacherScopeIds=()=>new Set(['t']),{normalizeYear,getRecordTeacher,assertTeacherScope}=scope,leadershipScope=scope;
+ const row={id:'r',record_json:record,version:1,workflow_status:'draft'},sbFetch=async(cfg,path,opt)=>{if(opt){saved.push(JSON.parse(opt.body));}return [row]},draftSync={canEdit:()=>true},durable={active:()=>false},parentIsArchived=async()=>false,res={status:n=>({json:()=>n})},process={env:{WAED_BRIDGE_URL:'https://example.org',WAED_SYNC_SECRET:'mock'}},writeAuditLog=async()=>{},fetch=async(url,opts)=>({ok:JSON.parse(opts.body).academicYear==='1448',json:async()=>manifest});
+ `+source.slice(start,end)+'})()');
+ const saved=[];
+ for(const [echo,code] of [['1449',409],[undefined,200]])assert.equal(await run(scope,inv,progress,{...manifest,ok:true,academicYear:echo},record,live.inventory,saved),code);
+ assert.equal(saved.length,1);assert.deepEqual(saved[0].record_json.scores,record.scores);assert.equal(saved[0].version,2);
+});

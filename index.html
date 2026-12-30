@@ -544,7 +544,7 @@
   <script src="/evidence-incremental.js"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.118.1-waed-inventory';
+    const BUILD_VERSION = 'v2.118.2-waed-inventory';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -5388,6 +5388,7 @@
       return {label:kind==='import'?'بدء التقويم':kind==='approved'?'عرض التقرير':'جلب السجل',cloud:true};
     }
     let inventoryBusy=false;
+    const inventoryFeedback=new WeakMap();
     function waedInventoryChanges(d,t,p){
       if(!p?.criterionCounts||!p.inventory||p.limited||p.source==='cloud'||!t.savedEvidenceCount||!t.savedInventory||!Array.isArray(d.criteria)||d.criteria.length!==11)return null;
       const entries=[];
@@ -5412,6 +5413,7 @@
       if(action.conflict||r&&!inventoryEditable(r)||!changes?.some(x=>x.live>x.saved)||!t.inventoryRecordId||!['draft','returned'].includes(t.workflow)||t.reviewDocumented)return showToast('تحقق من المسودة ونسختها السحابية.','warn');
       const version=Number(t.inventoryVersion),token=state.cloud.token,key=r?inventoryLocalKey(r):null;
       if(!Number.isInteger(version)||version<1||r&&(r.id!==t.inventoryRecordId||Number(r.version)!==version||TEACHER_CRITERIA.some(c=>(r.attachments?.[c.id]?.length||0)!==t.savedEvidenceCount[c.id])))return showToast('تختلف النسخة المحلية عن السحابة. راجع المزامنة أولًا.','warn');
+      inventoryFeedback.set(t,'جارٍ التحقق من المرفقات الجديدة في واعد…');
       inventoryBusy=true;paintEvidenceProgress();
       try{
         const result=await reviewCall('append_waed_inventory',{teacherId:String(t.id),recordId:t.inventoryRecordId,academicYear:d.academicYear,version,expected:p.fileCount+p.referenceCount,inventory:p.inventory});
@@ -5431,7 +5433,7 @@
         const count=Object.values(result.changes).reduce((n,x)=>n+x.length,0);
         showToast('أضيفت بيانات '+reportNumber(count)+' من المرفقات سحابيًا دون تحليل.'+(!touched?' اجلب النسخة المحدثة.':'')+(result.blocked?.length?' بقيت اختلافات تحتاج تحققًا.':''),'success');
         if(state.activeTab==='home')await loadGuidedRoster(false);
-      }catch(e){if(token===state.cloud.token)showToast(e.message||'تعذر تحديث المرفقات.','warn');}
+      }catch(e){if(token===state.cloud.token){inventoryFeedback.set(t,e.message||'تعذر تحديث المرفقات.');showToast(inventoryFeedback.get(t),'warn');}}
       finally{inventoryBusy=false;if(guidedDataset()&&state.activeTab==='home')paintEvidenceProgress();}
     }
     function evidenceStatusDetail(d,t,p,local){
@@ -5476,6 +5478,9 @@
         const p=rows.get(String(t.id)),tag=card.querySelector('.progress-tag'),meta=card.querySelector('.progress-meta');
         if(p&&tag&&meta){
           const info=evidenceStatusDetail(d,t,p,action.local);
+          if(inventoryFeedback.has(t)){
+            const feedback=document.createElement('small');feedback.setAttribute('role','status');feedback.textContent=inventoryFeedback.get(t);meta.appendChild(feedback);
+          }
           const delta=waedInventoryChanges(d,t,p);
           if(delta?.some(x=>x.live>x.saved)&&!action.conflict&&t.inventoryRecordId&&(!action.local||inventoryEditable(action.local))&&['draft','returned'].includes(t.workflow)&&!t.reviewDocumented){
             const add=document.createElement('button');add.type='button';add.className='secondary-button progress-retry';add.disabled=inventoryBusy;

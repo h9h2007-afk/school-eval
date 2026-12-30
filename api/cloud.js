@@ -710,7 +710,11 @@ export default async function handler(req, res) {
       if(!bridge||!key)return fail('تعذر الاتصال بواعد.');
       const response=await fetch(bridge,{method:'POST',headers:{'Content-Type':'application/json','x-sync-key':key},body:JSON.stringify({action:'get_teacher_evidence',teacherId:id,teacher_id:id,academicYear:snapshot.year}),signal:AbortSignal.timeout(32000)});
       const data=await response.json().catch(()=>null);
-      if(!response.ok||normalizeYear(data?.academicYear)!==year)return fail('تعذر تأكيد عام الشواهد في واعد.');
+      // The official midyear query filters by the requested school year but
+      // does not echo it. Require the verified roster year and the exact same
+      // manifest as the separate year-scoped progress request.
+      if(!response.ok||data?.ok!==true||!Array.isArray(data.items))return fail('تعذر استرجاع قائمة الشواهد من واعد.');
+      if(snapshot.year!==academicYear()||body.academicYear!==snapshot.year||(data.academicYear!=null&&normalizeYear(data.academicYear)!==year))return fail('عام الشواهد لا يطابق التوزيع الحالي.');
       const groups=Object.create(null);
       const live=waedProgress.summarize(id,data,snapshot.year,body.expected,new URL(bridge).origin,groups);
       if(!live.inventory||live.limited||!Number.isInteger(body.expected)||live.fileCount+live.referenceCount!==body.expected||leadershipScope.CRITERIA.some(([cid])=>live.inventory[cid]!==body.inventory?.[cid]))return fail('تغيّرت قائمة واعد أو لم تكتمل. حدّث المتابعة.');
