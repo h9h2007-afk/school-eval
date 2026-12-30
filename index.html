@@ -3429,6 +3429,10 @@
         const existing=selected||(candidates.length===1?candidates[0]:null);
         if(existing&&isLocalArchived(existing))throw Error('المراجعة مؤرشفة. افتح سجل التقييم النهائي لتحديث الشواهد.');
         if(!selected&&candidates.length>1)throw Error('يوجد أكثر من سجل لهذا المعلم؛ اختر السجل الصحيح من السجلات المحفوظة أولًا.');
+        if(existing&&Number(existing.version)>0&&Object.values(existing.attachments||{}).flat().some(f=>f.digest)){
+          if(existing!==state.currentTeacher)throw Error('افتح سجل المعلم المحفوظ لمزامنة الشواهد والتحقق من بصماتها.');
+          await currentWaedDraft(existing);closeModal('waedImportModal');return showToast('تم التحقق من بصمات الشواهد ومزامنتها دون تحليل.','success');
+        }
         const nextRec = existing?{...existing,aiAnalyses:{...(existing.aiAnalyses||{})}}:newBlankTeacherRecord();
         nextRec.waedTeacherId=String(teacherId);
         const year=String(payload?.academicYear||'').trim();
@@ -3987,6 +3991,12 @@
       if(!validFileGrantTime(fresh))throw Error('تعذر الحصول على تصريح صالح لفتح الشاهد.');
       return fresh;
     }
+    async function verifyWaedBytes(item,bytes){
+      if(!/^[a-f0-9]{64}$/.test(item.digest||''))return;
+      const hash=await crypto.subtle.digest('SHA-256',bytes);
+      const digest=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
+      if(digest!==item.digest)throw Error('تغيّر محتوى الشاهد في واعد. حدّث الشواهد قبل المتابعة. بقيت القراءة السابقة محفوظة.');
+    }
     async function readMidyearWaedEvidence(item,rec,signal){
       const token=state.cloud.token,teacherId=String(rec.waedTeacherId);
       if(!token||item.teacherId&&String(item.teacherId)!==teacherId)throw Error('سجّل الدخول بالحساب المخوّل لفتح الشاهد.');
@@ -4007,6 +4017,8 @@
           try{bytes=new Uint8Array(await res.arrayBuffer());}
           catch(e){if(!transportRetried&&stillCurrent()&&transientEvidenceError(e)){transportRetried=true;await evidenceDelay(500);continue;}throw e;}
           if(!stillCurrent()||!bytes.length)throw Error('تعذر قراءة محتوى الشاهد.');
+          await verifyWaedBytes(item,bytes);
+          if(!stillCurrent())throw Error('تغيّر السجل أثناء التحقق.');
           return {bytes,mimeType:type};
         }
         const detail=await res.json().catch(()=>({}));
@@ -4018,6 +4030,8 @@
           if(!large.ok||!stillCurrent())throw Error('تعذر فتح الملف الكبير من واعد.');
           const bytes=new Uint8Array(await large.arrayBuffer());
           if(!stillCurrent()||!bytes.length)throw Error('تعذر قراءة محتوى الشاهد.');
+          await verifyWaedBytes(item,bytes);
+          if(!stillCurrent())throw Error('تغيّر السجل أثناء التحقق.');
           return {bytes,mimeType:large.headers.get('content-type')||fresh.mimeType||'application/octet-stream'};
         }
         if(!renewed&&[403,404,410].includes(res.status)){
