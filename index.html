@@ -4501,6 +4501,29 @@
       }
       return {totals,items,stats};
     }
+    function blindMonitor(root,d){
+      if(state.cloud.user?.role!=='principal'||d.stage!=='midyear')return;
+      const box=document.createElement('details');box.className='card';
+      box.innerHTML='<summary style="cursor:pointer;font-weight:bold">العينة المستقلة · خمسة معلمين</summary><p>العينة ثابتة ولا تتغير بتصفية القائمة. تظهر المقارنة بعد تسليم المقوّمين.</p><button type="button" class="secondary-button">تحديث المتابعة</button><div role="status"></div>';
+      const out=box.lastElementChild,token=state.cloud.token,n=reportNumber;
+      async function refresh(){
+        if(!box.isConnected||state.cloud.token!==token||state.cloud.user?.role!=='principal')return box.remove();
+        out.textContent='جارٍ التحقق…';
+        try{
+          const res=await fetch('/api/blind',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'report'})});
+          const {reviewers,results}=await res.json();
+          if(!res.ok||!reviewers)throw Error();
+          if(!box.isConnected||state.cloud.token!==token)return box.remove();
+          out.textContent=reviewers.map((x,i)=>'المقوّم '+n(i+1)+' · '+n(x.count)+' من ٥٥ '+(x.submitted?'تم التسليم':'قيد العمل')).join(' | ');
+          if(!results)return;
+          const paired=results.filter(x=>x.gap!==null),exact=paired.filter(x=>!x.gap).length;
+          out.innerHTML+='<p>اتفاق المقوّمين بما فيه عدم الكفاية '+n(results.filter(x=>x.a===x.b).length)+' من ٥٥ · مقارنات رقمية '+n(paired.length)+' · تطابق النظام '+(paired.length?n(exact)+' من '+n(paired.length)+' ('+n(Math.round(exact*100/paired.length))+'٪)':'—')+' · أعلى '+n(paired.filter(x=>x.gap>0).length)+' · أقل '+n(paired.filter(x=>x.gap<0).length)+' · اختلاف المقوّمين '+n(results.filter(x=>x.a!==x.b).length)+'</p><p>تُستبعد من النسبة حالات اختلاف المقوّمين وغياب التقدير الرقمي. المقارنة مع القراءات المجمّدة عند اختيار العينة.</p>'+
+          calibrationGrid(results.map(x=>({title:'المعلم '+['أ','ب','ج','د','هـ'][Math.floor(x.index/11)]+' · '+TEACHER_CRITERIA[x.index%11].title})),['الأول','الثاني','الاسترشادي','المقارنة'],results.map(x=>[x.a||'غير كافٍ',x.b||'غير كافٍ',x.system||'—',x.a!==x.b?'مراجعة بشرية':x.gap===null?'لا مقارنة رقمية':x.gap===0?'متطابق':(x.gap>0?'أعلى ':'أقل ')+n(Math.abs(x.gap))]));
+        }catch{out.textContent='تعذر جلب حالة العينة. تحقق من جلسة المدير.'}
+      }
+      box.ontoggle=()=>{if(box.open)refresh()};box.querySelector('button').onclick=refresh;
+      root.querySelector('.leadership-panel')?.prepend(box);
+    }
     function bindIndependentSample(root,d,rows){
       if(state.cloud.user?.role!=='principal'||d.fairness?.status!=='ready'||d.criteria?.length!==11)return;
       if(!Array.isArray(d.fairness.teachers))return;
@@ -4545,6 +4568,7 @@
       const grid='<div class="card"><h3>خريطة الفجوات حسب عناصر الأداء</h3><p>ترتيب حسب المتوسط؛ اللون مؤشر متابعة لا حكم نهائي. لا يخلط غياب التقييم بالضعف.</p><div class="leadership-heat">'+heat.map(c=>'<div class="leadership-cell" data-tone="'+(c.average===null?'none':c.average<=2?'low':c.average<=3?'medium':'high')+'"><strong>'+h(c.title)+'</strong><div>'+ (c.average===null?'لا درجات':reportFraction(c.average.toFixed(2),5))+'</div><small>مقيم: '+n(c.sample)+' · متبقٍ: '+n(c.missing)+' · دعم: '+n(c.needsSupport)+'</small></div>').join('')+'</div></div>';
       const table='<div class="card"><h3>كشف المعلمين</h3><div style="overflow:auto"><table class="leadership-table"><thead><tr><th>المعلم</th><th>التخصص</th><th>المراجع</th><th>الحالة</th><th>المعايير</th><th>الشواهد</th><th>الموزون</th><th>الاعتماد</th></tr></thead><tbody>'+rows.map(t=>'<tr><td>'+h(t.name)+'</td><td>'+h(t.subject)+'</td><td>'+h(t.reviewer)+'</td><td>'+h(LEADERSHIP_STATUS[t.status]||'غير محدد')+'</td><td>'+reportFraction(t.rated,11)+'</td><td>'+reportFraction(t.covered,11)+'</td><td>'+(t.weighted===null?'—':reportFraction(t.weighted.toFixed(2),5))+'</td><td>'+h(LEADERSHIP_WORKFLOW[t.workflow]||'—')+'</td></tr>').join('')+'</tbody></table></div>'+(!rows.length?'<p>لا توجد نتائج مطابقة.</p>':'')+'</div>';
       root.innerHTML='<div class="leadership-panel">'+controls+'<div class="card"><strong>العام '+h(d.academicYear)+' · '+h(d.scope)+'</strong><p>مصدر الأسماء والتوزيع: واعد. مصدر الدرجات: السجلات السحابية المحفوظة فقط.</p></div>'+renderSpecialtyEditor(d,h,n)+filterBar+ExecutiveIntelligence.render(ExecutiveIntelligence.build(d,rows))+FairnessUI.render(d.fairness,rows,d.criteria,{metadata:fairnessProgress?.dataset===d?fairnessProgress.metadata:{},busy:fairnessProgress?.dataset===d&&fairnessProgress.busy,stage:d.stage})+(state.cloud.user?.role==='principal'?FairnessAssurance.renderCalibration(d.fairness,rows,d.criteria):'')+QualityGovernance.render(d.governance,rows,governanceFilter)+cards+status+(d.stage==='midyear'?renderPlanReadiness(rows,n,h):'')+'<div class="leadership-grid">'+distribution+grid+'</div>'+table+'</div>';
+      blindMonitor(root,d);
       bindIndependentSample(root,d,rows);
       root.querySelector('[data-fairness-progress]')?.addEventListener('click',()=>void verifyFairnessProgress(d,rows));
       root.querySelector('[data-executive-print]')?.addEventListener('click',()=>{if(!batchScopeReady()||leadershipData!==d||leadershipDataScope!==guidedScope())return;const host=document.getElementById('growthContinuityPrint');if(!host)return;host.innerHTML=ExecutiveIntelligence.print(ExecutiveIntelligence.build(d,rows));document.body.classList.add('print-growth-continuity');try{window.print();}catch{document.body.classList.remove('print-growth-continuity');host.textContent='';showToast('تعذر فتح نافذة الطباعة.','warn');}});
