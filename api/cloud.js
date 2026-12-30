@@ -678,6 +678,29 @@ export default async function handler(req, res) {
       const final=await getRow(finalId(teacher,year));
       return final?.record_json?.finalParentRecordId===row.id;
     }
+    if(action==='sync_current_waed'||action==='waed_reading_history'){
+      const snapshot=await readRoster(),teacher=String(body.teacherId||''),year=normalizeYear(snapshot.year);
+      assertTeacherScope(teacherScopeIds(snapshot,session.role),teacher);
+      const fail=error=>res.status(409).json({ok:false,error});
+      if(!year||year!==normalizeYear(body.academicYear))return fail('حدّث العام الدراسي.');
+      const query=(p,o)=>sbFetch(cfg,p,o);
+      const peers=await query('eval_records?stage=eq.midyear&record_json->>waedTeacherId=eq.'+encodeURIComponent(teacher)+'&select=id,stage,model_key,workflow_status,version,updated_at,record_json&limit=500');
+      const candidates=peers.filter(x=>!normalizeYear(x.record_json?.academicYear)||normalizeYear(x.record_json.academicYear)===year);
+      const row=candidates[0];
+      if(peers.length>=500||candidates.length!==1||row.id!==body.recordId||getRecordTeacher(row)!==teacher||normalizeYear(row.record_json.academicYear)!==year)return fail('تعذر تحديد مسودة واحدة مطابقة للمعلم والعام.');
+      if(action==='waed_reading_history'){
+        const start=Number.isSafeInteger(body.offset)&&body.offset>=0?body.offset:0;
+        const history=await query('eval_evidence_history?record_id=eq.'+encodeURIComponent(row.id)+'&teacher_id=eq.'+encodeURIComponent(teacher)+'&year_key=eq.'+encodeURIComponent(year)+'&record_version=lt.'+row.version+'&order=record_version.desc&select=captured_at,archived&limit=6&offset='+start);
+        const entries=history.slice(0,5).map(v=>({at:v.captured_at,readings:leadershipScope.CRITERIA.flatMap(([cid,title])=>(v.archived[cid]?.analysis?.results||[]).filter(x=>x?.ok).map(x=>({title,name:x.name,summary:x.summary})))}));
+        return res.json({ok:true,entries,more:history.length>5});
+      }
+      if(process.env.VERCEL_ENV!=='production'||await parentIsArchived(row))return fail('السجل مؤرشف أو خارج بيئة التشغيل.');
+      if(body.version>row.version)return fail('توجد تغييرات محلية أحدث. راجع المزامنة أولًا.');
+      const result=await automaticEvidence.synchronize({row,snapshot,query,role:session.role});
+      if(!result.record)return fail('تعذرت المزامنة الآمنة. تحقق من حالة المسودة والمرفقات المحلية.');
+      const r=result.record;
+      return res.json({ok:true,version:result.version,previousVersion:row.version,attachments:r.attachments,aiAnalyses:r.aiAnalyses,unmatchedEvidence:r.unmatchedEvidence||[],waedReferenceSnapshot:r.waedReferenceSnapshot,waedSync:r.waedSync,advisoryConfirmations:r.advisoryConfirmations||{},state:result.state});
+    }
     // Independent execution tracking. Read the current verified scope, and write only
     // professionalProgress metadata on the valid approved plan, using optimistic concurrency.
     if(['professional_progress','save_professional_progress','professional_dashboard','review_teacher_growth','professional_progress_file','save_professional_measurement'].includes(action)){
@@ -1037,9 +1060,9 @@ export default async function handler(req, res) {
       if(reviewReport.isMid(existing)&&['submitted','approved'].includes(existing.workflow_status))return res.status(409).json({ok:false,error:'السجل مقفل بعد الإرسال؛ أعده للمراجعة قبل التعديل.'});
       if(body.quickSave===true&&existing&&Number(incoming.version)!==Number(existing.version))return res.status(409).json({ok:false,error:'تغير السجل السحابي؛ حدّث السجل وراجع التعديلات قبل الحفظ.'});
       if(body.quickSave===true&&existing&&['submitted','approved'].includes(existing.workflow_status))return res.status(409).json({ok:false,error:'السجل مقفل بعد الإرسال؛ لم يتم الحفظ.'});
-      if(existing?.record_json?.autoEvidence&&(automaticEvidence.running(existing.record_json)||Number(incoming.version)!==Number(existing.version)))return res.status(409).json({ok:false,error:'تغير السجل بالتحديث التلقائي؛ اسحب النسخة السحابية قبل الحفظ.'});
+      if((existing?.record_json?.autoEvidence||existing?.record_json?.waedSync)&&(automaticEvidence.running(existing.record_json)||Number(incoming.version)!==Number(existing.version)))return res.status(409).json({ok:false,error:'تغير السجل بالتحديث التلقائي؛ اسحب النسخة السحابية قبل الحفظ.'});
       const cleanedJson = stripHeavyBase64(incoming);
-      delete cleanedJson.autoEvidence;if(existing?.record_json?.autoEvidence)cleanedJson.autoEvidence=existing.record_json.autoEvidence;
+      delete cleanedJson.waedSync;if(existing?.record_json?.waedSync)cleanedJson.waedSync=existing.record_json.waedSync;delete cleanedJson.autoEvidence;if(existing?.record_json?.autoEvidence)cleanedJson.autoEvidence=existing.record_json.autoEvidence;
       delete cleanedJson.pendingCloudGradeSave;
       delete cleanedJson.openaiVisualTrial;
       // Never trust a client-created confirmation; dedicated authenticated endpoint is sole writer.
