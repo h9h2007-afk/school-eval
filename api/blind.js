@@ -9,8 +9,11 @@ const valid=(v,max)=>Number.isInteger(v)&&v>=0&&v<max;
 const answered=v=>valid(v?.value,6);
 function tally(rows,judges){
  const done=judges.every(j=>j.submitted);
- const reviewers=judges.map(j=>({submitted:j.submitted,count:Object.values(j.answers).filter(answered).length}));
- if(!done)return {reviewers};
+ const reviewers=judges.map(j=>{
+  const completed=Array.from({length:55},(_,i)=>answered(j.answers[i]));
+  return {submitted:j.submitted,count:completed.filter(Boolean).length,completed,opened:j.last_open_at||null,saved:j.last_save_at||null,delivered:j.submitted_at||null};
+ });
+ if(!done||rows.length!==5)return {reviewers};
  const results=[];
  for(const {slot,snapshot:r} of rows)for(const [i,c] of criteria.entries()){
   const index=(slot-1)*11+i;
@@ -60,17 +63,18 @@ export default async function handler(req,res){
  if(process.env.VERCEL_ENV!=='production')return fail();
  const cfg=getEnvConfig(),q=(p,o)=>sbFetch(cfg,p,o),b=req.body||{},act=b.action;
  const samples=()=>q(table+'?slot=lte.5&select=slot,snapshot&order=slot');
- if(act==='report'){
+ if(act==='report'||act==='status'){
   if(scope.verifyRequestSession(req)?.role!=='principal')return fail();
-  const judges=await q(table+'?slot=gte.6&select=answers,submitted&order=slot');
+  const judges=await q(table+'?slot=gte.6&select=answers,submitted,last_open_at,last_save_at,submitted_at&order=slot');
   if(judges.length!==2)throw Error();
-  return res.json(tally(judges.every(x=>x.submitted)?await samples():[],judges));
+  return res.json(tally(act==='report'&&judges.every(x=>x.submitted)?await samples():[],judges));
  }
  const token=req.headers['x-review-key'];
  if(!/^[a-f0-9]{64}$/.test(token||''))return fail();
  const match='?token_hash=eq.'+hash(token)+'&expires_at=gt.now';
  const [j]=await q(table+match+'&select=slot,rev,submitted,answers,expires_at');
  if(!j||Date.parse(j.expires_at)<=Date.now())return fail();
+ if(act==='open')await q(table+match,{method:'PATCH',prefer:'return=minimal',body:JSON.stringify({last_open_at:new Date().toISOString()})});
  if(j.submitted)return res.json({submitted:true});
  if(act==='open'){
   const rows=await samples();
@@ -88,7 +92,8 @@ export default async function handler(req,res){
   if(!valid(b.index,55)||!(b.value===null||valid(b.value,6))||typeof b.note!=='string'||b.note.length>600)return fail(400);
   answers[b.index]={value:b.value,note:b.note};
  }else if(!Array.from({length:55},(_,i)=>answered(answers[i])).every(Boolean))return fail(422);
- const updated=await q(table+match+'&submitted=eq.false&rev=eq.'+j.rev+'&select=rev,submitted',{method:'PATCH',body:JSON.stringify({answers,rev:j.rev+1,submitted:act==='submit'})});
+ const updated=await q(table+match+'&submitted=eq.false&rev=eq.'+j.rev+'&select=rev,submitted',{method:'PATCH',body:JSON.stringify({answers,rev:j.rev+1,submitted:act==='submit',[act==='submit'?'submitted_at':'last_save_at']:new Date().toISOString()})});
  return updated.length?res.json(updated[0]):fail(409);
  }catch(e){console.warn('blind-review',e.name==='TimeoutError'?'timeout':['manifest','match','download','size','format','changed'].includes(e.message)?e.message:'unavailable');return fail(503);}
 }
+
