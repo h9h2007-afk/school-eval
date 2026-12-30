@@ -649,7 +649,26 @@ export default async function handler(req, res) {
     if(action==='home_overview'){
       const snapshot=await specialtySnapshot(cfg,session.role);
       const query=(path,options={})=>sbFetch(cfg,path,{...options,signal:AbortSignal.timeout(path.startsWith('eval_records')?20000:12000)});
-      return res.status(200).json({ok:true,...await homeOverview.load(query,snapshot,session)});
+      const overview=await homeOverview.load(query,snapshot,session);
+      try{
+        const rows=await query('eval_records?stage=eq.midyear&select=id,stage,model_key,workflow_status,record_json&limit=500');
+        const histories=await query('eval_evidence_history?year_key=eq.'+normalizeYear(snapshot.year)+'&storage_matches=neq.%7B%7D&select=record_id,teacher_id,archived,storage_matches,record_version&order=record_version.desc&limit=500').catch(()=>[]);
+        if(rows.length<500)for(const t of overview.leadership.teachers){
+          const matches=rows.filter(row=>getRecordTeacher(row)===t.id&&normalizeYear(row.record_json.academicYear)===normalizeYear(snapshot.year));
+          if(matches.length!==1||!teacherScopeIds(snapshot,session.role).has(t.id))continue;
+          const row=matches[0];
+          t.reviewFirst=automaticEvidence.reviewPriority(row,snapshot,session.role);
+          if(draftSync.canEdit(row)){
+            t.reviewLegacy=0;
+            for(const h of histories.filter(h=>h.record_id===row.id&&h.teacher_id===t.id&&h.record_version<row.version)){
+              for(const [cid,notes] of Object.entries(h.storage_matches||{}))for(const i of Object.keys(notes)){
+                if(automaticEvidence.legacyMatch(row.record_json,h,cid,Number(i)).canReview)t.reviewLegacy++;
+              }
+            }
+          }
+        }
+      }catch(_){console.warn('review priorities unavailable');}
+      return res.status(200).json({ok:true,...overview});
     }
     if(action==='leadership_dashboard'){
       const stage=body.stage==='final'?'final':'midyear';
@@ -691,7 +710,7 @@ export default async function handler(req, res) {
       const final=await getRow(finalId(teacher,year));
       return final?.record_json?.finalParentRecordId===row.id;
     }
-    if(action==='sync_current_waed'||action==='waed_reading_history'){
+    if(['sync_current_waed','waed_reading_history','accept_legacy_reading'].includes(action)){
       const snapshot=await readRoster(),teacher=String(body.teacherId||''),year=normalizeYear(snapshot.year);
       assertTeacherScope(teacherScopeIds(snapshot,session.role),teacher);
       const fail=error=>res.status(409).json({ok:false,error});
@@ -703,11 +722,27 @@ export default async function handler(req, res) {
       if(peers.length>=500||candidates.length!==1||row.id!==body.recordId||getRecordTeacher(row)!==teacher||normalizeYear(row.record_json.academicYear)!==year)return fail('تعذر تحديد مسودة واحدة مطابقة للمعلم والعام.');
       if(action==='waed_reading_history'){
         const start=Number.isSafeInteger(body.offset)&&body.offset>=0?body.offset:0;
-        const history=await query('eval_evidence_history?record_id=eq.'+encodeURIComponent(row.id)+'&teacher_id=eq.'+encodeURIComponent(teacher)+'&year_key=eq.'+encodeURIComponent(year)+'&record_version=lt.'+row.version+'&order=record_version.desc&select=captured_at,archived&limit=6&offset='+start);
-        const entries=history.slice(0,5).map(v=>({at:v.captured_at,readings:leadershipScope.CRITERIA.flatMap(([cid,title])=>(v.archived[cid]?.analysis?.results||[]).filter(x=>x?.ok).map(x=>({title,name:x.name,summary:x.summary})))}));
+        const history=await query('eval_evidence_history?record_id=eq.'+encodeURIComponent(row.id)+'&teacher_id=eq.'+encodeURIComponent(teacher)+'&year_key=eq.'+encodeURIComponent(year)+'&record_version=lt.'+row.version+'&order=record_version.desc&select=captured_at,record_version,archived,storage_matches&limit=6&offset='+start);
+        const entries=history.slice(0,5).map(v=>({at:v.captured_at,readings:leadershipScope.CRITERIA.flatMap(([cid,title])=>(v.archived[cid]?.analysis?.results||[]).flatMap((x,i)=>{
+          if(!x?.ok)return [];
+          const m=automaticEvidence.legacyMatch(row.record_json,v,cid,i);
+          return [{title,name:x.name,summary:x.summary,label:m.label,...(m.canReview&&draftSync.canEdit(row)?{cid,i,version:row.version,archive:v.record_version,digest:m.file.digest}:{})}];
+        }))}));
         return res.json({ok:true,entries,more:history.length>5});
       }
       if(process.env.VERCEL_ENV!=='production'||await parentIsArchived(row))return fail('السجل مؤرشف أو خارج بيئة التشغيل.');
+      if(action==='accept_legacy_reading'){
+        if(body.confirm!==true||body.version!==row.version||!Number.isSafeInteger(body.archive)||body.archive>=row.version||!draftSync.canEdit(row))return fail('حدّث المسودة وتحقق من القراءة أولًا.');
+        const [h]=await query('eval_evidence_history?record_id=eq.'+encodeURIComponent(row.id)+'&teacher_id=eq.'+encodeURIComponent(teacher)+'&year_key=eq.'+year+'&record_version=eq.'+body.archive+'&select=record_version,archived,storage_matches&limit=1');
+        const next=h&&automaticEvidence.acceptLegacy(row.record_json,h,body.cid,body.i,body.digest,session.name);
+        if(!next)return fail('لم تعد المطابقة صالحة للتحقق.');
+        const check=await automaticEvidence.synchronize({row,snapshot,query,role:session.role,receipt:[]});
+        if(check.state!=='unchanged')return fail('تغيّر السجل أو الشواهد. حدّث الصفحة وأعد التحقق.');
+        const saved=await durable.patchRecord(query,row,next);
+        if(!saved)return fail('تغيّر السجل. أعد فتحه.');
+        await writeAuditLog(cfg,{recordId:row.id,recordName:row.teacher_name,action:'accept_legacy_reading',summary:'تحقق المقوّم من قراءة مؤرشفة وربطها بالشاهد دون اعتماد درجة',actorName:session.name,actorRole:session.role});
+        return res.json({ok:true,version:saved.version,analysis:next.aiAnalyses[body.cid]});
+      }
       if(body.version>row.version)return fail('توجد تغييرات محلية أحدث. راجع المزامنة أولًا.');
       const result=await automaticEvidence.synchronize({row,snapshot,query,role:session.role});
       if(!result.record)return fail('تعذرت المزامنة الآمنة. تحقق من حالة المسودة والمرفقات المحلية.');
