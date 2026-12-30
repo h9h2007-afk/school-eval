@@ -4587,6 +4587,38 @@
           }).join('')+'</section>';
       }).join('')+'</div>';
     }
+    // The server's submission timestamps are the durable inbox for the independent sample.
+    let reviewInbox=null,reviewJump=null;
+    function paintReviewInbox(){
+      const host=document.querySelector('#notificationCenterHost .notifications-center');
+      if(!host||state.activeTab!=='home')return;
+      host.querySelector('[data-review-inbox]')?.remove();
+      const token=state.cloud.token;
+      if(!token||state.cloud.user?.role!=='principal')return;
+      if(reviewInbox?.token!==token){if(!sampleBusy)void sampleRefresh();return;}
+      const entries=reviewInbox.entries;
+      if(!entries.length)return;
+      const panel=document.createElement('section');
+      panel.dataset.reviewInbox='';panel.setAttribute('aria-label','إشعارات تسليم المقوّمين');
+      panel.style.cssText='margin:12px 0;padding:14px;background:#edf8f6;border-inline-start:4px solid #087868;border-radius:12px;color:#124746;line-height:1.9';
+      panel.innerHTML='<strong>تسليم العينة المستقلة · '+reportNumber(entries.length)+' من ٢</strong>'+
+        entries.map(x=>'<p>سلّم المقوّم '+reportNumber(x.number)+' تقييمه · '+escapeHtml(sampleDate(x.at))+'</p>').join('')+
+        '<p class="guided-caption">'+(entries.length===2?'اكتمل التسليمان وأصبحت المقارنة متاحة.':'تتاح المقارنة بعد تسليم المقوّم الآخر.')+'</p>'+
+        '<button type="button" class="primary-button">'+(entries.length===2?'عرض نتائج المقارنة':'متابعة العينة')+'</button>';
+      panel.querySelector('button').onclick=()=>{
+        if(state.cloud.user?.role!=='principal'||state.cloud.token!==token||!batchScopeReady())return;
+        reviewJump={token,results:entries.length===2};
+        leadershipData=null;leadershipFilter.stage='midyear';switchTab('leadership');
+      };
+      host.querySelector('.notification-header').after(panel);
+    }
+    function focusReviewTarget(box,host){
+      if(!reviewJump||reviewJump.token!==state.cloud.token||state.activeTab!=='leadership')return;
+      const target=reviewJump.results?host.querySelector('[data-comparison-title]'):box.querySelector('summary');
+      if(!target)return;
+      box.open=true;target.tabIndex=-1;target.style.scrollMarginTop='155px';
+      target.focus({preventScroll:true});target.scrollIntoView({block:'start'});reviewJump=null;
+    }
     const submissionAlerts=new Set();
     let samplePanel=null,sampleBusy=false;
     async function sampleRefresh(){
@@ -4600,6 +4632,8 @@
         if(!res.ok)throw Error();
         const {reviewers,results}=await res.json();
         if(token!==state.cloud.token||state.cloud.user?.role!=='principal')return;
+        reviewInbox={token,entries:reviewers.flatMap((j,i)=>j.submitted?[{number:i+1,at:j.delivered}]:[])};
+        paintReviewInbox();
         const delivered=[];
         reviewers.forEach((j,k)=>{if(j.submitted&&!submissionAlerts.has(k)){submissionAlerts.add(k);delivered.push(reportNumber(k+1))}});
         if(delivered.length)showToast(delivered.length===2?'اكتمل تسليم المقوّمين. المقارنة جاهزة في مركز قيادة الأداء.':'سلّم المقوّم '+delivered[0]+' تقييم العينة المستقلة.','success');
@@ -4610,12 +4644,13 @@
         host.innerHTML='<p>آخر تحديث '+sampleDate(Date.now())+' · توقيت الرياض</p>'+sampleCards(reviewers)+
           '<p>يشمل الإنجاز اختيار عدم كفاية الشواهد. فتح الرابط لا يثبت هوية مستخدمه.</p>'+
           (!results?'<p>تظهر المقارنة وتوصياتها وملف PDF بعد تسليم المقوّمين.</p>':
-          '<h3>المقارنة والتوصيات</h3><button type="button" class="primary-button" data-pdf>تنزيل تقرير المقارنة والتوصيات PDF</button>'+
+          '<h3 data-comparison-title>المقارنة والتوصيات</h3><button type="button" class="primary-button" data-pdf>تنزيل تقرير المقارنة والتوصيات PDF</button>'+
           stats.lines.map(x=>'<p>'+escapeHtml(x)+'</p>').join('')+'<p>تقتصر النسبة على حالات الاتفاق الرقمي مع وجود تقدير للنظام.</p>'+
           stats.tips.map(x=>'<p>• '+escapeHtml(x)+'</p>').join('')+
           calibrationGrid(results.map(x=>({title:'المعلم '+['أ','ب','ج','د','هـ'][Math.floor(x.index/11)]+' · '+TEACHER_CRITERIA[x.index%11].title})),['الأول','الثاني','الاسترشادي','المقارنة'],results.map(sampleRow)));
         host.querySelectorAll('details').forEach(el=>el.open=prev.includes(el.dataset.part));
         if(results)host.querySelector('[data-pdf]').onclick=()=>{if(token===state.cloud.token)downloadSample(results,reviewers)};
+        focusReviewTarget(box,host);
       }catch{if(host&&token===state.cloud.token)host.textContent='تعذّر تحديث المتابعة. تحقق من اتصالك وجلسة المدير ثم أعد المحاولة.'}
       finally{sampleBusy=false;if(box!==samplePanel&&samplePanel?.isConnected)setTimeout(sampleRefresh,0)}
     }
@@ -5408,11 +5443,12 @@
       const g=notificationGrowth?.dataset===d&&notificationGrowth.session===guidedScope()?notificationGrowth:null;
       const alerts=SmartNotifications.build(d,records,g?.data,ctx.status==='ready'?ctx.baseline:{},ctx.status==='ready'?ctx.schedule:null);
       host.innerHTML=SmartNotifications.render(alerts,{expanded:ctx.expanded,filter:ctx.filter,limit:ctx.limit,checkedAt:guidedData.checkedAt,growthStatus:g?.status||'loading',cloudStatus:ctx.status,busy:ctx.noticeBusy,storageFailed:ctx.seedFailed});
+      paintReviewInbox();
       host.querySelectorAll('[data-notify-filter]').forEach(el=>el.addEventListener('click',()=>{ctx.filter=el.dataset.notifyFilter;ctx.limit=8;paintNotifications();}));
       host.querySelectorAll('[data-notify-action]').forEach(el=>el.addEventListener('click',()=>{
         if(!batchScopeReady()||guidedDataset()!==d)return;
         const a=el.dataset.notifyAction;
-        if(a==='refresh')return void loadGuidedRoster(true);
+        if(a==='refresh'){void sampleRefresh();return void loadGuidedRoster(true);}
         if(a==='toggle')ctx.expanded=!ctx.expanded;
         if(a==='more')ctx.limit+=8;
         if(a==='ack')return void persistNotificationBaseline(d,records,true);
@@ -6082,6 +6118,7 @@
       root.querySelectorAll('[data-history-action]').forEach(el=>el.addEventListener('click',()=>{if(el.dataset.historyAction==='teachers')return switchTab('teachers');void loadCareerDirectory();}));
     }
     function switchTab(tab) {
+      if(tab!=='leadership')reviewJump=null;
       state.activeTab = tab;
       renderActiveTab();
       if(guidedView())void loadGuidedRoster();
