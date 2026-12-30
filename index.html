@@ -2941,7 +2941,7 @@
         // a competing automatic job before this unified action has chosen its work.
         if(batchRecordInScope(r)&&r.waedTeacherId&&r.stage!=='final'){
           const id=r.id,teacher=r.waedTeacherId,token=state.cloud.token,year=r.academicYear;
-          await importWaedTeacher(teacher,r.name,r.subject,{auto:false,refreshOnly:true});
+          if(Number(r.version)>0)await currentWaedDraft(r);else await importWaedTeacher(teacher,r.name,r.subject,{auto:false,refreshOnly:true});
           r=state.currentTeacher;
           if(r.id!==id||r.waedTeacherId!==teacher||r.academicYear!==year||state.cloud.token!==token||state.activeTab!=='eval'||!canAnalyzeEvidence(r))return;
         }
@@ -5851,9 +5851,9 @@
       attachHomeRecords(host,d);
       const checked=d.teachers.map(t=>waedInventoryChanges(d,t,p?.records?.[t.id])).filter(Boolean);
       const summary=document.createElement('p');summary.className='guided-caption';summary.setAttribute('role','status');
-      summary.textContent='مطابقة مرفقات واعد بالسحابة · تمت المقارنة '+reportNumber(checked.length)+' من '+reportNumber(d.teachers.length)+' · اختلافات لدى '+reportNumber(checked.filter(x=>x.some(i=>!i.uncertain)).length)+' · هوية غير مؤكدة لدى '+reportNumber(checked.filter(x=>x.some(i=>i.uncertain)).length)+' · دون مقارنة '+reportNumber(d.teachers.length-checked.length)+' (يشمل من لا سجل له). الاستكمال يضيف بيانات الجديد فقط دون حذف أو تحليل.';
+      summary.textContent='مطابقة مرفقات واعد بالسحابة · تمت المقارنة '+reportNumber(checked.length)+' من '+reportNumber(d.teachers.length)+' · اختلافات لدى '+reportNumber(checked.filter(x=>x.some(i=>!i.uncertain)).length)+' · هوية غير مؤكدة لدى '+reportNumber(checked.filter(x=>x.some(i=>i.uncertain)).length)+' · دون مقارنة '+reportNumber(d.teachers.length-checked.length)+' (يشمل من لا سجل له). تُطابق المسودات مع واعد يوميًا وعند الفتح. تُحفظ القراءات السابقة في الأرشيف.';
       const controls=document.createElement('div');controls.className='guided-caption';controls.style.cssText='display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0';
-      for(const [start,label] of [[false,'جاهزية الدورة السحابية'],[true,'تشغيل الدورة اليومية الآن']]){
+      for(const [start,label] of [[false,'جاهزية الدورة السحابية'],[true,'مزامنة شواهد واعد الآن دون تحليل']]){
         const b=document.createElement('button');b.type='button';b.className='secondary-button';b.textContent=label;b.disabled=dailyInventoryBusy;b.addEventListener('click',()=>void dailyInventoryAction(start));controls.appendChild(b);
       }
       const status=document.createElement('span');status.setAttribute('role','status');status.textContent=dailyInventoryBusy?'جارٍ الاتصال بالسحابة…':dailyInventoryReport?.token===state.cloud.token?dailyInventoryReport.text:'تعمل الدورة يوميًا؛ تقتصر القراءة على الجديد المؤهل.';controls.appendChild(status);
@@ -5989,11 +5989,40 @@
       switchTab('eval');void refreshNewWaedEvidence();
     }
     let evidenceRefreshBusy=false;const evidenceRefreshChecks=new Map();
+    async function showEvidenceHistory(btn,offset=0){
+      const r=state.currentTeacher,token=state.cloud.token,host=btn.parentElement.querySelector('[data-old-readings]');
+      if(!token||!batchRecordInScope(r))return;
+      btn.disabled=true;
+      try{
+        const d=await reviewCall('waed_reading_history',{recordId:r.id,teacherId:r.waedTeacherId,academicYear:r.academicYear,offset});
+        if(state.currentTeacher!==r||token!==state.cloud.token||!host.isConnected)return;
+        const list=d.entries.map(v=>'<details><summary>'+escapeHtml(sampleDate(v.at))+' · '+reportNumber(v.readings.length)+' قراءة</summary>'+v.readings.map(x=>'<p><b>'+escapeHtml(x.title)+' · '+escapeHtml(x.name)+'</b><br>'+escapeHtml(x.summary||'')+'</p>').join('')+'</details>').join('');
+        host.innerHTML=list||'لا توجد قراءات مؤرشفة لهذا السجل.';
+        if(d.more)host.innerHTML+='<button type="button" class="secondary-button" onclick="showEvidenceHistory(this.parentElement.previousElementSibling,'+(offset+5)+')">الأقدم</button>';
+      }catch{host.textContent='تعذر تحميل الأرشيف. أعد المحاولة.'}finally{btn.disabled=false}
+    }
+    async function currentWaedDraft(r){
+      const token=state.cloud.token,key=inventoryLocalKey(r),cid=r.id;
+      if(!inventoryEditable(r)||!batchRecordInScope(r)||!token||!r.waedTeacherId)throw Error('انتظر حفظ التعديلات أولًا.');
+      const result=await reviewCall('sync_current_waed',{teacherId:r.waedTeacherId,recordId:cid,academicYear:r.academicYear,version:r.version});
+      if(token!==state.cloud.token||r!==state.currentTeacher||key!==inventoryLocalKey(r)||!inventoryEditable(r)||!batchRecordInScope(r)||activeAnalysis||draftSyncRunning||teacherSaveRunning)throw Error('تغيّر السجل أثناء المزامنة. أعد فتحه.');
+      const patch={attachments:result.attachments||{},aiAnalyses:result.aiAnalyses||{},waedReferenceSnapshot:result.waedReferenceSnapshot,unmatchedEvidence:result.unmatchedEvidence,waedSync:result.waedSync,advisoryConfirmations:result.advisoryConfirmations};
+      if(Number(r.version)===result.previousVersion)patch.version=result.version;
+      for(const copy of new Set([r,...state.roster])){
+        if(copy.id!==cid||inventoryLocalKey(copy)!==key||!inventoryEditable(copy))continue;
+        Object.assign(copy,patch);midyearEvidenceLinkCache.delete(copy);
+      }
+      persistLocal();syncTopSummary();if(state.activeTab==='eval')renderActiveTab();
+      return true;
+    }
     async function refreshNewWaedEvidence(manual=false){
       const r=state.currentTeacher;if(evidenceRefreshBusy||activeAnalysis||durableBusy||advisoryCloudRunning||!canAnalyzeEvidence(r)||!batchRecordInScope(r)||!r.waedTeacherId||r.stage==='final')return;
       const key=JSON.stringify([r.id,r.waedTeacherId,r.academicYear]);if(!manual&&Date.now()-(evidenceRefreshChecks.get(key)||0)<120000)return;
       evidenceRefreshBusy=true;evidenceRefreshChecks.set(key,Date.now());
-      try{await importWaedTeacher(r.waedTeacherId,r.name,r.subject,{auto:manual,refreshOnly:true});}finally{evidenceRefreshBusy=false;}
+      try{
+        if(Number(r.version)>0)await currentWaedDraft(r);
+        else await importWaedTeacher(r.waedTeacherId,r.name,r.subject,{auto:false,refreshOnly:true});
+      }catch(e){evidenceRefreshChecks.delete(key);if(r===state.currentTeacher)showToast('تعذرت المزامنة. تُعرض آخر نسخة محفوظة. '+e.message,'warn')}finally{evidenceRefreshBusy=false;}
     }
     function guidedLocalList(){
       const map=new Map();
@@ -6039,7 +6068,7 @@
         if((pulled||state.currentTeacher.id!==local.id)&&state.roster.some(r=>r.id===local.id))loadTeacherFromRoster(local.id);
         if(state.currentTeacher.id!==local.id)return;
         if(options.homeRecord&&row.workflow&&state.currentTeacher.workflowStatus!==row.workflow)return showToast('حالة السجل مختلفة بعد الجلب. تحقّق من المزامنة.','warn');
-        if(options.homeRecord){switchTab('eval');if(kind==='approved')guidedReportEntry();return;}
+        if(options.homeRecord){switchTab('eval');if(kind!=='approved')void refreshNewWaedEvidence();if(kind==='approved')guidedReportEntry();return;}
         if(options.notificationGrowth)return switchTab('idp');
         switchTab('eval');
         if(from==='reports')guidedReportEntry();
@@ -6163,7 +6192,7 @@
       state.activeTab = tab;
       renderActiveTab();
       if(guidedView())void loadGuidedRoster();
-      if(tab==='career-history')void loadCareerDirectory();if(tab==='leadership')loadLeadershipDashboard();if(tab==='growth-leadership')void loadProfessionalDashboard();if(tab==='batch')scheduleAdvisoryCloud();if(tab==='idp'&&growthContext())void loadProfessionalProgress();if(['eval','batch'].includes(tab))void refreshDurableQueue();
+      if(tab==='eval'&&Number(state.currentTeacher?.version)>0&&!unifiedAnalysisBusy)void refreshNewWaedEvidence();if(tab==='career-history')void loadCareerDirectory();if(tab==='leadership')loadLeadershipDashboard();if(tab==='growth-leadership')void loadProfessionalDashboard();if(tab==='batch')scheduleAdvisoryCloud();if(tab==='idp'&&growthContext())void loadProfessionalProgress();if(['eval','batch'].includes(tab))void refreshDurableQueue();
     }
 
     function renderActiveTab() {
@@ -6294,6 +6323,7 @@
           ${r.advisoryQueue?'<div class="w-full bg-slate-700 rounded-lg p-2" role="status">'+escapeHtml(queueLabel(r))+' • '+(r.advisoryQueue.completed||0)+' من '+(r.advisoryQueue.total||0)+(r.advisoryQueue.newGrades!=null?' • درجات مضافة: '+r.advisoryQueue.newGrades:'')+' <button class="underline" onclick="refreshDurableQueue(true)">تحديث</button></div>':''}
           ${durableStatus&&state.activeTab==='eval'?'<p class="w-full" role="status">'+escapeHtml(durableStatus)+'</p>':''}
           ${activeAnalysis?'<div class="w-full"><p id="analysisProgress" role="status" class="mb-1"></p><div class="h-2 rounded bg-slate-700"><div id="analysisBar" class="h-2 rounded bg-emerald-400" style="width:0%"></div></div></div>':''}
+          ${r.waedTeacherId&&r.stage!=='final'&&Number(r.version)>0?'<div class="card w-full"><button type="button" class="secondary-button" onclick="showEvidenceHistory(this)">أرشيف القراءات السابقة</button><div data-old-readings></div><small>الأرشيف منفصل عن الشواهد الحالية ولا يدخل في التقدير.</small></div>':''}
           <div class="advisory-overview w-full" id="advisoryResultPanel"><div class="advisory-overview-title"><strong>الدرجات الاسترشادية التلقائية</strong><span>قُرئ شاهد واحد على الأقل في ${reportNumber(analyzedLevels.length)} من ١١ عنصرًا • ${reportNumber(ratedIds.size)} تقديرات • عناصر مقروءة بلا تقدير ${reportNumber(analyzedLevels.filter(c=>displayAdvisory(r,currentAnalysis(r,c),c)?.score==null).length)}</span></div>${pendingCount?`<label class="advisory-filter"><input type="checkbox">عرض العناصر بلا تقدير فقط (${reportNumber(pendingCount)})</label>`:""}<div class="advisory-grid">${TEACHER_CRITERIA.map(c=>{const x=autoAdvisoryState(r,c),a=currentAnalysis(r,c),help=ratedIds.has(c.id)?'':advisoryHelp(r,c,a,fairnessAudit(r,a,c,null));return `<div class="advisory-cell ${x.cls}${help?" needs-help":" is-rated"}"><small>${escapeHtml(c.title)}</small>${help?'<strong>بلا تقدير استرشادي</strong>'+help:'<strong>'+x.label+'</strong><small>'+x.note+'</small>'}</div>`;}).join('')}</div><p>${(useLegacyAdvisory(r)||useVersionFive(r)||useVersionSix(r)||useVersionSeven(r)||useVersionEight(r))?'تم حفظ منهجية الاسترشاد السابقة لهذا التقرير الموقّع أو المعتمد؛ لا يعاد احتسابه حفاظًا على النسخة السابقة.':'يحتسب المجموع من التقديرات المدعومة فقط. تبقى الدرجات الرسمية مستقلة.'}</p></div>
           <div class="w-full text-slate-200">مؤشر سند التحليل = 90 × نسبة الشروط المدعومة × نسبة القراءة البصرية، بحد أقصى 60 عند الاعتماد على شاهد واحد. ليس احتمال صحة الدرجة.</div><div class="font-bold">🧾 ورقة التحقق البصري (A4): عناصر قُرئ لها شاهد واحد على الأقل ${analyzedLevels.length} من ${TEACHER_CRITERIA.length}</div>
           <div class="text-emerald-300">إجمالي الشواهد المصنّفة: ${Object.values(r.attachments || {}).reduce((acc, arr) => acc + (Array.isArray(arr) ? arr.length : 0), 0)} • بانتظار التصنيف: ${unmatchedList.length}</div>
