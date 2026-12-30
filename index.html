@@ -544,7 +544,7 @@
   <script src="/evidence-incremental.js?v=219"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.119.0-new-only';
+    const BUILD_VERSION = 'v2.120.0-auto-evidence';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -2471,7 +2471,7 @@
       return a;
     }
     function liveAdvisory(rec,c){return recordAdvisory(rec,currentAnalysis(rec,c),c);}
-    function canAnalyzeEvidence(r){return !!r&&!advisoryReadOnly(r)&&!['submitted','approved'].includes(r.workflowStatus)&&!r.reviewSession?.acknowledged&&!queueActive(r);}
+    function canAnalyzeEvidence(r){return !!r&&!(r.autoEvidence?.state==='reading'&&Date.now()-Date.parse(r.autoEvidence.at)<120000)&&!advisoryReadOnly(r)&&!['submitted','approved'].includes(r.workflowStatus)&&!r.reviewSession?.acknowledged&&!queueActive(r);}
     function missingEvidenceIndexes(rec,c,newOnly=false){
       const files=rec?.attachments?.[c.id]||[],a=currentAnalysis(rec,c);
       return EvidenceIncremental.indexes(files,a,newOnly);
@@ -5466,6 +5466,11 @@
       const saved=known&&ids.length===11&&ids.every(id=>Number.isInteger(counts[id])&&counts[id]>=0)&&ids.filter(id=>counts[id]>0).length===t.covered;
       const cloudMissing=saved?d.criteria.filter(c=>!counts[c.id]).map(c=>c.title):[];
       const summary=[],details=[];
+      const automatic=t.autoEvidence;
+      if(automatic){
+        const label=automatic.state==='estimating'&&automatic.queueState?({done:'اكتمل التقدير التلقائي',review:'التقدير يحتاج استكمالًا',waiting:'التقدير مؤجل تلقائيًا',running:'التقدير التلقائي جارٍ',queued:'التقدير في قائمة المهام',cancelled:'أوقف التقدير'}[automatic.queueState]):({reading:Date.now()-Date.parse(automatic.at)<120000?'قراءة الجديد جارية':'توقفت مهمة القراءة السابقة',queued:'استكمال الجديد في الخلفية',attention:'تعذرت قراءة شاهد جديد',done:'اكتملت متابعة الجديد'}[automatic.state]);
+        if(label)summary.push(label);
+      }
       const changes=waedInventoryChanges(d,t,p);
       if(changes?.length){
         const certain=changes.filter(x=>!x.uncertain).length;

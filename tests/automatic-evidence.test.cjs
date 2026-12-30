@@ -1,0 +1,49 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+const auto=require('../lib/automatic-evidence.cjs'),scope=require('../lib/leadership-scope.cjs');
+const year=scope.academicYear(),teacher='teacher-1',origin='https://example.org',cid='c_duties';
+const old={name:'قديم',sourceUrl:origin+'/storage/v1/object/sign/teacher-review-evidence/old?token=1',teacherId:teacher};
+const fresh={name:'جديد',sourceUrl:origin+'/storage/v1/object/sign/teacher-review-evidence/new?token=2',teacherId:teacher,mimeType:'image/jpeg'};
+const snapshot={year,roster:[{id:teacher}]};
+function fixture(){
+ let row={id:'r',stage:'midyear',model_key:'teacher',workflow_status:'draft',version:1,updated_at:'2026-12-30',record_json:{id:'r',stage:'midyear',academicYear:year,waedTeacherId:teacher,scores:{[cid]:4},attachments:{[cid]:[old]},aiAnalyses:{[cid]:{totalEvidence:1,results:[{name:old.name,ok:true,visual:true,summary:'قراءة سابقة مؤكدة'}]}}}};
+ const sent=[],downloads=[],requests=[];
+ const query=async(path,opt)=>{
+  if(opt){const patch=JSON.parse(opt.body);assert(path.includes('version=eq.'+row.version));row={...row,...patch};return [structuredClone(row)];}
+  if(path.includes('stage=eq.midyear'))return [structuredClone(row)];
+  if(path.includes('id=eq.r&'))return [structuredClone(row)];
+  return [];
+ };
+ const env={WAED_BRIDGE_URL:origin+'/functions/v1/eval-sync',WAED_SYNC_SECRET:'test'};
+ const manifest={ok:true,schema:2,teacher:{id:teacher},items:[{criterionId:cid,files:[old,fresh],references:[]}],evidenceSummary:{total:2,fileCount:2,referenceCount:0,unavailableCount:0}};
+ const fetcher=async(url,opt)=>{if(url===env.WAED_BRIDGE_URL)return Response.json(manifest);downloads.push(url);return new Response(Buffer.from([255,216,255,217]),{headers:{'content-type':'image/jpeg'}});};
+ const args={query,roster:async()=>snapshot,send:async(m)=>sent.push(m),provider:async(body)=>{requests.push(body);return {status:200,answer:JSON.stringify({summary:'التزم المعلم بالمواعيد وأدى واجباته الأساسية',reason:'ممارسة موثقة'})}},fetcher,env};
+ return {args,sent,downloads,requests,get row(){return row},set row(v){row=v}};
+}
+test('daily scan selects only scoped unique editable records',async()=>{
+ const f=fixture();assert.equal(await auto.scan({query:f.args.query,snapshot,send:f.args.send}),1);
+ f.row.workflow_status='approved';assert.equal(await auto.scan({query:f.args.query,snapshot,send:f.args.send}),0);
+});
+test('automatic pipeline downloads only new file once and queues affected criterion',async()=>{
+ const f=fixture(),message={kind:'auto-evidence',recordId:'r',day:'2026-12-30',step:0};
+ assert.equal((await auto.consume({...f.args,message})).state,'queued');
+ assert.deepEqual(f.downloads,[fresh.sourceUrl]);assert.equal(f.requests.length,1);
+ assert.equal(f.row.record_json.aiAnalyses[cid].results[0].summary,'قراءة سابقة مؤكدة');
+ assert.equal(f.row.record_json.aiAnalyses[cid].results[1].ok,true);assert.equal(f.row.record_json.scores[cid],4);
+ assert.equal((await auto.consume({...f.args,message})).state,'duplicate');assert.equal(f.requests.length,1);
+ assert.equal((await auto.consume({...f.args,message:f.sent[0]})).state,'estimating');
+ assert.deepEqual(Object.keys(f.row.record_json.advisoryQueue.sources),[cid]);assert.equal(f.requests.length,1);
+ assert.equal(f.row.workflow_status,'draft');
+});
+test('provider failure preserves prior reading and does not retry it automatically',async()=>{
+ const f=fixture();f.args.provider=async()=>({status:429});const message={kind:'auto-evidence',recordId:'r',day:'2026-12-30',step:0};
+ assert.equal((await auto.consume({...f.args,message})).state,'attention');assert.equal(f.sent.length,0);
+ assert.equal((await auto.consume({...f.args,message:{...message,day:'2026-12-31'}})).state,'unchanged');
+ assert.equal(f.downloads.length,1);assert.equal(f.row.record_json.scores[cid],4);
+});
+test('signed record, conflicting evidence and duplicates are excluded',async()=>{
+ const f=fixture();f.row.record_json.reviewSession={acknowledged:true};
+ assert.equal((await auto.consume({...f.args,message:{kind:'auto-evidence',recordId:'r',day:'2026-12-30',step:0}})).state,'locked');
+ assert.equal(f.downloads.length,0);
+ const r={...f.row.record_json,attachments:{[cid]:[{...fresh,sourceUrl:fresh.sourceUrl.split('?')[0],revision:'1'}]},aiAnalyses:{}};
+ assert.equal(auto.nextFile(r,{[cid]:[{...fresh,revision:'2'}]},origin),null);
+});

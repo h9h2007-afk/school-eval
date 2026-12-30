@@ -28,6 +28,7 @@ import reviewReport from '../lib/review-report.cjs';
 import professionalDevelopment from '../lib/professional-development.cjs';
 import growthFiles from '../lib/teacher-growth-files.cjs';
 import qrSvg from '../lib/qr.cjs';
+import automaticEvidence from '../lib/automatic-evidence.cjs';
 import waedInventory from '../lib/waed-inventory.cjs';
 import waedProgress from '../lib/evidence-progress.cjs';
 import draftSync from '../lib/draft-sync.cjs';
@@ -372,7 +373,9 @@ export default async function handler(req, res) {
     if(!isConfigured)return res.status(503).json({ok:false});
     try {
       const snapshot=await specialtySnapshot(cfg,'principal');
+      const inventoryQueued=process.env.VERCEL_ENV==='production'?await automaticEvidence.scan({snapshot,query:(path,options)=>sbFetch(cfg,path,options),send:(message,idempotencyKey)=>new QueueClient().send(durable.TOPIC,message,{idempotencyKey,retentionSeconds:259200})}):0;
       const stats=await background.runBackground({query:(path,options)=>sbFetch(cfg,path,options),snapshot,scope:teacherScopeIds(snapshot,'principal')});
+      stats.inventoryQueued=inventoryQueued;
       console.info('advisory-background',JSON.stringify(stats));
       return res.status(stats.errors||stats.pending||stats.conflicts?503:200).json({ok:!stats.errors&&!stats.pending&&!stats.conflicts,...stats});
     } catch (_) {console.error('advisory-background failed');return res.status(503).json({ok:false});}
@@ -705,6 +708,7 @@ export default async function handler(req, res) {
       if(candidates.length!==1||peers.length>=500)return fail('تعذرت مطابقة سجل واحد للمعلم والعام.');
       const row=candidates[0],r=row.record_json;
       if(row.id!==body.recordId||getRecordTeacher(row)!==id||normalizeYear(r.academicYear)!==year||!draftSync.canEdit(row)||durable.active(r.advisoryQueue)||await parentIsArchived(row))return fail('السجل غير مؤهل للإضافة أو مقفل.');
+      if(r.autoEvidence?.state==='reading'&&Date.now()-Date.parse(r.autoEvidence.at)<120000)return fail('التحليل التلقائي جارٍ.');
       if(!Number.isInteger(row.version)||row.version!==body.version)return fail('تغير إصدار السجل. اجلب النسخة السحابية أولًا.');
       const bridge=String(process.env.WAED_BRIDGE_URL||'').trim(),key=String(process.env.WAED_SYNC_SECRET||'').trim();
       if(!bridge||!key)return fail('تعذر الاتصال بواعد.');
@@ -852,6 +856,8 @@ export default async function handler(req, res) {
       if(scope)assertTeacherScope(scope,incoming.waedTeacherId);
       else assertTeacherScope(teacherScopeIds(await readRoster(),session.role),incoming.waedTeacherId);
       const existing=await getRow(incoming.id);
+      if(automaticEvidence.running(existing?.record_json))return res.status(409).json({ok:false,error:'التحليل التلقائي جارٍ؛ انتظر تحديث السجل.'});
+      if(automaticEvidence.running(existing?.record_json))return res.status(409).json({ok:false,error:'التحليل التلقائي جارٍ؛ انتظر تحديث السجل.'});
       if(!incoming.academicYear&&incoming.stage==='midyear'){
         // Legacy local records may predate academicYear. Verify the current
         // Waed metadata by stable evidence IDs; never download or re-read files.
@@ -1023,7 +1029,9 @@ export default async function handler(req, res) {
       if(reviewReport.isMid(existing)&&['submitted','approved'].includes(existing.workflow_status))return res.status(409).json({ok:false,error:'السجل مقفل بعد الإرسال؛ أعده للمراجعة قبل التعديل.'});
       if(body.quickSave===true&&existing&&Number(incoming.version)!==Number(existing.version))return res.status(409).json({ok:false,error:'تغير السجل السحابي؛ حدّث السجل وراجع التعديلات قبل الحفظ.'});
       if(body.quickSave===true&&existing&&['submitted','approved'].includes(existing.workflow_status))return res.status(409).json({ok:false,error:'السجل مقفل بعد الإرسال؛ لم يتم الحفظ.'});
+      if(existing?.record_json?.autoEvidence&&(automaticEvidence.running(existing.record_json)||Number(incoming.version)!==Number(existing.version)))return res.status(409).json({ok:false,error:'تغير السجل بالتحديث التلقائي؛ اسحب النسخة السحابية قبل الحفظ.'});
       const cleanedJson = stripHeavyBase64(incoming);
+      delete cleanedJson.autoEvidence;if(existing?.record_json?.autoEvidence)cleanedJson.autoEvidence=existing.record_json.autoEvidence;
       delete cleanedJson.pendingCloudGradeSave;
       delete cleanedJson.openaiVisualTrial;
       // Never trust a client-created confirmation; dedicated authenticated endpoint is sole writer.
