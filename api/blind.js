@@ -30,22 +30,24 @@ async function evidence(r,c,k,q,item,res){
  const bridge=process.env.WAED_BRIDGE_URL,origin=new URL(bridge).origin,id=r.waedTeacherId,year=scope.academicYear();
  if(scope.normalizeYear(r.academicYear)!==scope.normalizeYear(year))throw Error();
  const target=pathOf(r.attachments[c.id][k].sourceUrl,origin);
- const req=await fetch(bridge,{method:'POST',redirect:'error',headers:{'Content-Type':'application/json','x-sync-key':process.env.WAED_SYNC_SECRET},body:JSON.stringify({action:'get_teacher_evidence',teacherId:id,teacher_id:id,academicYear:year}),signal:AbortSignal.timeout(12000)});
- if(!req.ok)throw Error();
+ const req=await fetch(bridge,{method:'POST',redirect:'error',headers:{'Content-Type':'application/json','x-sync-key':process.env.WAED_SYNC_SECRET},body:JSON.stringify({action:'get_teacher_evidence',teacherId:id,teacher_id:id,academicYear:year}),signal:AbortSignal.timeout(35000)});
+ if(!req.ok)throw Error('manifest');
  const data=await req.json(),groups=Object.create(null);
  progress.summarize(id,data,year,data.evidenceSummary?.total,origin,groups);
  const url=(groups[c.id]||[]).map(x=>x.signedUrl||x.sourceUrl||x.url).find(u=>u&&pathOf(u,origin)===target);
- if(!url)throw Error();
- const f=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(18000)});
- const mime=f.headers.get('content-type')?.split(';')[0].trim();
- if(!f.ok||!['application/pdf','image/png','image/jpeg','image/webp'].includes(mime)||!f.body)throw Error();
+ if(!url)throw Error('match');
+ const f=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(35000)});
+ if(!f.ok||!f.body)throw Error('download');
  const sum=crypto.createHash('sha256'),chunks=[];let size=0;
- for await(const part of f.body){size+=part.length;if(size>30000000)throw Error();sum.update(part);chunks.push(part);}
+ for await(const part of f.body){size+=part.length;if(size>30000000)throw Error('size');sum.update(part);chunks.push(part);}
  if(!size)throw Error();
+ const sig=Buffer.concat(chunks,12);
+ const mime=sig.subarray(0,5).toString()==='%PDF-'?'application/pdf':sig[0]===255&&sig[1]===216?'image/jpeg':sig.subarray(0,8).toString('hex')==='89504e470d0a1a0a'?'image/png':sig.subarray(0,4).toString()==='RIFF'&&sig.subarray(8,12).toString()==='WEBP'?'image/webp':null;
+ if(!mime)throw Error('format');
  const digest=sum.digest('hex');
  await q(table+'_files?on_conflict=item',{method:'POST',prefer:'resolution=ignore-duplicates,return=minimal',body:JSON.stringify({item,digest})});
  const [saved]=await q(table+'_files?item=eq.'+item+'&select=digest');
- if(saved?.digest!==digest)throw Error();
+ if(saved?.digest!==digest)throw Error('changed');
  res.setHeader('Content-Type',mime);res.setHeader('Content-Disposition','inline; filename="evidence.'+mime.split('/')[1]+'"');
  for(const part of chunks)res.write(part);
  return res.end();
@@ -88,5 +90,5 @@ export default async function handler(req,res){
  }else if(!Array.from({length:55},(_,i)=>answered(answers[i])).every(Boolean))return fail(422);
  const updated=await q(table+match+'&submitted=eq.false&rev=eq.'+j.rev+'&select=rev,submitted',{method:'PATCH',body:JSON.stringify({answers,rev:j.rev+1,submitted:act==='submit'})});
  return updated.length?res.json(updated[0]):fail(409);
- }catch{return fail(503);}
+ }catch(e){console.warn('blind-review',e.name==='TimeoutError'?'timeout':['manifest','match','download','size','format','changed'].includes(e.message)?e.message:'unavailable');return fail(503);}
 }
