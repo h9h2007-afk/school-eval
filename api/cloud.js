@@ -367,6 +367,18 @@ export default async function handler(req, res) {
   const cfg = getEnvConfig();
   const isConfigured = Boolean(cfg.supabaseUrl && cfg.serviceKey);
 
+  // A private Waed notification carries only a teacher ID and school year.
+  if(req.method==='POST'&&req.query?.job==='first-evidence'){
+    const digest=crypto.createHash('sha256').update(String(req.headers['x-waed-event']||'')).digest('hex');
+    if(process.env.VERCEL_ENV!=='production'||digest!=='011e1c1645b1ac94d2f94ef92e1ad35b2b5070fabf9798d69aabc8924b043648')return res.status(403).json({ok:false});
+    try{
+      const {teacherId,year}=typeof req.body==='string'?JSON.parse(req.body):req.body;
+      const snapshot=await specialtySnapshot(cfg,'principal');
+      const state=await automaticEvidence.firstDraft({teacherId,year,snapshot,query:(path,opts)=>sbFetch(cfg,path,opts),verifyCode:generateVerifyCode()});
+      return res.status(state==='empty'?409:200).json({ok:state!=='empty',state});
+    }catch(_){return res.status(503).json({ok:false});}
+  }
+
   // Vercel Cron calls this independent of any browser or school session.
   if (req.method === 'GET' && req.query?.job === 'advisory') {
     if(!background.cronAuthorized(req.headers.authorization,process.env.CRON_SECRET))return res.status(401).json({ok:false});
