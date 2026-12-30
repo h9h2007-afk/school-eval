@@ -61,3 +61,32 @@ test('year-scoped bridge can omit echo but never supply conflicting year; compar
  for(const [echo,code] of [['1449',409],[undefined,200]])assert.equal(await run(scope,inv,progress,{...manifest,ok:true,academicYear:echo},record,live.inventory,saved),code);
  assert.equal(saved.length,1);assert.deepEqual(saved[0].record_json.scores,record.scores);assert.equal(saved[0].version,2);
 });
+const inc=require('../evidence-incremental.js');
+const plan=new Function('EvidenceIncremental','TEACHER_CRITERIA',s.slice(s.indexOf('    function sameReadingFile'),s.indexOf('    function liveAdvisory'))+s.slice(s.indexOf('    function freshEvidencePlan'),s.indexOf('    async function smartEvidenceAnalysis'))+'return freshEvidencePlan')(inc,d.criteria);
+test('only nine unread files qualify, repeated planning after success is empty',()=>{
+ const {next}=inv.append(record,groups,origin);
+ assert.equal(plan(next).total,9);
+ for(const c of plan(next).work){
+  const f=next.attachments[c.id],a=next.aiAnalyses[c.id];
+  next.aiAnalyses[c.id]=inc.resumable(f,a,f.map(x=>({name:x.name,ok:true,visual:true})));
+ }
+ assert.equal(plan(next).total,0);assert.deepEqual(next.scores,record.scores);
+});
+test('new only excludes failed files and blocks conflicting readings',()=>{
+ const r=structuredClone(record);
+ r.aiAnalyses[ids[0]].results[0].ok=false;
+ assert.equal(plan(r).total,0);
+ r.aiAnalyses[ids[1]].results[0].name='غير مطابق';
+ assert.equal(plan(r).blocked,1);assert.equal(plan(r).total,0);
+});
+test('legacy signed objects retain readings on token rotation and reorder',()=>{
+ const f=before[ids[0]],a=record.aiAnalyses[ids[0]];
+ const fresh=f.slice().reverse().map(x=>({...x,sourceUrl:x.sourceUrl.replace('secret','new')}));
+ const out=inc.reconcile(f,[...fresh,file(99)],a);
+ assert.equal(out.retained,2);assert.equal(out.pending,1);assert.deepEqual(inc.indexes([...fresh,file(99)],out.analysis,true),[2]);
+});
+test('no identity from titles, duplicate paths, foreign teacher or revised files',()=>{
+ const f=file(1);
+ for(const g of [{name:f.name},{...f,teacherId:'b'},{...f,revision:'2'},{...f,sourceUrl:f.sourceUrl.replace('example.org','other.org')}])assert(!inc.same({...f,teacherId:'a',revision:'1'},g));
+ assert.equal(inc.reconcile([f],[f,f],{totalEvidence:1,results:[{name:f.name,ok:true}]}).retained,0);
+});

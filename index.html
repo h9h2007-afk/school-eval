@@ -541,10 +541,10 @@
   <script src="/guided-workflow.js"></script>
   <script src="/smart-notifications.js"></script>
   <script src="/review-schedule.js"></script>
-  <script src="/evidence-incremental.js"></script>
+  <script src="/evidence-incremental.js?v=219"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.118.2-waed-inventory';
+    const BUILD_VERSION = 'v2.119.0-new-only';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -2784,11 +2784,12 @@
       const evs=Array.isArray(r.attachments?.[c.id])?[...r.attachments[c.id]]:[];
       if (!evs.length) return;
       const results=[],previous=currentAnalysis(r,c),cached=job.retryOnly?previous:null;
+      if(job.newOnly&&r.aiAnalyses?.[c.id]&&!previous)return;
       const originalKeys=evs.map(f=>JSON.stringify(readingIdentity(f)));
       const stillCurrent=()=>{const files=r.attachments?.[c.id]||[];return files.length===evs.length&&files.every((f,i)=>f===evs[i]&&originalKeys[i]===JSON.stringify(readingIdentity(f)));};
       let visual=0,textual=0,failed=0,newSuccess=0;
       for(let i=0;i<evs.length;i++){
-        if(job.cancelled || job.authRequired || state.currentTeacher!==r || !canAnalyzeEvidence(r)) return;
+        if(job.cancelled || job.authRequired || state.currentTeacher!==r || !canAnalyzeEvidence(r)||!stillCurrent()) return;
         const ev=evs[i], name=ev.name||('شاهد '+(i+1));
         if(cached?.results?.[i]?.ok===true||job.newOnly&&cached?.results?.[i]&&!cached.results[i].pending){
           const prev=cached.results[i];results.push(prev);if(prev.ok){if(prev.visual)visual++;else textual++;}else failed++;continue;
@@ -2846,7 +2847,7 @@
         async function worker(){while(!job.cancelled&&!job.authRequired&&state.currentTeacher===r&&cursor<work.length){const c=work[cursor++];await reviewCriterion(r,c,job);}}
         await Promise.all([worker(),worker()]);
         if(!job.cancelled&&!job.authRequired&&state.currentTeacher===r&&canAnalyzeEvidence(r)){
-          const changed=pendingSemanticWork(r,retryOnly?TEACHER_CRITERIA:work);
+          const changed=pendingSemanticWork(r,newOnly?work.filter(c=>job.newCriteria.has(c.id)):retryOnly?TEACHER_CRITERIA:work);
           if(changed.length&&!queueAfter){
             setTxt('analysisProgress','تمت قراءة الملفات؛ جاري التقدير الموحد لـ '+changed.length+' معيارًا من القراءات المحفوظة...');
             try{const outcome=await synthesizeSavedReadings(r,changed,job);job.auditFailed=outcome.failed;job.authRequired=outcome.authRequired;}
@@ -2861,6 +2862,18 @@
     }
     function analyzeCriterionWithGemini(cid){return runEvidenceAnalysis(TEACHER_CRITERIA.filter(c=>c.id===cid),{retryOnly:true});}
     let unifiedAnalysisBusy=false;
+    function freshEvidencePlan(r){
+      const work=[];let total=0,blocked=0;
+      for(const c of TEACHER_CRITERIA){
+        const files=r?.attachments?.[c.id]||[];
+        if(!files.length)continue;
+        const a=currentAnalysis(r,c);
+        if(r.aiAnalyses?.[c.id]&&!a){blocked++;continue;}
+        const count=EvidenceIncremental.indexes(files,a,true).length;
+        if(count){work.push(c);total+=count;}
+      }
+      return {work,total,blocked};
+    }
     async function smartEvidenceAnalysis(){
       let r=state.currentTeacher;
       if(unifiedAnalysisBusy||activeAnalysis||durableBusy||advisoryCloudRunning||evidenceRefreshBusy)return showToast('انتظر اكتمال العملية الحالية.','info');
@@ -2869,6 +2882,11 @@
       if(state.activeTab!=='eval')switchTab('eval');
       unifiedAnalysisBusy=true;renderActiveTab();
       try{
+        const plan=freshEvidencePlan(r);
+        if(plan.total){
+          return await runEvidenceAnalysis(plan.work,{retryOnly:true,newOnly:true,queueAfter:false});
+        }
+        if(plan.blocked)return showToast('توجد قراءات محفوظة لم تتطابق مع المرفقات. لم تُعد قراءتها.','warn');
         // Refresh only the authorized manifest; keep cached readings. Do not start
         // a competing automatic job before this unified action has chosen its work.
         if(batchRecordInScope(r)&&r.waedTeacherId&&r.stage!=='final'){
@@ -2877,6 +2895,7 @@
           r=state.currentTeacher;
           if(r.id!==id||r.waedTeacherId!==teacher||r.academicYear!==year||state.cloud.token!==token||state.activeTab!=='eval'||!canAnalyzeEvidence(r))return;
         }
+        if(freshEvidencePlan(r).blocked)return showToast('تغيّرت بيانات المرفقات. حُفظت القراءات السابقة دون إعادة إرسال.','warn');
         const work=missingAnalysisCriteria(r),cloud=batchRecordInScope(r);
         if(work.length){const out=await runEvidenceAnalysis(work,{retryOnly:true,queueAfter:cloud});if(out?.cancelled||out?.authRequired)return;}
         if(state.currentTeacher!==r||!canAnalyzeEvidence(r))return;
@@ -2960,6 +2979,10 @@
       if(queueActive(r))return {label:'متابعة التحليل الجاري',note:'تُحدّث النتائج تلقائيًا.',mode:'track'};
       if(!canAnalyzeEvidence(r))return {label:'عرض نتائج التحليل',note:'السجل للعرض فقط؛ لا تتغير النتائج المحفوظة.',mode:'view'};
       if(activeAnalysis||unifiedAnalysisBusy||durableBusy||advisoryCloudRunning||evidenceRefreshBusy)return {label:'جارٍ تحديث التحليل…',note:'انتظر اكتمال العملية الحالية.',mode:'busy'};
+      const plan=freshEvidencePlan(r);
+      if(plan.total)return {label:'تحليل الجديد فقط ('+plan.total.toLocaleString('ar-SA')+')',note:'يقرأ المرفقات التي لم تُحلّل في السجل الحالي فقط. يحتفظ بالقراءات السابقة ويتجاوز المحاولات المتعثرة.',mode:'update'};
+      if(plan.blocked)return {label:'تحقق من تطابق المرفقات',note:'تعذّرت مطابقة بعض القراءات القديمة. تم منع إعادة قراءتها تلقائيًا.',mode:'view'};
+      if(missingAnalysisCriteria(r).length)return {label:'إعادة محاولة المتعثر',note:'يحدّث قائمة واعد ويحاول قراءة المرفقات المتعثرة دون تكرار القراءات الناجحة.',mode:'update'};
       return {label:'تحديث التحليل الذكي',note:'يستخدم القراءات السابقة ويستكمل ما ينقص فقط.',mode:'update'};
     }
     function currentFairnessCheck(r,checked){

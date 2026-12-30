@@ -3,12 +3,23 @@
  const str=x=>String(x??'').trim();
  const name=(f,i)=>f?.name||('شاهد '+(i+1));
  const pending=(f,i)=>({name:name(f,i),ok:false,visual:false,pending:true,summary:'شاهد جديد أو متغير بانتظار القراءة'});
- const key=f=>str(f?.evidenceId);
+ function objectKey(f){
+  try{
+   const u=new URL(f.sourceUrl||f.signedUrl||f.signed_url||f.fileUrl||f.url);
+   const prefix='/storage/v1/object/sign/teacher-review-evidence/';
+   if(u.protocol==='https:'&&!u.username&&!u.password&&u.pathname.startsWith(prefix)&&u.pathname.length>prefix.length)return u.origin+u.pathname;
+  }catch{}
+  return '';
+ }
+ const key=f=>str(f?.evidenceId)?'id:'+str(f.evidenceId):objectKey(f);
+
  const fields=['storagePath','revision','digest','sizeBytes','mimeType','origin','extractedText'];
  // Waed IDs, not names, establish identity. Known metadata differences invalidate
  // the match. Stable Waed IDs are used for legacy files without revision metadata.
  function same(a,b){
   if(!key(a)||key(a)!==key(b)||str(a.name)!==str(b.name))return false;
+  if(a.teacherId&&b.teacherId&&String(a.teacherId)!==String(b.teacherId))return false;
+  if(objectKey(a)&&objectKey(b)&&objectKey(a)!==objectKey(b))return false;
   for(const k of fields){
    const av=str(a[k]),bv=str(b[k]);
    if(av&&bv&&av!==bv)return false;
@@ -36,3 +47,4 @@
  function resumable(files,previous,done){return analysis(files,files.map((f,i)=>done[i]||previous?.results?.[i]||pending(f,i)));}
  return {same,reconcile,indexes,resumable};
 });
+
