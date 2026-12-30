@@ -165,6 +165,12 @@
     @media screen{.advisory-filter:has(input:checked) + .advisory-grid .is-rated{display:none}}
     @media print{.advisory-filter{display:none}}
     .advisory-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+    .advisory-help{background:#f3f8fa;color:#253e4d;text-align:start;font-size:13px;line-height:1.85;padding:10px;border-radius:8px;overflow-wrap:anywhere}
+    .advisory-help b{color:#086458}
+    #advisoryResultPanel .needs-help{grid-column:span 2;min-width:0}
+    @media(min-width:651px){#advisoryResultPanel .advisory-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr))}}
+    @container (max-width:250px){#advisoryResultPanel .needs-help{grid-column:1/-1}}
+    #advisoryResultPanel .advisory-grid{container-type:inline-size;align-items:start}
     .advisory-cell{padding:7px 9px;min-width:87px;border:1px solid #c8d9d7;border-radius:9px;display:flex;flex-direction:column;gap:3px;background:#f3f7f7;color:#223c46;text-align:center}
     .advisory-cell strong{unicode-bidi:isolate;direction:ltr}.advisory-cell.advisory-wait strong{direction:rtl;font-size:13px;line-height:1.5}.advisory-cell small{font-size:10px;line-height:1.4}.advisory-cell strong{font-size:19px;line-height:1.2;font-weight:850}
     .advisory-good{background:#e4f4ed;border-color:#a8d4bd;color:#15563e}
@@ -2705,6 +2711,45 @@
       return {...confirmed,...draft,reason:'تقدير أولي من ممارسة موثقة، لا يثبت اكتمال المستوى: '+draft.reason+(draft.missing?.length?' • يحتاج تحققًا: '+draft.missing.join('، '):'')};
     }
     // Display actionable workflow states, never invent a numeric grade.
+    const advisoryExamples={
+      c_duties:'سجل مهام مؤرّخ يبيّن التكليف وموعده وتاريخ الإنجاز.',
+      c_plc:'محاضر لقاءات مهنية مؤرّخة تبيّن مشاركتك وما تبادلته مع الزملاء، مثل أداة تدريس شاركتها معهم.',
+      c_parents:'سجل تواصل يبيّن تواريخ المتابعة وما أُبلغت به الأسرة من ملاحظات وتوصيات، مع إخفاء بياناتها.',
+      c_strategies:'نماذج من دروس مختلفة توضّح الاستراتيجية المطبقة وسبب اختيارها ونشاط الطلاب.',
+      c_improve_results:'خطة دعم تحدد المهارة المستهدفة وهدفًا قابلًا للقياس، مع نموذج للتدخل ونتيجة متابعة منزوعة الأسماء.',
+      c_lesson_plan:'خطة درس تربط الأهداف بالمحتوى وتعرض أنشطة متدرجة، مع نموذج من التطبيق.',
+      c_tech:'نماذج مؤرّخة لاستخدام وسيلة تعليمية في الدروس توضّح ارتباطها بالمحتوى وتفاعل الطلاب معها.',
+      c_environment:'نماذج أنشطة بمستويات مختلفة توضّح كيف ساعدت الطلاب على فهم المفهوم نفسه.',
+      c_classroom_mgmt:'خطة لتنظيم وقت الحصة وقواعدها مع سجل يوضّح كيف وجّهت الطلاب لتطبيقها.',
+      c_analysis:'جدول تحليل نتائج حسب المهارات يبيّن أداة التحليل ومستويات الإتقان دون أسماء.',
+      c_assessment:'نموذج اختبار قصير وبطاقة ملاحظة يبيّنان هدف كل أداة ومعيار التصحيح أو الحكم على الأداء.'
+    };
+    function advisoryHelp(rec,c,a,fair){
+      if(fair.score!=null)return '';
+      const rows=a?.results||[], missing=(fair.baseline?.missing||[]).filter(m=>SCORE_REQUIREMENTS[c.id]?.[3]?.includes(m));
+      let reason,action;
+      if(fair.status==='no_evidence'){
+        reason='لا توجد مرفقات لهذا العنصر.';action='أرفق شاهدًا يوضّح التطبيق الفعلي.';
+      }else if(fair.status==='conflict'){
+        reason='تعارضت مؤشرات التقدير في القراءة المحفوظة.';action='قارن الشواهد الأصلية بالقراءة وناقش موضع التعارض مع المعلم.';
+      }else if(activeAnalysis?.teacher===rec&&['stale','not_read','no_semantic'].includes(fair.status)){
+        reason='التحليل جارٍ ولم تتوفر نتيجة مكتملة لهذا العنصر.';action='انتظر اكتمال التحليل قبل طلب شواهد إضافية.';
+      }else if(fair.status==='stale'){
+        reason='لا توجد قراءة مطابقة للمرفقات الحالية.';action='تحقق من مزامنة المرفقات والقراءات المحفوظة أولًا.';
+      }else if(fair.status==='not_read'||rows.some(x=>!x?.ok||!x.visual)){
+        reason='لم تكتمل القراءة البصرية لكل المرفقات.';action='تحقق من وضوح الملفات وإمكانية فتحها قبل طلب شاهد جديد.';
+      }else if(fair.status==='checked'&&missing.length){
+        reason='لم تثبت القراءة المحفوظة بعض شروط المستوى الثالث، وهي '+missing.join('، ')+'.';action='راجع موضع هذه الشروط في الشواهد الحالية وأكمل ما ينقص فقط.';
+       }else if(c.id==='c_improve_results'&&advisoryContextMode(rec)===21&&practicalContext(a,c).length&&!fair.baseline?.complete){
+        reason='ظهر نشاط عملي، ولم يكتمل التحقق من الدعم الإضافي وهدف التحسين.';action='حدّد المهارة المستهدفة وكيف قُدّم الدعم وقيس التحسن.';
+      }else if(fair.status==='no_semantic'){
+        reason='توجد قراءة بصرية دون تحقق مكتمل من شروط التقدير.';action='راجع القراءة المحفوظة مقابل شروط العنصر قبل طلب مرفقات إضافية.';
+      }else{
+        reason='لم تنتج القراءة تقديرًا رقميًا يمكن عرضه.';action='راجع تطابق الشواهد مع شروط العنصر في جلسة المراجعة.';
+      }
+      if(fair.locked)action='السجل للعرض فقط. ناقش الحالة مع المقيم دون تعديل السجل.';
+      return '<div class="advisory-help"><b>سبب غياب التقدير</b> '+escapeHtml(reason)+'<br><b>الخطوة التالية</b> '+escapeHtml(action)+'<br><b>مثال لشاهد مناسب</b> '+escapeHtml(advisoryExamples[c.id])+'</div>';
+    }
     function advisoryStatusLabel({adv,hasFiles,hasAnalysis,partial,locked,busy,visual,read,semanticDone,semanticUnverified,visualDone,failed}){
       if(FairnessUI.descriptor(adv?.score))return {label:reportNumber(adv.score)+' / ٥',note:FairnessUI.descriptor(adv.score),cls:adv.kind==='supported'?'advisory-good':'advisory-provisional'};
       if(!hasFiles)return {label:'لا شواهد',note:'يحتاج شواهد مناسبة للعنصر',cls:'advisory-wait'};
@@ -5946,12 +5991,13 @@
                 <span class="text-sm font-extrabold text-slate-900">#${idx + 1} ${escapeHtml(c.title)} <span class="text-xs text-slate-400">(${c.weight}%)</span></span>
                 <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${badge.cls}">${escapeHtml(badge.label)}</span>
               </div>
-              <div class="advisory-inline"><div class="advisory-cell ${auto.cls}"><small>الاسترشادية (تلقائية)</small><strong>${auto.label}</strong><small>${auto.note}</small></div><div><small class="block text-xs text-slate-600 mb-1">الرسمية (يدوية)</small><div class="flex items-center gap-1">
+              <div class="advisory-inline"><div class="advisory-cell ${auto.cls}"><small>الاسترشادية (تلقائية)</small><strong>${fair.score==null?"بلا تقدير استرشادي":auto.label}</strong><small>${fair.score==null?"":auto.note}</small></div><div><small class="block text-xs text-slate-600 mb-1">الرسمية (يدوية)</small><div class="flex items-center gap-1">
                 ${[1,2,3,4,5].map(n => `
                   <button type="button" onclick="setScore('${c.id}', ${n})" ${activeAnalysis||isLocalArchived(r)?'disabled':''} class="w-8 h-8 rounded-lg text-xs font-extrabold ${sc === n ? 'bg-emerald-700 text-white' : 'bg-slate-100 text-slate-700'}">${n}</button>
                 `).join('')}
               </div></div></div>
             </div>
+            ${advisoryHelp(r,c,ai,fair)}
             <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div class="flex flex-wrap gap-2">
                 ${evs.map((ev, i) => `
@@ -6015,7 +6061,7 @@
           ${r.advisoryQueue?'<div class="w-full bg-slate-700 rounded-lg p-2" role="status">'+escapeHtml(queueLabel(r))+' • '+(r.advisoryQueue.completed||0)+' من '+(r.advisoryQueue.total||0)+(r.advisoryQueue.newGrades!=null?' • درجات مضافة: '+r.advisoryQueue.newGrades:'')+' <button class="underline" onclick="refreshDurableQueue(true)">تحديث</button></div>':''}
           ${durableStatus&&state.activeTab==='eval'?'<p class="w-full" role="status">'+escapeHtml(durableStatus)+'</p>':''}
           ${activeAnalysis?'<div class="w-full"><p id="analysisProgress" role="status" class="mb-1"></p><div class="h-2 rounded bg-slate-700"><div id="analysisBar" class="h-2 rounded bg-emerald-400" style="width:0%"></div></div></div>':''}
-          <div class="advisory-overview w-full" id="advisoryResultPanel"><div class="advisory-overview-title"><strong>الدرجات الاسترشادية التلقائية</strong><span>قُرئ شاهد واحد على الأقل في ${reportNumber(analyzedLevels.length)} من ١١ عنصرًا • ${reportNumber(ratedIds.size)} تقديرات • عناصر مقروءة بلا تقدير ${reportNumber(analyzedLevels.filter(c=>displayAdvisory(r,currentAnalysis(r,c),c)?.score==null).length)}</span></div>${pendingCount?`<label class="advisory-filter"><input type="checkbox">عرض العناصر بلا تقدير فقط (${reportNumber(pendingCount)})</label>`:""}<div class="advisory-grid">${TEACHER_CRITERIA.map(c=>{const x=autoAdvisoryState(r,c);return `<div class="advisory-cell ${x.cls}${ratedIds.has(c.id)?" is-rated":""}"><small>${escapeHtml(c.title)}</small><strong>${x.label}</strong><small>${x.note}</small></div>`;}).join('')}</div><p>${(useLegacyAdvisory(r)||useVersionFive(r)||useVersionSix(r)||useVersionSeven(r)||useVersionEight(r))?'تم حفظ منهجية الاسترشاد السابقة لهذا التقرير الموقّع أو المعتمد؛ لا يعاد احتسابه حفاظًا على النسخة السابقة.':'يحتسب المجموع من التقديرات المدعومة فقط. تبقى الدرجات الرسمية مستقلة.'}</p></div>
+          <div class="advisory-overview w-full" id="advisoryResultPanel"><div class="advisory-overview-title"><strong>الدرجات الاسترشادية التلقائية</strong><span>قُرئ شاهد واحد على الأقل في ${reportNumber(analyzedLevels.length)} من ١١ عنصرًا • ${reportNumber(ratedIds.size)} تقديرات • عناصر مقروءة بلا تقدير ${reportNumber(analyzedLevels.filter(c=>displayAdvisory(r,currentAnalysis(r,c),c)?.score==null).length)}</span></div>${pendingCount?`<label class="advisory-filter"><input type="checkbox">عرض العناصر بلا تقدير فقط (${reportNumber(pendingCount)})</label>`:""}<div class="advisory-grid">${TEACHER_CRITERIA.map(c=>{const x=autoAdvisoryState(r,c),a=currentAnalysis(r,c),help=ratedIds.has(c.id)?'':advisoryHelp(r,c,a,fairnessAudit(r,a,c,null));return `<div class="advisory-cell ${x.cls}${help?" needs-help":" is-rated"}"><small>${escapeHtml(c.title)}</small>${help?'<strong>بلا تقدير استرشادي</strong>'+help:'<strong>'+x.label+'</strong><small>'+x.note+'</small>'}</div>`;}).join('')}</div><p>${(useLegacyAdvisory(r)||useVersionFive(r)||useVersionSix(r)||useVersionSeven(r)||useVersionEight(r))?'تم حفظ منهجية الاسترشاد السابقة لهذا التقرير الموقّع أو المعتمد؛ لا يعاد احتسابه حفاظًا على النسخة السابقة.':'يحتسب المجموع من التقديرات المدعومة فقط. تبقى الدرجات الرسمية مستقلة.'}</p></div>
           <div class="w-full text-slate-200">مؤشر سند التحليل = 90 × نسبة الشروط المدعومة × نسبة القراءة البصرية، بحد أقصى 60 عند الاعتماد على شاهد واحد. ليس احتمال صحة الدرجة.</div><div class="font-bold">🧾 ورقة التحقق البصري (A4): عناصر قُرئ لها شاهد واحد على الأقل ${analyzedLevels.length} من ${TEACHER_CRITERIA.length}</div>
           <div class="text-emerald-300">إجمالي الشواهد المصنّفة: ${Object.values(r.attachments || {}).reduce((acc, arr) => acc + (Array.isArray(arr) ? arr.length : 0), 0)} • بانتظار التصنيف: ${unmatchedList.length}</div>
         </div>
