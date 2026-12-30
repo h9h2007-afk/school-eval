@@ -3970,7 +3970,14 @@
       const files=await cached.pending;
       if(state.currentTeacher!==rec||state.cloud.token!==token)throw Error('تغير السجل أو الحساب أثناء فتح الشاهد.');
       const recovered=!object&&!id?(previewOnly?currentWaedPreviewOnly(item,rec,files):legacyMidyearWitness(item,rec,files)):null;
-      if(previewOnly&&!object&&!id&&!recovered)throw Error('لا توجد نسخة فريدة يمكن التحقق منها لهذا الاسم في العنصر نفسه. راجع الشواهد الحالية في واعد. بقي التحليل محفوظًا.');
+      if(previewOnly&&!object&&!id&&!recovered){
+        const owner=TEACHER_CRITERIA.find(c=>rec.attachments?.[c.id]?.includes(item));
+        const live=owner?files.filter(f=>matchWaedCriterionId(f)===owner.id&&waedMidyearObjectKey(getItemUrl(f))&&[f.teacherId,f.teacher_id].every(v=>!v||String(v)===teacherId)):[];
+        const same=f=>[f.title,f.name,f.fileName,f.file_name].some(n=>n&&String(n).trim().toLowerCase()===String(item.name).trim().toLowerCase());
+        const matches=live.filter(same);
+        const reason=matches.length>1?'يوجد أكثر من ملف بهذا الاسم.':matches.length?'بيانات الملف الحالي لا تطابق السجل المحفوظ.':files.some(same)?'يظهر الاسم في واعد خارج الملفات المتاحة لهذا العنصر.':'لم يظهر هذا الاسم في قائمة الملفات الحالية في واعد.';
+        throw Object.assign(Error(reason+' بقي السجل والتحليل محفوظين.'),{liveOptions:live.map((f,i)=>({name:String(f.title||f.name||f.fileName||f.file_name||('شاهد '+(i+1))),sourceUrl:getItemUrl(f),teacherId,fileGrant:f.fileGrant||'',mimeType:f.mimeType||f.mime_type||'',evidenceId:f.evidenceId||f.evidence_id||f.id||''}))});
+      }
       const matches=recovered?[recovered]:files.filter(f=>{
         const candidate=waedMidyearObjectKey(getItemUrl(f)),candidateId=String(f.evidenceId||f.id||'');
         return !!(candidate&&(object?candidate===object:id&&candidateId===id));
@@ -4123,7 +4130,7 @@
       } catch (err) {
         if(!current())return;
         const directUrl = (midyearWaedItem(item,selectedRecord)||item.origin)?'':getItemUrl(item);
-        if (openLink) openLink.href = directUrl || '#';
+        if (openLink) {if(directUrl)openLink.href=directUrl;else openLink.removeAttribute('href');}
         if (dlLink) dlLink.removeAttribute('href');
         if (body) {
           body.innerHTML = `
@@ -4135,11 +4142,25 @@
             </div>
           `;
         }
+        if(body&&Array.isArray(err.liveOptions)&&body.firstElementChild){
+          const panel=body.firstElementChild;
+          panel.style.cssText='max-height:100%;overflow:auto';
+          const title=document.createElement('p');title.className='font-bold text-sm mt-3';
+          title.textContent='ملفات العنصر الحالية في واعد · '+reportNumber(err.liveOptions.length)+' (معاينة فقط)';
+          panel.append(title);
+          err.liveOptions.forEach((f,i)=>{
+            const button=document.createElement('button');button.type='button';button.className='secondary-button';
+            button.style.cssText='display:block;width:100%;margin-top:6px;overflow-wrap:anywhere;white-space:normal';
+            button.textContent=reportNumber(i+1)+' · '+f.name;
+            button.onclick=()=>{if(current())void showEvidenceItemPreview(f,label+' · ملف حالي من واعد للعرض فقط')};
+            panel.append(button);
+          });
+        }
       }finally{clearTimeout(timer);if(previewController===controller)previewController=null;}
     }
     function retryEvidencePreview(){
       syncManualPreviewContext();
-      if(previewRetry)void showEvidenceItemPreview(previewRetry.item,previewRetry.label);
+      if(previewRetry){if(state.currentTeacher)midyearEvidenceLinkCache.delete(state.currentTeacher);void showEvidenceItemPreview(previewRetry.item,previewRetry.label);}
     }
 
     function openEvidencePreview(cid, idx) {
