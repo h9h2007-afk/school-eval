@@ -37,7 +37,7 @@
       "maxDuration": 60
     },
     "api/advisory-queue.js": {
-      "maxDuration": 60,
+      "maxDuration": 90,
       "experimentalTriggers": [
         {
           "type": "queue/v2beta",
@@ -53,3 +53,4 @@
     }
   }
 }
+

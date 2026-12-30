@@ -544,7 +544,7 @@
   <script src="/evidence-incremental.js?v=219"></script>
   <script>
     const STORAGE_KEY = 'school_eval_state_v2';
-    const BUILD_VERSION = 'v2.120.0-auto-evidence';
+    const BUILD_VERSION = 'v2.121.0-auto-recovery';
     const BUILD_REF_COMMIT = 'cloud-advisory-confirm-year';
 
     const TEACHER_CRITERIA = [
@@ -5469,7 +5469,7 @@
       const automatic=t.autoEvidence;
       if(automatic){
         const label=automatic.state==='estimating'&&automatic.queueState?({done:'اكتمل التقدير التلقائي',review:'التقدير يحتاج استكمالًا',waiting:'التقدير مؤجل تلقائيًا',running:'التقدير التلقائي جارٍ',queued:'التقدير في قائمة المهام',cancelled:'أوقف التقدير'}[automatic.queueState]):({reading:Date.now()-Date.parse(automatic.at)<120000?'قراءة الجديد جارية':'توقفت مهمة القراءة السابقة',queued:'استكمال الجديد في الخلفية',attention:'تعذرت قراءة شاهد جديد',done:'اكتملت متابعة الجديد'}[automatic.state]);
-        if(label)summary.push(label);
+        if(label)summary.push(label+(automatic.partial?' · تعذر شاهد أثناء الدورة':''));
       }
       const changes=waedInventoryChanges(d,t,p);
       if(changes?.length){
@@ -5549,6 +5549,18 @@
         name.classList.add('record-entry');name.append(identity,button);
       });
     }
+    let dailyInventoryBusy=false,dailyInventoryReport=null;
+    async function dailyInventoryAction(start){
+      const d=guidedDataset(),token=state.cloud.token;if(!d||dailyInventoryBusy||!batchScopeReady())return;
+      dailyInventoryBusy=true;paintEvidenceProgress();
+      try{
+        const result=await reviewCall(start?'start_daily_inventory':'automatic_inventory_status');
+        if(state.cloud.token!==token)return;
+        dailyInventoryReport={token,text:'السجلات المؤهلة للدورة '+reportNumber(result.eligible)+' من '+reportNumber(result.scopeSize)+' معلمًا ضمن الصلاحية. '+(start?'أُرسلت '+reportNumber(result.queued)+' مهمة للفحص اليومي؛ لا تتكرر المهمة نفسها في اليوم الواحد.':'تم الفحص التعريفي دون قراءة الملفات.')};
+        showToast(dailyInventoryReport.text,'success');
+      }catch(e){if(state.cloud.token===token)dailyInventoryReport={token,text:e.message||'تعذر فحص الدورة اليومية.'};}
+      finally{dailyInventoryBusy=false;if(state.cloud.token===token)paintEvidenceProgress();}
+    }
     function paintEvidenceProgress(){
       const host=document.getElementById('evidenceProgressHost'),d=guidedDataset();
       if(!host||state.activeTab!=='home'||!d)return;
@@ -5558,7 +5570,12 @@
       const checked=d.teachers.map(t=>waedInventoryChanges(d,t,p?.records?.[t.id])).filter(Boolean);
       const summary=document.createElement('p');summary.className='guided-caption';summary.setAttribute('role','status');
       summary.textContent='مطابقة مرفقات واعد بالسحابة · تمت المقارنة '+reportNumber(checked.length)+' من '+reportNumber(d.teachers.length)+' · اختلافات لدى '+reportNumber(checked.filter(x=>x.some(i=>!i.uncertain)).length)+' · هوية غير مؤكدة لدى '+reportNumber(checked.filter(x=>x.some(i=>i.uncertain)).length)+' · دون مقارنة '+reportNumber(d.teachers.length-checked.length)+' (يشمل من لا سجل له). الاستكمال يضيف بيانات الجديد فقط دون حذف أو تحليل.';
-      host.prepend(summary);
+      const controls=document.createElement('div');controls.className='guided-caption';controls.style.cssText='display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0';
+      for(const [start,label] of [[false,'جاهزية الدورة السحابية'],[true,'تشغيل الدورة اليومية الآن']]){
+        const b=document.createElement('button');b.type='button';b.className='secondary-button';b.textContent=label;b.disabled=dailyInventoryBusy;b.addEventListener('click',()=>void dailyInventoryAction(start));controls.appendChild(b);
+      }
+      const status=document.createElement('span');status.setAttribute('role','status');status.textContent=dailyInventoryBusy?'جارٍ الاتصال بالسحابة…':dailyInventoryReport?.token===state.cloud.token?dailyInventoryReport.text:'تعمل الدورة يوميًا؛ تقتصر القراءة على الجديد المؤهل.';controls.appendChild(status);
+      host.prepend(summary,controls);
       host.querySelectorAll('[data-progress-status]').forEach(el=>el.addEventListener('click',()=>{evidenceProgressFilter.status=el.dataset.progressStatus;paintEvidenceProgress();}));
       host.querySelectorAll('[data-progress-filter]').forEach(el=>el.addEventListener('change',()=>{evidenceProgressFilter[el.dataset.progressFilter]=el.value;evidenceProgressFilter.status='all';paintEvidenceProgress();}));
       host.querySelector('[data-progress-action="refresh"]')?.addEventListener('click',()=>void loadGuidedRoster(true));
@@ -6751,7 +6768,7 @@
     function reviewToday(){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());}
     function reviewDateAfter(d,n){const x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10);}
     async function reviewCall(action,extra={}){
-      const readOnly=['home_overview','leadership_dashboard','professional_dashboard','review_workspace','professional_learning','weekly_followup'].includes(action);
+      const readOnly=['automatic_inventory_status','home_overview','leadership_dashboard','professional_dashboard','review_workspace','professional_learning','weekly_followup'].includes(action);
       const r=await fetch('/api/cloud',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+(state.cloud.token||'')},body:JSON.stringify({action,...extra}),...(readOnly&&typeof AbortSignal.timeout==='function'?{signal:AbortSignal.timeout(65000)}:{})});
       const d=await r.json();if(!r.ok||!d.ok)throw Object.assign(Error(d.error||'تعذر إتمام الإجراء السحابي.'),{status:r.status});return d;
     }

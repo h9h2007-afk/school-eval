@@ -8,7 +8,7 @@ import openaiBudget from '../lib/openai-budget.cjs';
 import scope from '../lib/leadership-scope.cjs';
 import {getEnvConfig,sbFetch} from './cloud.js';
 import {runProvider} from './gemini.js';
-export const maxDuration=60;
+export const maxDuration=90;
 let blockedUntil=0,blockedQuota=false;
 async function provider(body,rubricSynthesis=true){
  if(blockedUntil>Date.now())return {status:blockedQuota?429:503,quota:blockedQuota};
@@ -26,7 +26,7 @@ export default new QueueClient().handleNodeCallback(async message=>{
  if(!cfg.supabaseUrl||!cfg.serviceKey)throw Error('advisory queue storage unavailable');
  if(message?.kind==='auto-evidence'){
   const result=await automaticEvidence.consume({message,query:(path,options)=>sbFetch(cfg,path,options),roster:()=>scope.readRoster(),send:(payload,idempotencyKey)=>new QueueClient().send(durable.TOPIC,payload,{idempotencyKey,retentionSeconds:259200}),provider});
-  console.info('automatic-evidence',JSON.stringify({state:result.state}));return;
+  console.info('automatic-evidence',JSON.stringify({state:result.state}));if(result.retryAfter)throw Object.assign(Error('automatic evidence retry scheduled'),{retryAfter:result.retryAfter});return;
  }
  const budget=openaiBudget.make((path,options)=>sbFetch(cfg,path,options)),available=(await budget.status())?.available===true;
  const result=await durable.consume({message,query:(path,options)=>sbFetch(cfg,path,options),roster:()=>scope.readRoster(),provider,paidProvider:async selected=>{const result=await fallback.callOpenAI(selected,{budget});console.info('openai-advisory',JSON.stringify({status:result.status,usage:result.usage||null}));return result;},paidReady:q=>available&&fallback.configured()&&q.paidConsent?.keyTag===fallback.keyTag(cfg.sessionSecret)});

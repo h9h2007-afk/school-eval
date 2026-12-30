@@ -29,7 +29,7 @@ test('automatic pipeline downloads only new file once and queues affected criter
  assert.deepEqual(f.downloads,[fresh.sourceUrl]);assert.equal(f.requests.length,1);
  assert.equal(f.row.record_json.aiAnalyses[cid].results[0].summary,'قراءة سابقة مؤكدة');
  assert.equal(f.row.record_json.aiAnalyses[cid].results[1].ok,true);assert.equal(f.row.record_json.scores[cid],4);
- assert.equal((await auto.consume({...f.args,message})).state,'duplicate');assert.equal(f.requests.length,1);
+ assert.equal((await auto.consume({...f.args,message})).state,'recovered_next');assert.equal(f.requests.length,1);
  assert.equal((await auto.consume({...f.args,message:f.sent[0]})).state,'estimating');
  assert.deepEqual(Object.keys(f.row.record_json.advisoryQueue.sources),[cid]);assert.equal(f.requests.length,1);
  assert.equal(f.row.workflow_status,'draft');
@@ -46,4 +46,31 @@ test('signed record, conflicting evidence and duplicates are excluded',async()=>
  assert.equal(f.downloads.length,0);
  const r={...f.row.record_json,attachments:{[cid]:[{...fresh,sourceUrl:fresh.sourceUrl.split('?')[0],revision:'1'}]},aiAnalyses:{}};
  assert.equal(auto.nextFile(r,{[cid]:[{...fresh,revision:'2'}]},origin),null);
+});
+test('lost next-message publication is repaired on delivery replay without rereading',async()=>{
+ const f=fixture(),message={kind:'auto-evidence',recordId:'r',day:'2026-12-30',step:0};
+ await assert.rejects(auto.consume({...f.args,message,send:async()=>{throw Error('delivery uncertain')}}));
+ assert.equal(f.requests.length,1);assert.equal(f.row.record_json.aiAnalyses[cid].results[1].ok,true);
+ assert.equal((await auto.consume({...f.args,message})).state,'recovered_next');assert.equal(f.requests.length,1);
+ const next=f.sent[0];
+ await assert.rejects(auto.consume({...f.args,message:next,send:async()=>{throw Error('delivery uncertain')}}));
+ const id=f.row.record_json.advisoryQueue.id;
+ assert.equal((await auto.consume({...f.args,message:next})).state,'recovered_estimate');
+ assert.equal(f.sent.at(-1).jobId,id);assert.equal(f.requests.length,1);
+});
+test('scope-specific metadata inspection never queues or downloads and excludes unassigned records',async()=>{
+ const f=fixture();const denied=new Set(['different']);
+ assert.deepEqual(await auto.scan({query:f.args.query,snapshot,allowed:denied,inspect:true,day:'2026-12-30'}),{eligible:0,checked:0,scheduled:'2026-12-30'});
+ assert.equal(await auto.scan({query:f.args.query,snapshot,allowed:denied,send:f.args.send}),0);
+ assert.equal((await auto.scan({query:f.args.query,snapshot,allowed:new Set([teacher]),inspect:true})).eligible,1);
+ assert.equal(f.sent.length,0);assert.equal(f.downloads.length,0);
+});
+test('failure after a successful new reading still schedules synthesis, never a second file read',async()=>{
+ const f=fixture(),message={kind:'auto-evidence',recordId:'r',day:'2026-12-30',step:0};
+ const first=await auto.consume({...f.args,message});assert.equal(first.state,'queued');
+ const r=f.row.record_json;r.autoEvidence.finalizeOnly=true;r.autoEvidence.lastStatus=429;
+ const replay=await auto.consume({...f.args,message});assert.equal(replay.state,'recovered_next');assert.equal(f.sent.at(-1).finalizeOnly,true);
+ const downloads=f.downloads.length;
+ const result=await auto.consume({...f.args,message:f.sent.at(-1),fetcher:async()=>{throw Error('manifest should not be needed')}});
+ assert.equal(result.state,'estimating');assert.equal(f.downloads.length,downloads);assert.equal(f.row.record_json.autoEvidence.partial,true);
 });

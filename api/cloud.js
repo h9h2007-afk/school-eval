@@ -578,6 +578,15 @@ export default async function handler(req, res) {
   const isPrincipal = session.role === 'principal';
 
   try {
+    if(action==='automatic_inventory_status'||action==='start_daily_inventory'){
+      const snapshot=await specialtySnapshot(cfg,session.role),allowed=teacherScopeIds(snapshot,session.role);
+      const query=(path,options)=>sbFetch(cfg,path,options);
+      const report=await automaticEvidence.scan({query,snapshot,allowed,inspect:true});
+      if(action==='automatic_inventory_status')return res.status(200).json({ok:true,...report,scopeSize:allowed.size,scheduleConfigured:!!process.env.CRON_SECRET});
+      if(process.env.VERCEL_ENV!=='production')return res.status(503).json({ok:false,error:'تتاح الدورة اليومية في بيئة الإنتاج فقط.'});
+      const queued=await automaticEvidence.scan({query,snapshot,allowed,role:session.role,send:(message,idempotencyKey)=>new QueueClient().send(durable.TOPIC,message,{idempotencyKey,retentionSeconds:259200})});
+      return res.status(200).json({ok:true,...report,scopeSize:allowed.size,queued});
+    }
     if(action==='run_background_advisory'){
       const snapshot=await specialtySnapshot(cfg,session.role);
       const stats=await background.runBackground({query:(path,options)=>sbFetch(cfg,path,options),snapshot,scope:teacherScopeIds(snapshot,session.role)});
@@ -856,7 +865,6 @@ export default async function handler(req, res) {
       if(scope)assertTeacherScope(scope,incoming.waedTeacherId);
       else assertTeacherScope(teacherScopeIds(await readRoster(),session.role),incoming.waedTeacherId);
       const existing=await getRow(incoming.id);
-      if(automaticEvidence.running(existing?.record_json))return res.status(409).json({ok:false,error:'التحليل التلقائي جارٍ؛ انتظر تحديث السجل.'});
       if(automaticEvidence.running(existing?.record_json))return res.status(409).json({ok:false,error:'التحليل التلقائي جارٍ؛ انتظر تحديث السجل.'});
       if(!incoming.academicYear&&incoming.stage==='midyear'){
         // Legacy local records may predate academicYear. Verify the current
