@@ -5024,7 +5024,7 @@
     }
     function scheduleAdvisoryCloud(){
       if(typeof navigator==='undefined'||!batchScopeReady())return;
-      clearTimeout(advisoryCloudTimer);advisoryCloudTimer=setTimeout(()=>{if(prioritizeReview()||draftSyncRunning||activeAnalysis||advisoryCloudRunning||durableBusy){scheduleAdvisoryCloud();return;}void syncAllAdvisoryCloud();},500);
+      clearTimeout(advisoryCloudTimer);advisoryCloudTimer=setTimeout(()=>{if((state.activeTab==='home'&&guidedBusy&&performance.now()<15000)||prioritizeReview()||draftSyncRunning||activeAnalysis||advisoryCloudRunning||durableBusy){scheduleAdvisoryCloud();return;}void syncAllAdvisoryCloud();},500);
     }
     function reconcileCachedBatch(){
       if(activeAnalysis||!batchScopeReady())return;
@@ -6104,7 +6104,10 @@
         guidedBusy=false;guidedRequest=null;
         if(tab===state.activeTab&&key===guidedScope())renderGuidedView();
         if(guard()&&success&&home&&guidedDataset()){
-          const d=guidedDataset();void loadEvidenceProgress(d,forceProgress);
+          const d=guidedDataset();
+          const startProgress=()=>{if(guard()&&guidedDataset()===d)void loadEvidenceProgress(d,forceProgress)};
+          if(!forceProgress&&homePreviews.size)Promise.race([Promise.allSettled([...homePreviews.values()].map(j=>j.result)),new Promise(done=>setTimeout(done,3500))]).then(startProgress);
+          else startProgress();
           if(!combined){void loadNotificationGrowth(d);void loadReviewWorkspace(d);void loadDailyLearning(d);void loadWeeklyLog(d);}
         }
       }}
@@ -6304,7 +6307,7 @@
       batch.pending=(early||reviewCall('review_starters')).then(({starters})=>{
         if(!valid())return;
         for(const item of starters||[]){
-          const x=historyQueue(item.entries)[0],file=x?.preview;
+          const x=item.first||historyQueue(item.entries||[])[0],file=x?.preview;
           if(!file||file.teacherId!==item.teacher||!batchRecordInScope({waedTeacherId:item.teacher})||
              !/^[a-f0-9]{64}$/.test(x.digest)||file.sizeBytes>16*1024*1024||!waedMidyearObjectKey(item.url)||
              waedMidyearObjectKey(item.url)!==waedMidyearObjectKey(getItemUrl(file)))continue;
@@ -6352,8 +6355,12 @@
         if(!batch||batch.scope!==scope)return null;
         await batch.pending;
         const item=batch.files.get(teacherId);
-        return valid()&&item&&item.recordId===rec.id&&item.count===t.reviewLegacy&&academicYearKey(item.year)===year&&
-          (!t.inventoryVersion||Number(t.inventoryVersion)===item.version)?item:null;
+        job.source=item?'تصريح مبكر':'طلب مستقل';
+        const first=snapshot&&historyQueue(snapshot)[0];
+        const matches=item?.first&&first?item.first.version===first.version&&item.first.digest===first.digest&&item.first.cid===first.cid&&item.first.name===first.name:
+          item&&item.count===t.reviewLegacy&&(!t.inventoryVersion||Number(t.inventoryVersion)===item.version);
+        if(!matches)job.source='طلب مستقل';
+        return valid()&&matches&&item.recordId===rec.id&&academicYearKey(item.year)===year?item:null;
       })();
       job.manifest=starter.then(item=>item||!valid()?null:evidenceManifestRequest('get_teacher_evidence',teacherId,token,valid).then(p=>{
         if(!valid()||String(p.teacher?.id)!==teacherId||academicYearKey(p.academicYear)!==year||!Array.isArray(p.items))return null;
@@ -6365,7 +6372,7 @@
       job.history=Promise.race([incoming,(async()=>{
         if(snapshot)return snapshot;
         const item=await starter;
-        if(item)return item.entries;
+        if(item?.entries)return item.entries;
         const entries=[];
         for(let offset=0;valid();offset+=5){
           const result=await reviewCall('waed_reading_history',{teacherId,academicYear,recordId:rec.id,offset});
@@ -6566,7 +6573,7 @@
         $('.wr-notes').scrollTop=0;dlg.scrollTop=0;
         try{
           if(warm)progress('جارٍ عرض الشاهد التالي…');
-          const wasReady=warm?.ready||pre?.ready;
+          const wasReady=warm?.ready||pre?.ready,sourceJob=pre;
           const live=fromName&&pre?.valid()&&pre.recordId===r.id&&(pre.liveEntries||await pre.history);
           let cacheInfo='';
           try{cacheInfo=sessionStorage.getItem(reviewCachePrefix+r.id)?'نسخة مؤقتة متوفرة':'دون نسخة مؤقتة'}catch{}
@@ -6595,7 +6602,7 @@
           url=URL.createObjectURL(new Blob([bytes],{type}));
           const el=document.createElement(pdf?'iframe':'img');el.title=x.name;el.alt=x.name;
           el.onload=()=>{if(current()&&previewReviewFile(r,x)){ready=true;
-            $('[data-speed]').textContent=(fromName?'من الضغط على اسم المعلم · ':'')+(cached?.tabPreview?'معاينة مشفّرة':cached?(wasReady?'محمّل مسبقًا':'اكتمل أثناء الانتقال'):'تحميل مباشر')+' · '+Math.round(performance.now()-start)+' مللي ثانية'+(freshReviewTest?' · اختبار تنزيل جديد':'')+(fromName&&!cached?.tabPreview?' · '+cacheInfo+' · '+Math.round(bytes.length/1024)+' ك.ب'+(cached?.parts?' · أجزاء التنزيل '+cached.parts+' · زمن النقل '+Math.round(cached.download)+' مللي ثانية':''):'');
+            $('[data-speed]').textContent=(fromName?'من الضغط على اسم المعلم · ':'')+(cached?.tabPreview?'معاينة مشفّرة':cached?(wasReady?'محمّل مسبقًا':'اكتمل أثناء الانتقال'):'تحميل مباشر')+' · '+Math.round(performance.now()-start)+' مللي ثانية'+(freshReviewTest?' · اختبار تنزيل جديد · '+(sourceJob?.source||'تحميل مباشر'):'')+(fromName&&!cached?.tabPreview?' · '+cacheInfo+' · '+Math.round(bytes.length/1024)+' ك.ب'+(cached?.parts?' · أجزاء التنزيل '+cached.parts+' · زمن النقل '+Math.round(cached.download)+' مللي ثانية':''):'');
             status.textContent=reviewMessage(x);controls();painted();if(!staging)prepareNext()}};
           el.onerror=()=>{if(current())fail(Error('تعذر عرض الملف.'),draw)};
           el.src=url;media.append(el);
@@ -8167,7 +8174,7 @@
     syncTopSummary();
     renderActiveTab();
     if(guidedView())void loadGuidedRoster();
-    window.addEventListener('online',scheduleTeacherGradeSave);scheduleTeacherGradeSave();window.addEventListener('online',scheduleAdvisoryCloud);window.addEventListener('online',()=>scheduleDirectoryRefresh(50));window.addEventListener('focus',()=>{if(Date.now()-directoryCheckedAt>300000)scheduleDirectoryRefresh(50);});scheduleDirectoryRefresh(50);scheduleAdvisoryCloud();
+    window.addEventListener('online',scheduleTeacherGradeSave);scheduleTeacherGradeSave();window.addEventListener('online',scheduleAdvisoryCloud);window.addEventListener('online',()=>scheduleDirectoryRefresh(50));window.addEventListener('focus',()=>{if(Date.now()-directoryCheckedAt>300000)scheduleDirectoryRefresh(50);});scheduleDirectoryRefresh(state.activeTab==='home'&&batchScopeReady()?8000:50);scheduleAdvisoryCloud();
   </script>
 </body>
 </html>
