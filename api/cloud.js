@@ -346,10 +346,11 @@ async function reviewCover(original){
     return out.toBuffer('image/jpeg',78);
   }finally{await task.destroy()}
 }
-async function makeReviewPreview(url,digest,prior){
+async function makeReviewPreview(url,digest,prior,storageTag){
   if(!/^[a-f0-9]{64}$/.test(digest))return null;
   const start=Date.now();
-  const reusable=prior?.original===digest&&/^"[a-f0-9]{32}(-[0-9]+)?"$/i.test(prior.tag)&&crypto.createHash('sha256').update(Buffer.from(prior.base64,'base64')).digest('hex')===prior.hash;
+  const reusable=(!storageTag||prior?.tag===JSON.stringify(storageTag))&&prior?.original===digest&&/^"[a-f0-9]{32}(-[0-9]+)?"$/i.test(prior.tag)&&crypto.createHash('sha256').update(Buffer.from(prior.base64,'base64')).digest('hex')===prior.hash;
+  if(reusable&&typeof storageTag==='string'&&prior.tag==='"'+storageTag+'"')return prior;
   const resp=await fetch(url,{headers:reusable?{'If-None-Match':prior.tag}:{},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(9000)});
   const tag=resp.headers.get('etag');
   if(reusable&&(resp.status===304||(resp.status===200&&tag===prior.tag))){
@@ -781,7 +782,7 @@ export default async function handler(req, res) {
           const previous=await saved;
           const imageMs=Date.now()-begin;
           let fileMs;
-          const rendering=body.light===true?makeReviewPreview(url,first.digest,previous).catch(()=>null).finally(()=>{fileMs=Date.now()-begin-imageMs}):null;
+          const rendering=body.light===true?makeReviewPreview(url,first.digest,previous,data.previewOnly===true?data.storageTag:null).catch(()=>null).finally(()=>{fileMs=Date.now()-begin-imageMs}):null;
           if(target){
             const live=await roster;
             if(!live||normalizeYear(live.year)!==year||!teacherScopeIds(live,session.role).has(teacher))return null;
