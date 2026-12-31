@@ -682,7 +682,7 @@ export default async function handler(req, res) {
           if(links.length!==1)return null;
           const url=links[0],grant=leadershipScope.fileGrant(url,teacher,session.role);
           if(!leadershipScope.verifyFileGrant(url,teacher,session.role,grant))return null;
-          return {teacher,recordId:row.id,year:snapshot.year,version:row.version,count:queue.length,entries,url};
+          return {teacher,recordId:row.id,year:snapshot.year,version:row.version,count:queue.length,first,url};
         })().catch(()=>null));
         if(jobs.length===4)break;
       }
