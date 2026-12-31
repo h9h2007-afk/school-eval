@@ -330,6 +330,9 @@ export async function sbFetch(cfg, path, options = {}) {
   return data;
 }
 
+// Never retain evidence bytes. Only reuse an existing grant for the exact
+// authenticated session and immutable version after a fresh scope check.
+const reviewLinks=new Map();
 function archiveEntries(history,row,teacher){
   return history.map(v=>({at:v.captured_at,readings:leadershipScope.CRITERIA.flatMap(([cid,title])=>(v.archived[cid]?.analysis?.results||[]).flatMap((x,i)=>{
           if(!x?.ok)return [];
@@ -673,6 +676,12 @@ export default async function handler(req, res) {
         if(!queue.length)continue;
         jobs.push((async()=>{
           const first=queue[0],path=first.preview.sourceUrl;
+          const grantKey=crypto.createHash('sha256').update(JSON.stringify([token,origin,session.role,teacher,year,row.id,row.version,first.cid,first.digest,path])).digest('hex');
+          const meta={teacher,recordId:row.id,year:snapshot.year,version:row.version,count:queue.length,first};
+          const prior=reviewLinks.get(grantKey);
+          if(prior&&prior.until>Date.now()&&leadershipScope.verifyFileGrant(prior.url,teacher,session.role,prior.grant)){
+            return {...meta,url:prior.url,reusedGrant:true};
+          }
           const response=await fetch(bridge,{method:'POST',headers:{'Content-Type':'application/json','x-sync-key':key},body:JSON.stringify({action:'get_teacher_evidence',teacherId:teacher,teacher_id:teacher,academicYear:snapshot.year}),signal:AbortSignal.timeout(8500)});
           if(!response.ok)return null;
           const data=await response.json();
@@ -682,7 +691,10 @@ export default async function handler(req, res) {
           if(links.length!==1)return null;
           const url=links[0],grant=leadershipScope.fileGrant(url,teacher,session.role);
           if(!leadershipScope.verifyFileGrant(url,teacher,session.role,grant))return null;
-          return {teacher,recordId:row.id,year:snapshot.year,version:row.version,count:queue.length,first,url};
+          for(const [k,v] of reviewLinks)if(v.until<=Date.now())reviewLinks.delete(k);
+          if(reviewLinks.size>=40)reviewLinks.delete(reviewLinks.keys().next().value);
+          reviewLinks.set(grantKey,{until:Date.now()+180000,url,grant});
+          return {...meta,url};
         })().catch(()=>null));
         if(jobs.length===4)break;
       }
