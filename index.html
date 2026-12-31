@@ -5930,7 +5930,7 @@
             const token=state.cloud.token,teacher=String(t.id),year=academicYearKey(d.academicYear);
             const started=event?.timeStamp>0&&event.timeStamp<=performance.now()?event.timeStamp:performance.now(),scopeOk=()=>state.cloud.token===token&&batchScopeReady()&&
               ((state.activeTab==='home'&&guidedDataset()===d)||(state.activeTab==='eval'&&state.currentTeacher?.waedTeacherId===teacher&&batchRecordInScope(state.currentTeacher)));
-            if(freshReviewTest){clearHomePreviews();startReviewBatch(teacher)}
+            if(freshReviewTest){clearHomePreviews();startReviewBatch(teacher,t.reviewArchive?.entries)}
             const pre=freshReviewTest?warmHomePreview(t,d,b):firstJob?.valid()?firstJob:null;
             const manifest=pre?.manifest||evidenceManifestRequest('get_teacher_evidence',teacher,token,scopeOk).then(p=>{
               if(!scopeOk()||!year||String(p.teacher?.id)!==teacher||academicYearKey(p.academicYear)!==year||!Array.isArray(p.items))return null;
@@ -6252,7 +6252,7 @@
       return {bytes,light:l.original,pdf:l.pdf,originalUrl:item.url,size:l.size};
     }
     let starterBatch=null;
-    function startReviewBatch(teacherId){
+    function startReviewBatch(teacherId,entries){
       if(freshReviewTest&&!teacherId)return;
       if(navigator.connection?.saveData||!batchScopeReady())return;
       const scope=guidedScope();
@@ -6261,7 +6261,7 @@
       const valid=()=>starterBatch===batch&&scope===guidedScope()&&batchScopeReady();
       setTimeout(()=>{if(starterBatch===batch)starterBatch=null;batch.controller.abort();batch.files.clear()},60000);
       const early=takeReviewStart?.(state.cloud.token);takeReviewStart=null;
-      batch.pending=(early||reviewCall('review_starters',{light:true,freshGrant:freshReviewTest,teacherId})).then(({starters})=>{
+      batch.pending=(early||reviewCall('review_starters',{light:true,freshGrant:freshReviewTest,teacherId,pathHint:entries&&waedMidyearObjectKey(historyQueue(entries)[0]?.preview?.sourceUrl).split('/sign/teacher-review-evidence/')[1]})).then(({starters})=>{
         if(!valid())return;
         batch.status=String(starters?.length??0);
         for(const item of starters||[]){
