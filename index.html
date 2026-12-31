@@ -4,6 +4,21 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>منصة تقييم الأداء الوظيفي — وزارة التعليم السعودية</title>
+  <script>
+    // Start the read-only, server-scoped lookup while UI assets are loading.
+    let takeReviewStart=(()=>{
+      try{
+        if(navigator.connection?.saveData||sessionStorage.getItem('review-start-v1'))return;
+        const cloud=JSON.parse(localStorage.getItem('school_eval_state_v2')||'{}').cloud;
+        if(!cloud?.token||!cloud.scopeValidated||!cloud.user)return;
+        const started=performance.now();
+        const pending=fetch('/api/cloud',{method:'POST',cache:'no-store',redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+cloud.token},body:JSON.stringify({action:'review_starters'}),signal:AbortSignal.timeout(18000)})
+          .then(res=>res.ok?res.json():null).catch(()=>null);
+        setTimeout(()=>{takeReviewStart=null},25000);
+        return token=>token===cloud.token&&performance.now()-started<25000?pending:null;
+      }catch{}
+    })();
+  </script>
   <link rel="stylesheet" href="/ui-utilities.css">
   <style>
     :root{--navy:#1D2739;--blue:#4D7DB3;--green:#4BA46E;--teal:#3CB5B1;--ink:#27364a;--muted:#637287;--line:#dfe7ed;--paper:#fff;--canvas:#f4f7fa;--accent:#26745a;--radius:18px}
@@ -5898,6 +5913,14 @@
         const section=document.createElement('section');section.className='card mb-3 space-y-2';
         const title=document.createElement('strong');title.textContent='قراءات تاريخية مرشّحة للمراجعة · '+reportNumber(historic.reduce((n,t)=>n+t.reviewLegacy,0));
         section.append(title);
+        if(state.cloud.user?.role==='principal'){
+          const reset=document.createElement('button');
+          reset.className='secondary-button';reset.type='button';
+          reset.textContent='اختبار التنزيل الأول دون نسخة مؤقتة';
+          reset.title='مسح معاينات هذا التبويب فقط وإعادة تحميل الصفحة';
+          reset.onclick=()=>{if(activeAnalysis||teacherSaveRunning||reviewBusy||reviewPending||activeHistory)return showToast('انتظر اكتمال العملية الجارية.','warn');clearHomePreviews();location.reload();};
+          section.append(reset);
+        }
         for(const t of historic){
           const b=document.createElement('button');b.type='button';b.className='secondary-button w-full';b.textContent=t.name+' · '+reportNumber(t.reviewLegacy)+' في أرشيف القراءات';
           const firstJob=warmHomePreview(t,d,b);
@@ -6202,6 +6225,44 @@
         return started;
       }catch{}
     }
+    async function firstReviewDownload(url,valid,signal){
+      if(!valid()||signal.aborted||!waedMidyearObjectKey(url))return null;
+      const controller=new AbortController(),abort=()=>controller.abort();
+      signal.addEventListener('abort',abort,{once:true});
+      const timer=setTimeout(abort,12000),start=performance.now();
+      try{
+        const part=(a,b)=>fetch(url,{headers:{Range:'bytes='+a+'-'+b},cache:'no-store',priority:'high',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:controller.signal});
+        const chunk=256*1024,first=await part(0,chunk-1);
+        const mimeType=first.headers.get('content-type')||'';
+        if(!valid()||!first.ok||mimeType.includes('application/json'))return null;
+        if(first.status===200){
+          if(Number(first.headers.get('content-length'))>16777216)return null;
+          const bytes=new Uint8Array(await first.arrayBuffer());
+          return valid()&&bytes.length&&bytes.length<=16777216?{bytes,mimeType,parts:1,download:performance.now()-start}:null;
+        }
+        const header=first.headers.get('content-range')||'',m=/^bytes 0-(\d+)\/(\d+)$/.exec(header);
+        if(first.status!==206||!m)throw Error();
+        const total=Number(m[2]),end=Number(m[1]);
+        if(!total||total>16777216||end!==Math.min(total,chunk)-1)throw Error();
+        const bytes=new Uint8Array(total);
+        const read=async(res,a,b)=>{
+          if(!valid()||res.status!==206||res.headers.get('content-range')!=='bytes '+a+'-'+b+'/'+total)throw Error();
+          const buf=new Uint8Array(await res.arrayBuffer());
+          if(!valid()||buf.length!==b-a+1)throw Error();
+          bytes.set(buf,a);
+        };
+        const pending=[read(first,0,end)],step=Math.ceil((total-end-1)/4);
+        for(let a=end+1;a<total;a+=step){
+          const b=Math.min(total-1,a+step-1);
+          pending.push(part(a,b).then(res=>read(res,a,b)));
+        }
+        await Promise.all(pending);
+        return valid()?{bytes,mimeType,parts:pending.length,download:performance.now()-start}:null;
+      }catch{
+        abort();
+        return valid()&&!signal.aborted?fastPortfolioBytes(url,valid,signal):null;
+      }finally{clearTimeout(timer);signal.removeEventListener('abort',abort);abort();}
+    }
     let starterBatch=null;
     function startReviewBatch(){
       if(navigator.connection?.saveData||!batchScopeReady())return;
@@ -6210,7 +6271,8 @@
       const batch=starterBatch={scope,at:performance.now(),files:new Map(),controller:new AbortController()};
       const valid=()=>starterBatch===batch&&scope===guidedScope()&&batchScopeReady();
       setTimeout(()=>{if(starterBatch===batch)starterBatch=null;batch.controller.abort();batch.files.clear()},60000);
-      batch.pending=reviewCall('review_starters').then(({starters})=>{
+      const early=takeReviewStart?.(state.cloud.token);takeReviewStart=null;
+      batch.pending=(early||reviewCall('review_starters')).then(({starters})=>{
         if(!valid())return;
         for(const item of starters||[]){
           const x=historyQueue(item.entries)[0],file=x?.preview;
@@ -6218,7 +6280,7 @@
              !/^[a-f0-9]{64}$/.test(x.digest)||file.sizeBytes>16*1024*1024||!waedMidyearObjectKey(item.url)||
              waedMidyearObjectKey(item.url)!==waedMidyearObjectKey(getItemUrl(file)))continue;
           item.result=(async()=>{
-            const data=await fastPortfolioBytes(item.url,valid,batch.controller.signal);
+            const data=await firstReviewDownload(item.url,valid,batch.controller.signal);
             if(!valid()||!data||data.bytes.length>16*1024*1024)return null;
             await verifyWaedBytes(file,data.bytes);reviewMedia(data.bytes);
             return valid()?{data,x}:null;
@@ -6292,7 +6354,7 @@
           const f=files[mark.index],url=getItemUrl(f);
           if(!url||f.previewAuthorized!==url||!validFileGrantTime(f)||!waedMidyearObjectKey(url)||
             await reviewPathMark(url)!==mark.hash||!valid())return null;
-          return {url,data:fastPortfolioBytes(url,valid,controller.signal)};
+          return {url,data:firstReviewDownload(url,valid,controller.signal)};
         }catch{return null}
       });
       job.result=(async()=>{
@@ -6315,7 +6377,7 @@
         const links=matches[0].previewAuthorized===getItemUrl(fresh)?new Map([[1,getItemUrl(fresh)]]):await prepareFastPortfolioLinks(rec,[{id:1,file:fresh}],access,valid);
         if(!valid()||!links.has(1))return null;
         const early=await hinted;
-        const data=early?.url===links.get(1)?await early.data:await fastPortfolioBytes(links.get(1),valid,controller.signal);
+        const data=early?.url===links.get(1)?await early.data:await firstReviewDownload(links.get(1),valid,controller.signal);
         if(!valid()||!data||data.bytes.length>16*1024*1024)return null;
         await verifyWaedBytes(file,data.bytes);reviewMedia(data.bytes);
         if(!valid())return null;
@@ -6504,7 +6566,7 @@
           url=URL.createObjectURL(new Blob([bytes],{type}));
           const el=document.createElement(pdf?'iframe':'img');el.title=x.name;el.alt=x.name;
           el.onload=()=>{if(current()&&previewReviewFile(r,x)){ready=true;
-            $('[data-speed]').textContent=(fromName?'من الضغط على اسم المعلم · ':'')+(cached?.tabPreview?'معاينة مشفّرة':cached?(wasReady?'محمّل مسبقًا':'اكتمل أثناء الانتقال'):'تحميل مباشر')+' · '+Math.round(performance.now()-start)+' مللي ثانية'+(fromName&&!cached?.tabPreview?' · '+cacheInfo+' · '+Math.round(bytes.length/1024)+' ك.ب':'');
+            $('[data-speed]').textContent=(fromName?'من الضغط على اسم المعلم · ':'')+(cached?.tabPreview?'معاينة مشفّرة':cached?(wasReady?'محمّل مسبقًا':'اكتمل أثناء الانتقال'):'تحميل مباشر')+' · '+Math.round(performance.now()-start)+' مللي ثانية'+(fromName&&!cached?.tabPreview?' · '+cacheInfo+' · '+Math.round(bytes.length/1024)+' ك.ب'+(cached?.parts?' · أجزاء التنزيل '+cached.parts+' · زمن النقل '+Math.round(cached.download)+' مللي ثانية':''):'');
             status.textContent=reviewMessage(x);controls();painted();if(!staging)prepareNext()}};
           el.onerror=()=>{if(current())fail(Error('تعذر عرض الملف.'),draw)};
           el.src=url;media.append(el);
