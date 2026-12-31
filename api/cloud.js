@@ -707,13 +707,23 @@ export default async function handler(req, res) {
     if(action==='review_starters'){
       const year=normalizeYear(academicYear());
       const target=isPrincipal&&typeof body.teacherId==='string'&&/^[a-f0-9-]{36}$/i.test(body.teacherId)?body.teacherId:'';
+      const bridge=String(process.env.WAED_BRIDGE_URL||'').trim(),key=String(process.env.WAED_SYNC_SECRET||'').trim();
+      const issue=async(teacher,previewPath)=>{
+        const started=Date.now();
+        const response=await fetch(bridge,{method:'POST',headers:{'Content-Type':'application/json','x-sync-key':key},body:JSON.stringify({action:'get_teacher_evidence',teacherId:teacher,teacher_id:teacher,academicYear:academicYear(),previewPath}),signal:AbortSignal.timeout(15000)});
+        const issueMs=Date.now()-started;
+        return {data:response.ok?await response.json():null,issueMs};
+      };
+      // The hint never selects a file for delivery. The live record and role remain authoritative.
+      const hint=target&&body.light===true&&typeof body.pathHint==='string'&&body.pathHint.length<=2048?body.pathHint:'';
+      const pending=hint&&bridge&&key?issue(target,hint).catch(()=>null):null;
       const roster=readRoster().catch(()=>null);
       const [snapshot,rows,history]=await Promise.all([
         target?{year:academicYear()}:roster,
         sbFetch(cfg,'eval_records?stage=eq.midyear'+(target?'&record_json->>waedTeacherId=eq.'+target:'')+'&select=id,stage,model_key,workflow_status,version,record_json&limit=500'),
         sbFetch(cfg,'eval_evidence_history?year_key=eq.'+encodeURIComponent(year)+(target?'&teacher_id=eq.'+target:'')+'&select=record_id,teacher_id,captured_at,archived,storage_matches,record_version&order=record_version.desc&limit=500')
       ]);
-      const bridge=String(process.env.WAED_BRIDGE_URL||'').trim(),key=String(process.env.WAED_SYNC_SECRET||'').trim();
+
       if(!snapshot||!bridge||!key||!year||normalizeYear(snapshot.year)!==year||rows.length>=500||history.length>=500)return res.json({ok:true,starters:[]});
       const origin=new URL(bridge).origin,allowed=target?new Set([target]):teacherScopeIds(snapshot,session.role),jobs=[];
       for(const row of rows){
@@ -743,25 +753,26 @@ export default async function handler(req, res) {
           if(!previewPath||previewPath.length>2048)return null;
           const source_key=crypto.createHash('sha256').update(JSON.stringify([teacher,year,canonical,first.digest])).digest('hex');
           const saved=body.light===true?sbFetch(cfg,'eval_review_images?select=image&record_id=eq.'+encodeURIComponent(row.id)+'&source_key=eq.'+source_key).then(rows=>rows[0]?.image).catch(()=>null):null;
-          const started=Date.now();
-          const response=await fetch(bridge,{method:'POST',headers:{'Content-Type':'application/json','x-sync-key':key},body:JSON.stringify({action:'get_teacher_evidence',teacherId:teacher,teacher_id:teacher,academicYear:snapshot.year,previewPath}),signal:AbortSignal.timeout(15000)});
-          if(!response.ok)return null;
-          const issueMs=Date.now()-started;
-          if(target){
-            const live=await roster;
-            if(!live||normalizeYear(live.year)!==year||!teacherScopeIds(live,session.role).has(teacher))return null;
-          }
-          const data=await response.json();
+          const result=pending&&hint===previewPath?await pending:await issue(teacher,previewPath);
+          if(!result?.data)return null;
+          const {data,issueMs}=result;
           if(data.ok===false||data.error||data.success===false||String(data.teacher?.id)!==teacher||!Array.isArray(data.items)||data.academicYear!=null&&normalizeYear(data.academicYear)!==year)return null;
           const links=data.items.flatMap(i=>Array.isArray(i.files)?i.files:[]).map(f=>f.signedUrl||f.sourceUrl||f.url).filter(url=>object(url)&&object(url)===object(path));
           if(links.length!==1)return null;
           const url=links[0],grant=leadershipScope.fileGrant(url,teacher,session.role);
           if(!leadershipScope.verifyFileGrant(url,teacher,session.role,grant))return null;
+          if(!body.light){
           for(const [k,v] of reviewLinks)if(v.until<=Date.now())reviewLinks.delete(k);
           if(reviewLinks.size>=40)reviewLinks.delete(reviewLinks.keys().next().value);
           reviewLinks.set(grantKey,{until:Date.now()+180000,url,grant});
+          }
           const previous=await saved;
-          const light=body.light===true?await makeReviewPreview(url,first.digest,previous).catch(()=>null):null;
+          const rendering=body.light===true?makeReviewPreview(url,first.digest,previous).catch(()=>null):null;
+          if(target){
+            const live=await roster;
+            if(!live||normalizeYear(live.year)!==year||!teacherScopeIds(live,session.role).has(teacher))return null;
+          }
+          const light=await rendering;
           if(light?.base64&&light!==previous)await sbFetch(cfg,'eval_review_images',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({record_id:row.id,source_key,image:light})}).catch(()=>null);
           if(light?.changed)return null;
           return {...meta,url,light,single:data.previewOnly===true,issueMs};
