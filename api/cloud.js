@@ -658,14 +658,16 @@ export default async function handler(req, res) {
     }
     if(action==='review_starters'){
       const year=normalizeYear(academicYear());
+      const target=isPrincipal&&typeof body.teacherId==='string'&&/^[a-f0-9-]{36}$/i.test(body.teacherId)?body.teacherId:'';
+      const roster=readRoster().catch(()=>null);
       const [snapshot,rows,history]=await Promise.all([
-        readRoster(),
-        sbFetch(cfg,'eval_records?stage=eq.midyear&select=id,stage,model_key,workflow_status,version,record_json&limit=500'),
-        sbFetch(cfg,'eval_evidence_history?year_key=eq.'+encodeURIComponent(year)+'&select=record_id,teacher_id,captured_at,archived,storage_matches,record_version&order=record_version.desc&limit=500')
+        target?{year:academicYear()}:roster,
+        sbFetch(cfg,'eval_records?stage=eq.midyear'+(target?'&record_json->>waedTeacherId=eq.'+target:'')+'&select=id,stage,model_key,workflow_status,version,record_json&limit=500'),
+        sbFetch(cfg,'eval_evidence_history?year_key=eq.'+encodeURIComponent(year)+(target?'&teacher_id=eq.'+target:'')+'&select=record_id,teacher_id,captured_at,archived,storage_matches,record_version&order=record_version.desc&limit=500')
       ]);
       const bridge=String(process.env.WAED_BRIDGE_URL||'').trim(),key=String(process.env.WAED_SYNC_SECRET||'').trim();
-      if(!bridge||!key||!year||normalizeYear(snapshot.year)!==year||rows.length>=500||history.length>=500)return res.json({ok:true,starters:[]});
-      const origin=new URL(bridge).origin,allowed=teacherScopeIds(snapshot,session.role),jobs=[];
+      if(!snapshot||!bridge||!key||!year||normalizeYear(snapshot.year)!==year||rows.length>=500||history.length>=500)return res.json({ok:true,starters:[]});
+      const origin=new URL(bridge).origin,allowed=target?new Set([target]):teacherScopeIds(snapshot,session.role),jobs=[];
       for(const row of rows){
         const teacher=getRecordTeacher(row);
         if(body.teacherId&&body.teacherId!==teacher)continue;
@@ -680,7 +682,7 @@ export default async function handler(req, res) {
           const grantKey=crypto.createHash('sha256').update(JSON.stringify([token,origin,session.role,teacher,year,row.id,row.version,first.cid,first.digest,path])).digest('hex');
           const meta={teacher,recordId:row.id,year:snapshot.year,version:row.version,count:queue.length,first};
           const forceNew=body.freshGrant===true&&isPrincipal;
-          const prior=!forceNew&&reviewLinks.get(grantKey);
+          const prior=!target&&!forceNew&&reviewLinks.get(grantKey);
           if(prior&&prior.until>Date.now()&&leadershipScope.verifyFileGrant(prior.url,teacher,session.role,prior.grant)){
             return {...meta,url:prior.url,reusedGrant:true};
           }
@@ -692,6 +694,11 @@ export default async function handler(req, res) {
           const started=Date.now();
           const response=await fetch(bridge,{method:'POST',headers:{'Content-Type':'application/json','x-sync-key':key},body:JSON.stringify({action:'get_teacher_evidence',teacherId:teacher,teacher_id:teacher,academicYear:snapshot.year,previewPath}),signal:AbortSignal.timeout(15000)});
           if(!response.ok)return null;
+          const issueMs=Date.now()-started;
+          if(target){
+            const live=await roster;
+            if(!live||normalizeYear(live.year)!==year||!teacherScopeIds(live,session.role).has(teacher))return null;
+          }
           const data=await response.json();
           if(data.ok===false||data.error||data.success===false||String(data.teacher?.id)!==teacher||!Array.isArray(data.items)||data.academicYear!=null&&normalizeYear(data.academicYear)!==year)return null;
           const links=data.items.flatMap(i=>Array.isArray(i.files)?i.files:[]).map(f=>f.signedUrl||f.sourceUrl||f.url).filter(url=>object(url)&&object(url)===object(path));
@@ -701,7 +708,7 @@ export default async function handler(req, res) {
           for(const [k,v] of reviewLinks)if(v.until<=Date.now())reviewLinks.delete(k);
           if(reviewLinks.size>=40)reviewLinks.delete(reviewLinks.keys().next().value);
           reviewLinks.set(grantKey,{until:Date.now()+180000,url,grant});
-          return {...meta,url,single:data.previewOnly===true,issueMs:Date.now()-started};
+          return {...meta,url,single:data.previewOnly===true,issueMs};
         })().catch(()=>null));
         if(jobs.length===4)break;
       }
