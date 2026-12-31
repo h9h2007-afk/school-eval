@@ -694,7 +694,7 @@ export default async function handler(req, res) {
       const overview=await homeOverview.load(query,snapshot,session);
       try{
         const rows=await query('eval_records?stage=eq.midyear&select=id,stage,model_key,workflow_status,version,record_json&limit=500');
-        const histories=await query('eval_evidence_history?year_key=eq.'+normalizeYear(snapshot.year)+'&select=record_id,teacher_id,archived,storage_matches,record_version&order=record_version.desc&limit=500');
+        const histories=await query('eval_evidence_history?year_key=eq.'+normalizeYear(snapshot.year)+'&select=record_id,teacher_id,captured_at,archived,storage_matches,record_version&order=record_version.desc&limit=500');
         if(rows.length<500)for(const t of overview.leadership.teachers){
           const matches=rows.filter(row=>getRecordTeacher(row)===t.id&&normalizeYear(row.record_json.academicYear)===normalizeYear(snapshot.year));
           if(matches.length!==1||!teacherScopeIds(snapshot,session.role).has(t.id))continue;
@@ -702,10 +702,14 @@ export default async function handler(req, res) {
           t.reviewFirst=automaticEvidence.reviewPriority(row,snapshot,session.role);
           if(draftSync.canEdit(row)){
             t.reviewLegacy=0;
-            for(const h of histories.filter(h=>h.record_id===row.id&&h.teacher_id===t.id&&h.record_version<row.version)){
+            const selected=histories.filter(h=>h.record_id===row.id&&h.teacher_id===t.id&&h.record_version<row.version);
+            for(const h of selected){
               for(const [cid,notes] of Object.entries(h.storage_matches||{}))for(const i of Object.keys(notes)){
                 if(automaticEvidence.legacyMatch(row.record_json,h,cid,Number(i)).canReview)t.reviewLegacy++;
               }
+            }
+            if(t.reviewLegacy&&histories.length<500&&rows.filter(r=>getRecordTeacher(r)===t.id&&(!normalizeYear(r.record_json.academicYear)||normalizeYear(r.record_json.academicYear)===normalizeYear(snapshot.year))).length===1){
+              t.reviewArchive={recordId:row.id,version:row.version,entries:archiveEntries(selected,row,t.id)};
             }
           }
         }
