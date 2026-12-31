@@ -13,7 +13,7 @@
     }catch{return false}})();
     let takeReviewStart=(()=>{
       try{
-        if(navigator.connection?.saveData)return;
+        if(freshReviewTest||navigator.connection?.saveData)return;
         const cloud=JSON.parse(localStorage.getItem('school_eval_state_v2')||'{}').cloud;
         if(!cloud?.token||!cloud.scopeValidated||!cloud.user)return;
         const started=performance.now();
@@ -5916,14 +5916,14 @@
         if(state.cloud.user?.role==='principal'){
           const reset=document.createElement('button');
           reset.className='secondary-button';reset.type='button';
-          reset.textContent='اختبار تنزيل جديد بتصريح جديد';
+          reset.textContent=freshReviewTest?'اختبار جديد · التجهيز المسبق معطّل':'اختبار دون تجهيز مسبق';
           reset.title='إعادة التحميل دون استخدام معاينات التبويب أو تصاريح سابقة';
           reset.onclick=()=>{if(activeAnalysis||teacherSaveRunning||reviewBusy||reviewPending||activeHistory)return showToast('انتظر اكتمال العملية الجارية.','warn');clearHomePreviews();sessionStorage.setItem('review-cold-once','1');location.reload();};
           section.append(reset);
         }
         for(const t of historic){
           const b=document.createElement('button');b.type='button';b.className='secondary-button w-full';b.textContent=t.name+' · '+reportNumber(t.reviewLegacy)+' في أرشيف القراءات';
-          const firstJob=warmHomePreview(t,d,b);
+          const firstJob=freshReviewTest?null:warmHomePreview(t,d,b);
           b.onclick=async(event)=>{
             if(guidedDataset()!==d||!batchScopeReady()||prioritizeReview()||activeAnalysis)return;
             reviewPending=true;
@@ -5932,7 +5932,8 @@
             const started=event?.timeStamp>0&&event.timeStamp<=performance.now()?event.timeStamp:performance.now(),scopeOk=()=>state.cloud.token===token&&batchScopeReady()&&
               ((state.activeTab==='home'&&guidedDataset()===d)||(state.activeTab==='eval'&&state.currentTeacher?.waedTeacherId===teacher&&batchRecordInScope(state.currentTeacher)));
             // Overlap the read-only manifest request with the guarded record switch.
-            const pre=firstJob?.valid()?firstJob:null;
+            if(freshReviewTest){clearHomePreviews();startReviewBatch(teacher)}
+            const pre=freshReviewTest?warmHomePreview(t,d,b):firstJob?.valid()?firstJob:null;
             const manifest=pre?.manifest||evidenceManifestRequest('get_teacher_evidence',teacher,token,scopeOk).then(p=>{
               if(!scopeOk()||!year||String(p.teacher?.id)!==teacher||academicYearKey(p.academicYear)!==year||!Array.isArray(p.items))return null;
               return extractWaedEvidenceItems(p);
@@ -6221,56 +6222,23 @@
       signal.addEventListener('abort',abort,{once:true});
       const timer=setTimeout(abort,12000),start=performance.now();
       try{
-        const part=(a,b)=>fetch(url,{headers:{Range:'bytes='+a+'-'+b},cache:'no-store',priority:'high',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:controller.signal});
-        const chunk=256*1024,first=await part(0,chunk-1);
+        const first=await fetch(url,{cache:'no-store',priority:'high',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:controller.signal});
         const mimeType=first.headers.get('content-type')||'';
-        if(!valid()||!first.ok||mimeType.includes('application/json'))return null;
-        if(first.status===200){
-          if(Number(first.headers.get('content-length'))>16777216)return null;
-          const bytes=new Uint8Array(await first.arrayBuffer());
-          return valid()&&bytes.length&&bytes.length<=16777216?{bytes,mimeType,parts:1,download:performance.now()-start}:null;
+        if(!valid()||first.status!==200||mimeType.includes('application/json')||Number(first.headers.get('content-length'))>16777216)throw Error();
+        const reader=first.body.getReader(),parts=[];
+        let length=0;
+        for(;;){
+          const {done,value}=await reader.read();
+          if(done)break;
+          length+=value.length;
+          if(!valid()||length>16777216){abort();return null}
+          parts.push(value);
         }
-        const header=first.headers.get('content-range')||'',m=/^bytes 0-(\d+)\/(\d+)$/.exec(header);
-        if(first.status===206&&!header){
-          // Content-Range may not be exposed cross-origin. The expected size
-          // bounds each slice; only a full SHA-256 match can reach the viewer.
-          const length=Number(expected);
-          const bounds=Number.isSafeInteger(length)&&length>chunk&&length<=16777216;
-          const list=[first.arrayBuffer()];
-          const stride=bounds?Math.ceil((length-chunk)/4):0;
-          for(let a=chunk;a<(bounds?length:chunk+1);a+=stride||1){
-            const b=bounds?Math.min(length-1,a+stride-1):'';
-            list.push(part(a,b).then(async res=>{
-              if(!valid()||res.status!==206)throw Error();
-              const buf=await res.arrayBuffer();
-              if(bounds&&buf.byteLength!==b-a+1)throw Error();
-              return buf;
-            }));
-          }
-          const blocks=await Promise.all(list);
-          const n=blocks.reduce((n,b)=>n+b.byteLength,0);
-          if(!valid()||blocks[0].byteLength!==chunk||n>16777216||bounds&&n!==length)throw Error();
-          const bytes=new Uint8Array(n);
-          let pos=0;for(const block of blocks){bytes.set(new Uint8Array(block),pos);pos+=block.byteLength;}
-          return {bytes,mimeType,parts:blocks.length,download:performance.now()-start};
-        }
-        if(first.status!==206||!m)throw Error();
-        const total=Number(m[2]),end=Number(m[1]);
-        if(!total||total>16777216||end!==Math.min(total,chunk)-1)throw Error();
-        const bytes=new Uint8Array(total);
-        const read=async(res,a,b)=>{
-          if(!valid()||res.status!==206||res.headers.get('content-range')!=='bytes '+a+'-'+b+'/'+total)throw Error();
-          const buf=new Uint8Array(await res.arrayBuffer());
-          if(!valid()||buf.length!==b-a+1)throw Error();
-          bytes.set(buf,a);
-        };
-        const pending=[read(first,0,end)],step=Math.ceil((total-end-1)/4);
-        for(let a=end+1;a<total;a+=step){
-          const b=Math.min(total-1,a+step-1);
-          pending.push(part(a,b).then(res=>read(res,a,b)));
-        }
-        await Promise.all(pending);
-        return valid()?{bytes,mimeType,parts:pending.length,download:performance.now()-start}:null;
+        if(!length||!valid())return null;
+        const bytes=new Uint8Array(length);
+        let offset=0;
+        for(const part of parts){bytes.set(part,offset);offset+=part.length}
+        return {bytes,mimeType,parts:1,download:performance.now()-start};
       }catch{
         abort();
         const data=valid()&&!signal.aborted?await fastPortfolioBytes(url,valid,signal):null;
@@ -6278,7 +6246,8 @@
       }finally{clearTimeout(timer);signal.removeEventListener('abort',abort);abort();}
     }
     let starterBatch=null;
-    function startReviewBatch(){
+    function startReviewBatch(teacherId){
+      if(freshReviewTest&&!teacherId)return;
       if(navigator.connection?.saveData||!batchScopeReady())return;
       const scope=guidedScope();
       if(starterBatch?.scope===scope&&performance.now()-starterBatch.at<30000)return;
@@ -6286,7 +6255,7 @@
       const valid=()=>starterBatch===batch&&scope===guidedScope()&&batchScopeReady();
       setTimeout(()=>{if(starterBatch===batch)starterBatch=null;batch.controller.abort();batch.files.clear()},60000);
       const early=takeReviewStart?.(state.cloud.token);takeReviewStart=null;
-      batch.pending=(early||reviewCall('review_starters',{freshGrant:freshReviewTest})).then(({starters})=>{
+      batch.pending=(early||reviewCall('review_starters',{freshGrant:freshReviewTest,teacherId})).then(({starters})=>{
         if(!valid())return;
         batch.status=String(starters?.length??0);
         for(const item of starters||[]){
@@ -6586,7 +6555,7 @@
           url=URL.createObjectURL(new Blob([bytes],{type}));
           const el=document.createElement(pdf?'iframe':'img');el.title=x.name;el.alt=x.name;
           el.onload=()=>{if(current()&&previewReviewFile(r,x)){ready=true;
-            $('[data-speed]').textContent=(fromName?'من الضغط على اسم المعلم · ':'')+(cached?.tabPreview?'معاينة مشفّرة':cached?(wasReady?'محمّل مسبقًا':'اكتمل أثناء الانتقال'):'تحميل مباشر')+' · '+Math.round(performance.now()-start)+' مللي ثانية'+(freshReviewTest?' · اختبار تنزيل جديد · '+(sourceJob?.source||'تحميل مباشر'):'')+(fromName&&!cached?.tabPreview?' · '+cacheInfo+' · '+Math.round(bytes.length/1024)+' ك.ب'+(cached?.parts?' · أجزاء التنزيل '+cached.parts+' · زمن النقل '+Math.round(cached.download)+' مللي ثانية':''):'');
+            $('[data-speed]').textContent=(fromName?'من الضغط على اسم المعلم · ':'')+(cached?.tabPreview?'معاينة مشفّرة':cached?(wasReady?'محمّل مسبقًا':'اكتمل أثناء الانتقال'):'تحميل مباشر')+' · '+Math.round(performance.now()-start)+' مللي ثانية'+(freshReviewTest?' · بدء عند النقر · '+(sourceJob?.source||'تحميل مباشر'):'')+(fromName&&!cached?.tabPreview?' · '+cacheInfo+' · '+Math.round(bytes.length/1024)+' ك.ب'+(cached?.parts?' · أجزاء التنزيل '+cached.parts+' · زمن النقل '+Math.round(cached.download)+' مللي ثانية':''):'');
             status.textContent=reviewMessage(x);controls();painted();if(!staging)prepareNext()}};
           el.onerror=()=>{if(current())fail(Error('تعذر عرض الملف.'),draw)};
           el.src=url;media.append(el);
