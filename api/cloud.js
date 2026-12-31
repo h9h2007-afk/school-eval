@@ -676,7 +676,7 @@ export default async function handler(req, res) {
           const response=await fetch(bridge,{method:'POST',headers:{'Content-Type':'application/json','x-sync-key':key},body:JSON.stringify({action:'get_teacher_evidence',teacherId:teacher,teacher_id:teacher,academicYear:snapshot.year}),signal:AbortSignal.timeout(8500)});
           if(!response.ok)return null;
           const data=await response.json();
-          if(!data.ok||String(data.teacher?.id)!==teacher||!Array.isArray(data.items)||data.academicYear!=null&&normalizeYear(data.academicYear)!==year)return null;
+          if(data.ok===false||data.error||data.success===false||String(data.teacher?.id)!==teacher||!Array.isArray(data.items)||data.academicYear!=null&&normalizeYear(data.academicYear)!==year)return null;
           const object=url=>{try{const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&u.origin===origin&&u.pathname.startsWith('/storage/v1/object/sign/teacher-review-evidence/')?decodeURIComponent(u.pathname):null}catch{return null}};
           const links=data.items.flatMap(i=>Array.isArray(i.files)?i.files:[]).map(f=>f.signedUrl||f.sourceUrl||f.url).filter(url=>object(url)&&object(url)===object(path));
           if(links.length!==1)return null;
