@@ -330,6 +330,13 @@ export async function sbFetch(cfg, path, options = {}) {
   return data;
 }
 
+function archiveEntries(history,row,teacher){
+  return history.map(v=>({at:v.captured_at,readings:leadershipScope.CRITERIA.flatMap(([cid,title])=>(v.archived[cid]?.analysis?.results||[]).flatMap((x,i)=>{
+          if(!x?.ok)return [];
+          const m=automaticEvidence.legacyMatch(row.record_json,v,cid,i);
+          return [{title,name:x.name,summary:x.summary,label:m.label,...(m.canReview&&draftSync.canEdit(row)?{cid,i,version:row.version,archive:v.record_version,digest:m.file.digest,preview:{teacherId:teacher,name:x.name,digest:m.file.digest,sourceUrl:m.file.sourceUrl,evidenceId:m.file.evidenceId,mimeType:m.file.mimeType,sizeBytes:m.file.sizeBytes,revision:m.file.revision,storagePath:m.file.storagePath}}:{})}];
+        }))}));
+}
 async function specialtySnapshot(cfg,role){
   return specialties.load((path,options)=>sbFetch(cfg,path,options),await readRoster(),role);
 }
@@ -646,6 +653,41 @@ export default async function handler(req, res) {
       const history=await teacherHistory.load((path,options)=>sbFetch(cfg,path,options),snapshot,session.role,String(body.teacherId||''),today);
       return res.status(200).json({ok:true,...history});
     }
+    if(action==='review_starters'){
+      const year=normalizeYear(academicYear());
+      const [snapshot,rows,history]=await Promise.all([
+        readRoster(),
+        sbFetch(cfg,'eval_records?stage=eq.midyear&select=id,stage,model_key,workflow_status,version,record_json&limit=500'),
+        sbFetch(cfg,'eval_evidence_history?year_key=eq.'+encodeURIComponent(year)+'&select=record_id,teacher_id,captured_at,archived,storage_matches,record_version&order=record_version.desc&limit=500')
+      ]);
+      const bridge=String(process.env.WAED_BRIDGE_URL||'').trim(),key=String(process.env.WAED_SYNC_SECRET||'').trim();
+      if(!bridge||!key||!year||normalizeYear(snapshot.year)!==year||rows.length>=500||history.length>=500)return res.json({ok:true,starters:[]});
+      const origin=new URL(bridge).origin,allowed=teacherScopeIds(snapshot,session.role),jobs=[];
+      for(const row of rows){
+        const teacher=getRecordTeacher(row);
+        if(!allowed.has(teacher)||!draftSync.canEdit(row)||normalizeYear(row.record_json.academicYear)!==year)continue;
+        if(rows.filter(r=>getRecordTeacher(r)===teacher&&(!normalizeYear(r.record_json.academicYear)||normalizeYear(r.record_json.academicYear)===year)).length!==1)continue;
+        const selected=history.filter(h=>h.record_id===row.id&&h.teacher_id===teacher&&h.record_version<row.version);
+        const entries=archiveEntries(selected,row,teacher);
+        const queue=entries.flatMap(e=>e.readings).filter(x=>x.cid);
+        if(!queue.length)continue;
+        jobs.push((async()=>{
+          const first=queue[0],path=first.preview.sourceUrl;
+          const response=await fetch(bridge,{method:'POST',headers:{'Content-Type':'application/json','x-sync-key':key},body:JSON.stringify({action:'get_teacher_evidence',teacherId:teacher,teacher_id:teacher,academicYear:snapshot.year}),signal:AbortSignal.timeout(8500)});
+          if(!response.ok)return null;
+          const data=await response.json();
+          if(!data.ok||String(data.teacher?.id)!==teacher||!Array.isArray(data.items)||data.academicYear!=null&&normalizeYear(data.academicYear)!==year)return null;
+          const object=url=>{try{const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&u.origin===origin&&u.pathname.startsWith('/storage/v1/object/sign/teacher-review-evidence/')?decodeURIComponent(u.pathname):null}catch{return null}};
+          const links=data.items.flatMap(i=>Array.isArray(i.files)?i.files:[]).map(f=>f.signedUrl||f.sourceUrl||f.url).filter(url=>object(url)&&object(url)===object(path));
+          if(links.length!==1)return null;
+          const url=links[0],grant=leadershipScope.fileGrant(url,teacher,session.role);
+          if(!leadershipScope.verifyFileGrant(url,teacher,session.role,grant))return null;
+          return {teacher,recordId:row.id,year:snapshot.year,version:row.version,count:queue.length,entries,url};
+        })().catch(()=>null));
+        if(jobs.length===4)break;
+      }
+      return res.json({ok:true,starters:(await Promise.all(jobs)).filter(Boolean)});
+    }
     if(action==='home_overview'){
       const snapshot=await specialtySnapshot(cfg,session.role);
       const query=(path,options={})=>sbFetch(cfg,path,{...options,signal:AbortSignal.timeout(path.startsWith('eval_records')?20000:12000)});
@@ -723,11 +765,7 @@ export default async function handler(req, res) {
       if(action==='waed_reading_history'){
         const start=Number.isSafeInteger(body.offset)&&body.offset>=0?body.offset:0;
         const history=await query('eval_evidence_history?record_id=eq.'+encodeURIComponent(row.id)+'&teacher_id=eq.'+encodeURIComponent(teacher)+'&year_key=eq.'+encodeURIComponent(year)+'&record_version=lt.'+row.version+'&order=record_version.desc&select=captured_at,record_version,archived,storage_matches&limit=6&offset='+start);
-        const entries=history.slice(0,5).map(v=>({at:v.captured_at,readings:leadershipScope.CRITERIA.flatMap(([cid,title])=>(v.archived[cid]?.analysis?.results||[]).flatMap((x,i)=>{
-          if(!x?.ok)return [];
-          const m=automaticEvidence.legacyMatch(row.record_json,v,cid,i);
-          return [{title,name:x.name,summary:x.summary,label:m.label,...(m.canReview&&draftSync.canEdit(row)?{cid,i,version:row.version,archive:v.record_version,digest:m.file.digest,preview:{teacherId:teacher,name:x.name,digest:m.file.digest,sourceUrl:m.file.sourceUrl,evidenceId:m.file.evidenceId,mimeType:m.file.mimeType,sizeBytes:m.file.sizeBytes,revision:m.file.revision,storagePath:m.file.storagePath}}:{})}];
-        }))}));
+        const entries=archiveEntries(history.slice(0,5),row,teacher);
         return res.json({ok:true,entries,more:history.length>5});
       }
       if(process.env.VERCEL_ENV!=='production'||await parentIsArchived(row))return fail('السجل مؤرشف أو خارج بيئة التشغيل.');
