@@ -17,7 +17,7 @@
         const cloud=JSON.parse(localStorage.getItem('school_eval_state_v2')||'{}').cloud;
         if(!cloud?.token||!cloud.scopeValidated||!cloud.user)return;
         const started=performance.now();
-        const pending=fetch('/api/cloud',{method:'POST',cache:'no-store',redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+cloud.token},body:JSON.stringify({action:'review_starters',freshGrant:freshReviewTest}),signal:AbortSignal.timeout(18000)})
+        const pending=fetch('/api/cloud',{method:'POST',cache:'no-store',redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+cloud.token},body:JSON.stringify({action:'review_starters',light:true,freshGrant:freshReviewTest}),signal:AbortSignal.timeout(18000)})
           .then(res=>res.ok?res.json():null).catch(()=>null);
         setTimeout(()=>{takeReviewStart=null},25000);
         return token=>token===cloud.token&&performance.now()-started<25000?pending:null;
@@ -6190,7 +6190,7 @@
     }
     async function rememberFirst(scope,teacher,year,id,x,data,allowed){
       try{
-        if(freshReviewTest||!allowed()||data.bytes.length>3000000)return;
+        if(data.light||freshReviewTest||!allowed()||data.bytes.length>3000000)return;
         purgeReviewBytes();
         const at=Date.now(),iv=crypto.getRandomValues(new Uint8Array(12));
         const {key,additionalData}=await reviewCipher(scope,teacher,year,id,x,at);
@@ -6245,6 +6245,14 @@
         return data?{...data,parts:1,download:performance.now()-start}:null;
       }finally{clearTimeout(timer);signal.removeEventListener('abort',abort);abort();}
     }
+    async function smallReview(item,file){
+      const l=item?.light;
+      if(!l||l.original!==file.digest||!/^[a-f0-9]{64}$/.test(l.hash)||waedMidyearObjectKey(item.url)!==waedMidyearObjectKey(getItemUrl(file)))return null;
+      const bytes=decodeBase64ToBytes(l.base64);
+      await verifyWaedBytes({digest:l.hash},bytes);
+      if(reviewMedia(bytes)!=='image/jpeg')return null;
+      return {bytes,light:l.original,originalUrl:item.url,size:l.size};
+    }
     let starterBatch=null;
     function startReviewBatch(teacherId){
       if(freshReviewTest&&!teacherId)return;
@@ -6255,7 +6263,7 @@
       const valid=()=>starterBatch===batch&&scope===guidedScope()&&batchScopeReady();
       setTimeout(()=>{if(starterBatch===batch)starterBatch=null;batch.controller.abort();batch.files.clear()},60000);
       const early=takeReviewStart?.(state.cloud.token);takeReviewStart=null;
-      batch.pending=(early||reviewCall('review_starters',{freshGrant:freshReviewTest,teacherId})).then(({starters})=>{
+      batch.pending=(early||reviewCall('review_starters',{light:true,freshGrant:freshReviewTest,teacherId})).then(({starters})=>{
         if(!valid())return;
         batch.status=String(starters?.length??0);
         for(const item of starters||[]){
@@ -6264,6 +6272,8 @@
              !/^[a-f0-9]{64}$/.test(x.digest)||file.sizeBytes>16*1024*1024||!waedMidyearObjectKey(item.url)||
              waedMidyearObjectKey(item.url)!==waedMidyearObjectKey(getItemUrl(file)))continue;
           item.result=(async()=>{
+            const small=await smallReview(item,file);
+            if(small&&valid())return {data:small,x};
             const data=await firstReviewDownload(item.url,valid,batch.controller.signal,file.sizeBytes);
             if(!valid()||!data||data.bytes.length>16*1024*1024)return null;
             await verifyWaedBytes(file,data.bytes);reviewMedia(data.bytes);
@@ -6420,7 +6430,7 @@
       const dlg=document.createElement('dialog');
       dlg.className='waed-review';dlg.dir='rtl';dlg.setAttribute('aria-label','مراجعة القراءات المؤرشفة');
       dlg.innerHTML=`<header><strong></strong><button data-close>إغلاق</button></header>
-        <div class="wr-grid"><section><b>الشاهد الحالي من واعد</b><div class="wr-media"></div></section>
+        <div class="wr-grid"><section><b>الشاهد الحالي من واعد</b> <button data-full hidden>عرض الأصل كامل الدقة</button><div class="wr-media"></div></section>
         <section class="wr-notes"><b>القراءة المؤرشفة</b><h3></h3><small></small><p></p>
         <label><input type="checkbox" disabled> قارنت الشاهد بالقراءة وتحققت من تطابقهما</label>
         <div role="status" aria-live="polite"></div><small data-preload></small><small style="display:block;color:#526779" data-speed></small><button data-retry hidden>إعادة المحاولة</button>
@@ -6442,6 +6452,13 @@
       }
       async function preview(file,signal,report=()=>{}){
         const allowed=()=>valid()&&!signal.aborted;
+        const x=queue.find(q=>q.digest===file.digest);
+        if(x&&allowed()){
+          const result=await reviewCall('review_starters',{teacherId:r.waedTeacherId,light:true,reading:{cid:x.cid,digest:x.digest,version:x.version}}).catch(()=>null);
+          const item=result?.starters?.find(t=>t.recordId===r.id&&t.teacher===r.waedTeacherId);
+          const small=await smallReview(item,file);
+          if(small&&allowed())return small;
+        }
         if(!grants||performance.now()-grants.at>60000){
           const tasks=queue.map(x=>previewReviewFile(r,x)).filter(Boolean).map(item=>({id:item,file:item}));
           grants={at:performance.now(),links:prepareFastPortfolioLinks(r,tasks,access,valid)};
@@ -6467,7 +6484,7 @@
       function prepareNext(){
         discardAhead();
         const item=queue[pos+1];
-        if(!item||!valid()||!ready||busy||window.navigator?.connection?.saveData)return;
+        if(freshReviewTest||!item||!valid()||!ready||busy||window.navigator?.connection?.saveData)return;
         const file=previewReviewFile(r,item);
         if(!file||file.sizeBytes>16*1024*1024)return;
         const job={item,file,digest:file.digest,controller:new AbortController()};
@@ -6476,7 +6493,7 @@
         job.result=(async()=>{
           const data=await preview(file,job.controller.signal);
           if(!valid()||job.controller.signal.aborted||previewReviewFile(r,item)!==file||file.digest!==job.digest)return null;
-          await verifyWaedBytes(file,data.bytes);
+          if(!data.light)await verifyWaedBytes(file,data.bytes);
           reviewMedia(data.bytes);
           if(ahead===job&&valid()){job.ready=true;hint.textContent='الشاهد التالي جاهز'}
           return data;
@@ -6485,7 +6502,8 @@
           return data;
         });
       }
-      const clear=()=>{epoch++;controller?.abort();media.replaceChildren();if(url)URL.revokeObjectURL(url);url=null;ready=false;box.checked=false;box.disabled=save.disabled=true;retry.hidden=true;};
+      const full=$('[data-full]');
+      const clear=()=>{full.hidden=true;full.onclick=null;epoch++;controller?.abort();media.replaceChildren();if(url)URL.revokeObjectURL(url);url=null;ready=false;box.checked=false;box.disabled=save.disabled=true;retry.hidden=true;};
       const close=()=>{painted();if(staging)reviewOpenTicket++;pre?.cancel();cancelLinks();discardAhead();clear();dlg.close();dlg.remove();activeHistory=null};
       activeHistory={valid,close,painted:paint,finishOpening(){if(staging)close()},attach(rec){
         if(!valid()||rec.id!==r.id||rec.waedTeacherId!==r.waedTeacherId||yearKey(rec)!==yearKey(r))return close();
@@ -6548,16 +6566,35 @@
             pre=null;
           }
           if(!current())return;
-          const {bytes}=cached||await preview(file,controller.signal,progress);
-          await verifyWaedBytes(file,bytes);
+          const shown=cached||await preview(file,controller.signal,progress),{bytes}=shown;
+          if(!shown.light)await verifyWaedBytes(file,bytes);
+          else if(shown.light!==file.digest||shown.light!==x.digest)throw Error('تغيّرت البصمة');
           if(!current())return;
           const type=reviewMedia(bytes),pdf=type==='application/pdf';
           url=URL.createObjectURL(new Blob([bytes],{type}));
           const el=document.createElement(pdf?'iframe':'img');el.title=x.name;el.alt=x.name;
           el.onload=()=>{if(current()&&previewReviewFile(r,x)){ready=true;
-            $('[data-speed]').textContent=(fromName?'من الضغط على اسم المعلم · ':'')+(cached?.tabPreview?'معاينة مشفّرة':cached?(wasReady?'محمّل مسبقًا':'اكتمل أثناء الانتقال'):'تحميل مباشر')+' · '+Math.round(performance.now()-start)+' مللي ثانية'+(freshReviewTest?' · بدء عند النقر · '+(sourceJob?.source||'تحميل مباشر'):'')+(fromName&&!cached?.tabPreview?' · '+cacheInfo+' · '+Math.round(bytes.length/1024)+' ك.ب'+(cached?.parts?' · أجزاء التنزيل '+cached.parts+' · زمن النقل '+Math.round(cached.download)+' مللي ثانية':''):'');
+            $('[data-speed]').textContent=(fromName?'من الضغط على اسم المعلم · ':'')+(shown.light?'معاينة خفيفة · الأصل '+Math.round(shown.size/1024)+' ك.ب':cached?.tabPreview?'معاينة مشفّرة':cached?(wasReady?'محمّل مسبقًا':'اكتمل أثناء الانتقال'):'تحميل مباشر')+' · '+Math.round(performance.now()-start)+' مللي ثانية'+(freshReviewTest?' · بدء عند النقر · '+(sourceJob?.source||'تحميل مباشر'):'')+(fromName&&!cached?.tabPreview?' · '+cacheInfo+' · '+Math.round(bytes.length/1024)+' ك.ب'+(cached?.parts?' · أجزاء التنزيل '+cached.parts+' · زمن النقل '+Math.round(cached.download)+' مللي ثانية':''):'');
             status.textContent=reviewMessage(x);controls();painted();if(!staging)prepareNext()}};
           el.onerror=()=>{if(current())fail(Error('تعذر عرض الملف.'),draw)};
+          if(shown.light){
+            full.hidden=false;full.disabled=false;full.textContent='عرض الأصل كامل الدقة';
+            full.onclick=async()=>{
+              full.disabled=true;full.textContent='جارٍ تحميل الأصل…';
+              try{
+                const raw=await firstReviewDownload(shown.originalUrl,current,controller.signal,file.sizeBytes);
+                if(!raw||!current())throw Error();
+                await verifyWaedBytes(file,raw.bytes);
+                if(!current())return;
+                const original=URL.createObjectURL(new Blob([raw.bytes],{type:reviewMedia(raw.bytes)}));
+                const img=new Image();img.src=original;img.alt=x.name;
+                try{await img.decode();if(!current())return;
+                  URL.revokeObjectURL(url);url=original;media.replaceChildren(img);
+                  full.hidden=true;status.textContent='الأصل كامل الدقة · '+reviewMessage(x);
+                }finally{if(original!==url)URL.revokeObjectURL(original)}
+              }catch{if(current()){full.disabled=false;full.textContent='إعادة فتح الأصل';status.textContent='تعذر التحقق من الأصل. أعد فتح المراجعة.';ready=false;controls()}}
+            };
+          }
           el.src=url;media.append(el);
         }catch(e){if(current()){cancelLinks();midyearEvidenceLinkCache.delete(r);fail(e,draw)}}
       }
