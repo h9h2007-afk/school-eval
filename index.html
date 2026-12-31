@@ -4437,6 +4437,7 @@
         const remote=new Map((data.records||[]).map(r=>[r.id,r]));
         for(const r of batchRecords(true)){
           if(!guard()||activeAnalysis)break;
+          if(!manual&&prioritizeReview()){scheduleDraftSync();return;}
           const cloud=remote.get(r.id);
           if(!cloud||!r.waedTeacherId||!r.academicYear||cloud.waedTeacherId!==r.waedTeacherId||academicYearKey(cloud.academicYear)!==academicYearKey(r.academicYear))continue;
           if(!editableDraft(r)||!editableDraft(cloud)){locked++;continue;}
@@ -4461,7 +4462,7 @@
     }
     function scheduleDraftSync(){
       if(!batchScopeReady()||!document.getElementById('reportModal'))return;
-      clearTimeout(draftSyncTimer);draftSyncTimer=setTimeout(()=>{if(teacherSaveRunning||activeAnalysis||advisoryCloudRunning||draftSyncRunning||!document.getElementById('reportModal')?.classList.contains('hidden')){scheduleDraftSync();return;}void syncDraftScoresAndSubjects(false);},1200);
+      clearTimeout(draftSyncTimer);draftSyncTimer=setTimeout(()=>{if(prioritizeReview()||teacherSaveRunning||activeAnalysis||advisoryCloudRunning||draftSyncRunning||!document.getElementById('reportModal')?.classList.contains('hidden')){scheduleDraftSync();return;}void syncDraftScoresAndSubjects(false);},1200);
     }
     function resolveDraftGradeConflict(id,cid,choice){
       const r=batchRecords(true).find(x=>x.id===id),f=r?.draftScoreSyncConflicts?.find(x=>x.id===cid);
@@ -4953,7 +4954,11 @@
         if(!persistLocal())throw Error('تعذر الحفظ المحلي؛ لم تُرسل النتائج');
         for(const r of batchRecords(true)){
           if(!current()||activeAnalysis)break;
+          if(prioritizeReview()){scheduleAdvisoryCloud();return;}
           const payload=cloudAdvisoryPayload(r,true);if(!payload)continue;
+          // Compare the exact upload projection against the authenticated pull.
+          const peer=data.records?.find(x=>x.id===r.id&&x.waedTeacherId===r.waedTeacherId);
+          if(peer&&JSON.stringify(payload)===JSON.stringify(cloudAdvisoryPayload(peer,true))){saved++;continue;}
           try{
             const result=await request({action:'sync_advisory',record:payload});
             if(!current()||activeAnalysis)return;
@@ -4998,7 +5003,7 @@
     }
     function scheduleAdvisoryCloud(){
       if(typeof navigator==='undefined'||!batchScopeReady())return;
-      clearTimeout(advisoryCloudTimer);advisoryCloudTimer=setTimeout(()=>{if(activeAnalysis||advisoryCloudRunning||durableBusy){scheduleAdvisoryCloud();return;}void syncAllAdvisoryCloud();},500);
+      clearTimeout(advisoryCloudTimer);advisoryCloudTimer=setTimeout(()=>{if(prioritizeReview()||draftSyncRunning||activeAnalysis||advisoryCloudRunning||durableBusy){scheduleAdvisoryCloud();return;}void syncAllAdvisoryCloud();},500);
     }
     function reconcileCachedBatch(){
       if(activeAnalysis||!batchScopeReady())return;
@@ -5889,10 +5894,12 @@
         section.append(title);
         for(const t of historic){
           const b=document.createElement('button');b.type='button';b.className='secondary-button w-full';b.textContent=t.name+' · '+reportNumber(t.reviewLegacy)+' في أرشيف القراءات';
-          b.onclick=async()=>{
-            if(guidedDataset()!==d||!batchScopeReady()||guidedOpening||activeAnalysis)return;
+          b.onclick=async(event)=>{
+            if(guidedDataset()!==d||!batchScopeReady()||prioritizeReview()||activeAnalysis)return;
+            reviewPending=true;
+            try{
             const token=state.cloud.token,teacher=String(t.id),year=academicYearKey(d.academicYear);
-            const started=performance.now(),scopeOk=()=>state.cloud.token===token&&batchScopeReady()&&
+            const started=event?.timeStamp>0&&event.timeStamp<=performance.now()?event.timeStamp:performance.now(),scopeOk=()=>state.cloud.token===token&&batchScopeReady()&&
               ((state.activeTab==='home'&&guidedDataset()===d)||(state.activeTab==='eval'&&state.currentTeacher?.waedTeacherId===teacher&&batchRecordInScope(state.currentTeacher)));
             // Overlap the read-only manifest request with the guarded record switch.
             const manifest=evidenceManifestRequest('get_teacher_evidence',teacher,token,scopeOk).then(p=>{
@@ -5914,8 +5921,10 @@
                 });
                 evidenceCacheEntry(midyearEvidenceLinkCache,rec,token,pending);
               }
-              document.querySelector('[data-history-open]')?.click();
+              const button=document.querySelector('[data-history-open]');
+              if(button)void showEvidenceHistory(button,started);
             }
+            }finally{reviewPending=false;}
           };
           section.append(b);
         }
@@ -6093,7 +6102,8 @@
       const matches=(r.attachments?.[x.cid]||[]).filter(f=>f.digest===x.digest&&f.name===x.name&&f.teacherId===r.waedTeacherId);
       return matches.length===1?matches[0]:null;
     }
-    let activeHistory=null,reviewOpenTicket=0;
+    let activeHistory=null,reviewOpenTicket=0,reviewPending=false;
+    function prioritizeReview(){return reviewPending||!!activeHistory||guidedOpening;}
     function reviewMedia(bytes){
       const signature=Array.from(bytes.slice(0,12),n=>n.toString(16).padStart(2,'0')).join('');
       if(signature.startsWith('255044462d'))return 'application/pdf';
@@ -6112,7 +6122,7 @@
         seen.add(key);return true;
       });
     }
-    async function showEvidenceHistory(btn){
+    async function showEvidenceHistory(btn,clickedAt){
       const r=state.currentTeacher,token=state.cloud.token;
       if(!token||!batchRecordInScope(r)||activeHistory)return;
       const dlg=document.createElement('dialog');
@@ -6130,7 +6140,7 @@
       const valid=()=>dlg.open&&state.currentTeacher===r&&state.cloud.token===token&&state.activeTab==='eval'&&batchRecordInScope(r);
       // A single, short-lived, session-bound preview. Navigation can adopt
       // the in-flight request; cancelling another pane never starts a second fetch.
-      const openedAt=performance.now(),access={controllers:new Set(),token};
+      const openedAt=clickedAt??performance.now(),access={controllers:new Set(),token};
       let grants=null,firstDraw=true;
       function cancelLinks(){
         for(const c of access.controllers)c.abort();
@@ -6197,7 +6207,7 @@
         retry.hidden=false;retry.onclick=again;
       }
       async function draw(){
-        const start=firstDraw?openedAt:performance.now();firstDraw=false;
+        const fromName=firstDraw&&clickedAt!=null,start=firstDraw?openedAt:performance.now();firstDraw=false;
         $('[data-speed]').textContent='';
         clear();controls();const id=epoch,x=queue[pos];
         const warm=x&&ahead&&ahead.item===x&&ahead.digest===x.digest&&matchingReviewFile(r,x)===ahead.file&&valid()?ahead:null;
@@ -6223,7 +6233,7 @@
           url=URL.createObjectURL(new Blob([bytes],{type}));
           const el=document.createElement(pdf?'iframe':'img');el.title=x.name;el.alt=x.name;
           el.onload=()=>{if(current()&&matchingReviewFile(r,x)){ready=true;
-            $('[data-speed]').textContent=(cached?(warm.ready?'محمّل مسبقًا':'اكتمل أثناء الانتقال'):'تحميل مباشر')+' · '+Math.round(performance.now()-start)+' مللي ثانية';
+            $('[data-speed]').textContent=(fromName?'من الضغط على اسم المعلم · ':'')+(cached?(warm.ready?'محمّل مسبقًا':'اكتمل أثناء الانتقال'):'تحميل مباشر')+' · '+Math.round(performance.now()-start)+' مللي ثانية';
             status.textContent='تطابقت بصمة الملف الحالي. تحقّق من نص القراءة قبل التأكيد.';controls();prepareNext()}};
           el.onerror=()=>{if(current())fail(Error('تعذر عرض الملف.'),draw)};
           el.src=url;media.append(el);
@@ -6315,8 +6325,8 @@
       if(options.priority&&options.homeRecord&&!guidedOpening&&(inventoryBusy||draftSyncRunning||advisoryCloudRunning)){
         const owner=state.cloud.token,scopeKey=guidedScope(),request=++reviewOpenTicket;
         showToast('سيُفتح السجل تلقائيًا بعد اكتمال المزامنة الحالية.','info');
-        for(let i=0;i<120&&(inventoryBusy||draftSyncRunning||advisoryCloudRunning);i++){
-          await new Promise(resolve=>setTimeout(resolve,500));
+        for(let i=0;i<600&&(inventoryBusy||draftSyncRunning||advisoryCloudRunning);i++){
+          await new Promise(resolve=>setTimeout(resolve,100));
           if(request!==reviewOpenTicket||state.activeTab!=='home'||owner!==state.cloud.token||scopeKey!==guidedScope())return;
         }
       }
