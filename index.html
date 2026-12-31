@@ -6122,7 +6122,55 @@
       const bytes=new TextEncoder().encode(waedMidyearObjectKey(url));
       return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).join('.');
     }
+    // Tab-local ciphertext only. A fresh authorized archive and the same session
+    // are required to decrypt. Expiry is absolute, not extended on cache hits.
+    const reviewCachePrefix='review-bytes-v1:';
+    function purgeReviewBytes(all=false){
+      try{
+        for(const k of Object.keys(sessionStorage))if(k.startsWith(reviewCachePrefix)){
+          const age=Date.now()-Number(sessionStorage.getItem(k)?.split(':',1)[0]);
+          if(all||!(age>=0&&age<600000))sessionStorage.removeItem(k);
+        }
+      }catch{}
+    }
+    async function reviewCipher(scope,teacher,year,id,x,at){
+      const enc=new TextEncoder();
+      const raw=await crypto.subtle.digest('SHA-256',enc.encode('waed-review-v1/'+scope));
+      const key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt']);
+      const additionalData=enc.encode(JSON.stringify([teacher,year,id,x.cid,x.name,x.digest,at]));
+      return {key,additionalData};
+    }
+    async function rememberFirst(scope,teacher,year,id,x,data,allowed){
+      try{
+        if(!allowed()||data.bytes.length>1800000)return;
+        purgeReviewBytes();
+        const at=Date.now(),iv=crypto.getRandomValues(new Uint8Array(12));
+        const {key,additionalData}=await reviewCipher(scope,teacher,year,id,x,at);
+        const sealed=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData},key,data.bytes));
+        let binary='';
+        for(let n=0;n<sealed.length;n+=8192)binary+=String.fromCharCode(...sealed.subarray(n,n+8192));
+        if(!allowed())return;
+        const k=reviewCachePrefix+id;
+        sessionStorage.setItem(k,at+':'+btoa(String.fromCharCode(...iv))+':'+btoa(binary));
+        setTimeout(()=>purgeReviewBytes(),600010);
+      }catch{}
+    }
+    async function recallFirst(scope,teacher,year,id,x,allowed){
+      try{
+        if(!allowed()||!x?.preview||x.preview.teacherId!==teacher||x.preview.digest!==x.digest||!/^[a-f0-9]{64}$/.test(x.digest))return null;
+        const k=reviewCachePrefix+id,raw=sessionStorage.getItem(k);
+        if(!raw)return null;
+        const [stamp,nonce,payload]=raw.split(':'),at=Number(stamp),age=Date.now()-at;
+        if(!(age>=0&&age<600000)){sessionStorage.removeItem(k);return null}
+        setTimeout(()=>purgeReviewBytes(),600010-age);
+        const {key,additionalData}=await reviewCipher(scope,teacher,year,id,x,at);
+        const bytes=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:decodeBase64ToBytes(nonce),additionalData},key,decodeBase64ToBytes(payload)));
+        await verifyWaedBytes(x.preview,bytes);reviewMedia(bytes);
+        return allowed()?{bytes,tabPreview:true}:null;
+      }catch{return null}
+    }
     function startReviewHints(){
+      purgeReviewBytes();
       try{
         const hint=JSON.parse(sessionStorage.getItem('review-start-v1'));
         if(!hint||!(Date.now()-hint.at>=0&&Date.now()-hint.at<1800000))return;
@@ -6160,6 +6208,7 @@
       }).catch(()=>{});
     }
     function clearHomePreviews(){
+      purgeReviewBytes(true);
       try{sessionStorage.removeItem('review-start-v1');for(const k of Object.keys(sessionStorage))if(k.startsWith('first-object:'))sessionStorage.removeItem(k)}catch{}
       starterBatch?.controller.abort();starterBatch=null;
       for(const job of homePreviews.values())job.cancel();
@@ -6173,12 +6222,12 @@
       const snapshot=embedded?.recordId===rec.id&&Number(embedded.version)===Number(t.inventoryVersion)&&Array.isArray(embedded.entries)?embedded.entries:null;
       let old=homePreviews.get(key);
       if(old?.valid()){
-        if(snapshot)old.supply(snapshot);
+        if(snapshot){old.supply(snapshot);old.history=Promise.resolve(snapshot);old.liveEntries=snapshot;}
         old.update=t;old.button=b;old.paint();return old;}
       old?.cancel();
       const controller=new AbortController(),access={token,controllers:new Set()};
       const valid=()=>homePreviews.get(key)===job&&scope===guidedScope()&&batchRecordInScope(rec)&&!controller.signal.aborted;
-      const job={valid,button:b,recordId:rec.id,ready:false,
+      const job={valid,button:b,recordId:rec.id,ready:false,liveEntries:snapshot,
         paint(){this.button.title=this.ready?'الشاهد الأول جاهز':'جارٍ تجهيز الشاهد الأول';
           this.button.dataset.firstReady=String(this.ready);
           this.button.textContent=(this.update||t).name+' · '+reportNumber(t.reviewLegacy)+' في أرشيف القراءات'+(this.ready?' · الشاهد الأول جاهز':'');},
@@ -6230,6 +6279,7 @@
         const seed=await starter;
         if(seed){
           const ready=await seed.result;
+          if(valid()&&ready)await rememberFirst(scope,teacherId,year,rec.id,ready.x,ready.data,valid);
           if(valid()&&ready){job.ready=true;job.paint();return ready;}
           return null;
         }
@@ -6253,6 +6303,8 @@
           const mark={index:files.indexOf(matches[0]),hash:await reviewPathMark(links.get(1)),at:Date.now()};
           if(valid())sessionStorage.setItem('first-object:'+rec.id,JSON.stringify(mark));
         }catch{}
+        if(!valid())return null;
+        await rememberFirst(scope,teacherId,year,rec.id,x,data,valid);
         if(!valid())return null;
         job.ready=true;job.paint();return {data,x};
       })().catch(()=>null);
@@ -6312,7 +6364,7 @@
       // A single, short-lived, session-bound preview. Navigation can adopt
       // the in-flight request; cancelling another pane never starts a second fetch.
       const openedAt=clickedAt??performance.now(),access={controllers:new Set(),token};
-      let grants=null,firstDraw=true;
+      let grants=null,firstDraw=true,checkingLive=false;
       function cancelLinks(){
         for(const c of access.controllers)c.abort();
         grants=null;
@@ -6374,10 +6426,11 @@
       const request={teacherId:r.waedTeacherId,recordId:r.id,academicYear:r.academicYear};
       function controls(){
         prev.disabled=staging||busy||pos<=0;next.disabled=staging||busy||pos+1>=queue.length;
-        exit.disabled=busy;box.disabled=staging||busy||!ready||!queue[pos]||!matchingReviewFile(r,queue[pos]);save.disabled=box.disabled||!box.checked;
+        exit.disabled=busy;box.disabled=checkingLive||staging||busy||!ready||!queue[pos]||!matchingReviewFile(r,queue[pos]);save.disabled=box.disabled||!box.checked;
         $('[data-count]').textContent=queue.length?reportNumber(pos+1)+' من '+reportNumber(queue.length)+' متبقية':'لا توجد قراءات معلّقة';
       }
       function reviewMessage(x){
+        if(checkingLive)return 'معاينة مطابقة لبصمة السجل السحابي. جارٍ التحقق من واعد قبل التأكيد.';
         return staging?'تطابقت بصمة الشاهد. جارٍ فتح السجل قبل إتاحة المراجعة.':!matchingReviewFile(r,x)?'تطابقت بصمة الشاهد. المعاينة فقط لاختلاف بيانات السجل المحلي. حدّث السجل قبل التأكيد.':'تطابقت بصمة الملف الحالي. تحقّق من نص القراءة قبل التأكيد.';
       }
       function fail(err,again){
@@ -6403,9 +6456,24 @@
         try{
           if(warm)progress('جارٍ عرض الشاهد التالي…');
           const wasReady=warm?.ready||pre?.ready;
-          const initial=fromName&&pre?.valid()&&pre.recordId===r.id?await pre.result:null;
+          const live=fromName&&pre?.valid()&&pre.recordId===r.id&&pre.liveEntries;
+          const reused=live&&historyQueue(live)[0]?.digest===x.digest&&await recallFirst(scope,r.waedTeacherId,yearKey(r),r.id,x,()=>current()&&pre.valid());
+          const initial=reused?{data:reused,x}:fromName&&pre?.valid()&&pre.recordId===r.id?await pre.result:null;
+          checkingLive=!!reused;
           const cached=warm?await warm.result:initial&&pre.valid()&&initial.x.digest===x.digest&&initial.x.cid===x.cid&&initial.x.version===x.version&&initial.x.name===x.name?initial.data:null;
-          if(fromName){pre?.cancel();pre=null;}
+          if(fromName){
+            if(reused){
+              const liveJob=pre;
+              liveJob.result?.then(result=>{
+                if(!current())return;
+                if(result?.x.digest===x.digest&&result.x.version===x.version){
+                  checkingLive=false;controls();if(ready)status.textContent=reviewMessage(x);
+                }else if(result){clear();fail(Error('تغيّر سجل الشاهد. حدّث المراجعة.'),load)}
+                else {clear();fail(Error('تعذّر التحقق من واعد. أعد المحاولة.'),draw);}
+              }).finally(()=>liveJob.cancel());
+            }else pre?.cancel();
+            pre=null;
+          }
           if(!current())return;
           const {bytes}=cached||await preview(file,controller.signal,progress);
           await verifyWaedBytes(file,bytes);
@@ -6414,7 +6482,7 @@
           url=URL.createObjectURL(new Blob([bytes],{type}));
           const el=document.createElement(pdf?'iframe':'img');el.title=x.name;el.alt=x.name;
           el.onload=()=>{if(current()&&previewReviewFile(r,x)){ready=true;
-            $('[data-speed]').textContent=(fromName?'من الضغط على اسم المعلم · ':'')+(cached?(wasReady?'محمّل مسبقًا':'اكتمل أثناء الانتقال'):'تحميل مباشر')+' · '+Math.round(performance.now()-start)+' مللي ثانية';
+            $('[data-speed]').textContent=(fromName?'من الضغط على اسم المعلم · ':'')+(cached?.tabPreview?'معاينة مشفّرة':cached?(wasReady?'محمّل مسبقًا':'اكتمل أثناء الانتقال'):'تحميل مباشر')+' · '+Math.round(performance.now()-start)+' مللي ثانية';
             status.textContent=reviewMessage(x);controls();painted();if(!staging)prepareNext()}};
           el.onerror=()=>{if(current())fail(Error('تعذر عرض الملف.'),draw)};
           el.src=url;media.append(el);
@@ -6442,7 +6510,7 @@
       next.onclick=()=>{if(!busy&&pos+1<queue.length){pos++;draw()}};
       save.onclick=async()=>{
         const x=queue[pos];
-        if(staging||busy||!valid()||!x||!ready||!box.checked)return;
+        if(checkingLive||staging||busy||!valid()||!x||!ready||!box.checked)return;
         if(!inventoryEditable(r)||activeAnalysis||draftSyncRunning||teacherSaveRunning||!matchingReviewFile(r,x)){
           status.textContent='تأكد من اكتمال الحفظ وحدّث السجل قبل التأكيد.';return;
         }
