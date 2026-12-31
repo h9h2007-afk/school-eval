@@ -726,7 +726,7 @@ export default async function handler(req, res) {
         const entries=history.slice(0,5).map(v=>({at:v.captured_at,readings:leadershipScope.CRITERIA.flatMap(([cid,title])=>(v.archived[cid]?.analysis?.results||[]).flatMap((x,i)=>{
           if(!x?.ok)return [];
           const m=automaticEvidence.legacyMatch(row.record_json,v,cid,i);
-          return [{title,name:x.name,summary:x.summary,label:m.label,...(m.canReview&&draftSync.canEdit(row)?{cid,i,version:row.version,archive:v.record_version,digest:m.file.digest}:{})}];
+          return [{title,name:x.name,summary:x.summary,label:m.label,...(m.canReview&&draftSync.canEdit(row)?{cid,i,version:row.version,archive:v.record_version,digest:m.file.digest,preview:{teacherId:teacher,name:x.name,digest:m.file.digest,sourceUrl:m.file.sourceUrl,evidenceId:m.file.evidenceId,mimeType:m.file.mimeType,sizeBytes:m.file.sizeBytes,revision:m.file.revision,storagePath:m.file.storagePath}}:{})}];
         }))}));
         return res.json({ok:true,entries,more:history.length>5});
       }
