@@ -6097,15 +6097,44 @@
         <div class="wr-grid"><section><b>الشاهد الحالي من واعد</b><div class="wr-media"></div></section>
         <section class="wr-notes"><b>القراءة المؤرشفة</b><h3></h3><small></small><p></p>
         <label><input type="checkbox" disabled> قارنت الشاهد بالقراءة وتحققت من تطابقهما</label>
-        <div role="status" aria-live="polite"></div><button data-retry hidden>إعادة المحاولة</button>
+        <div role="status" aria-live="polite"></div><small data-preload></small><button data-retry hidden>إعادة المحاولة</button>
         <details><summary>كل القراءات المؤرشفة</summary><div data-list></div></details></section></div>
         <footer><button data-prev>السابق</button><span data-count></span><button data-next>التالي دون تأكيد</button><button data-save disabled>تأكيد وانتقال للتالي</button></footer>`;
       const $=s=>dlg.querySelector(s),media=$('.wr-media'),save=$('[data-save]'),box=$('input'),status=$('[role=status]'),retry=$('[data-retry]'),prev=$('[data-prev]'),next=$('[data-next]'),exit=$('[data-close]');
       $('strong').textContent='مراجعة الشواهد · '+r.name;
       let queue=[],pos=0,epoch=0,controller,url,busy=false,ready=false;
       const valid=()=>dlg.open&&state.currentTeacher===r&&state.cloud.token===token&&state.activeTab==='eval'&&batchRecordInScope(r);
+      // A single, short-lived, session-bound preview. Navigation can adopt
+      // the in-flight request; cancelling another pane never starts a second fetch.
+      let ahead=null;
+      const hint=$('[data-preload]');
+      function discardAhead(){
+        const old=ahead;ahead=null;hint.textContent='';
+        if(old){clearTimeout(old.timer);old.controller.abort()}
+      }
+      function prepareNext(){
+        discardAhead();
+        const item=queue[pos+1];
+        if(!item||!valid()||!ready||busy||window.navigator?.connection?.saveData)return;
+        const file=matchingReviewFile(r,item);
+        if(!file||file.sizeBytes>16*1024*1024)return;
+        const job={item,file,digest:file.digest,controller:new AbortController()};
+        ahead=job;hint.textContent='جارٍ تجهيز الشاهد التالي…';
+        job.timer=setTimeout(()=>{if(ahead===job)discardAhead()},60000);
+        job.result=(async()=>{
+          const data=await manualPreviewBytes(file,r,token,job.controller.signal);
+          if(!valid()||job.controller.signal.aborted||matchingReviewFile(r,item)!==file||file.digest!==job.digest)return null;
+          await verifyWaedBytes(file,data.bytes);
+          reviewMedia(data.bytes);
+          if(ahead===job&&valid())hint.textContent='الشاهد التالي جاهز';
+          return data;
+        })().catch(()=>null).then(data=>{
+          if(!data&&ahead===job)discardAhead();
+          return data;
+        });
+      }
       const clear=()=>{epoch++;controller?.abort();media.replaceChildren();if(url)URL.revokeObjectURL(url);url=null;ready=false;box.checked=false;box.disabled=save.disabled=true;retry.hidden=true;};
-      const close=()=>{clear();dlg.close();dlg.remove();activeHistory=null};
+      const close=()=>{discardAhead();clear();dlg.close();dlg.remove();activeHistory=null};
       activeHistory={valid,close};
       dlg.oncancel=e=>{e.preventDefault();if(!busy)close()};exit.onclick=()=>{if(!busy)close()};
       document.body.append(dlg);dlg.showModal();
@@ -6121,30 +6150,35 @@
       }
       async function draw(){
         clear();controls();const id=epoch,x=queue[pos];
+        const warm=x&&ahead&&ahead.item===x&&ahead.digest===x.digest&&matchingReviewFile(r,x)===ahead.file&&valid()?ahead:null;
+        if(warm){clearTimeout(warm.timer);ahead=null;hint.textContent=''}else discardAhead();
         $('h3').textContent=x?x.title+' · '+x.name:'انتهت قائمة المراجعة';
         $('small').textContent=x?x.label+' · '+sampleDate(x.at):'';
         $('p').textContent=x?.summary||'';$('label').hidden=!x;
         if(!x){status.textContent='يمكنك الاطلاع على الأرشيف أدناه.';$('details').open=true;return}
         const file=matchingReviewFile(r,x);
         if(!file||!valid())return fail(Error('تغيّر السجل. أغلق المراجعة وحدّث بيانات المعلم.'),load);
-        controller=new AbortController();
-        const current=()=>id===epoch&&valid();
+        controller=warm?.controller||new AbortController();
+        const current=()=>id===epoch&&valid()&&matchingReviewFile(r,x)===file;
         const progress=t=>{if(current())status.textContent=t};
         $('.wr-notes').scrollTop=0;dlg.scrollTop=0;
         try{
-          const {bytes}=await manualPreviewBytes(file,r,token,controller.signal,progress);
+          if(warm)progress('جارٍ عرض الشاهد التالي…');
+          const cached=warm?await warm.result:null;
+          if(!current())return;
+          const {bytes}=cached||await manualPreviewBytes(file,r,token,controller.signal,progress);
           await verifyWaedBytes(file,bytes);
           if(!current())return;
           const type=reviewMedia(bytes),pdf=type==='application/pdf';
           url=URL.createObjectURL(new Blob([bytes],{type}));
           const el=document.createElement(pdf?'iframe':'img');el.title=x.name;el.alt=x.name;
-          el.onload=()=>{if(current()&&matchingReviewFile(r,x)){ready=true;status.textContent='تطابقت بصمة الملف الحالي. تحقّق من نص القراءة قبل التأكيد.';controls()}};
+          el.onload=()=>{if(current()&&matchingReviewFile(r,x)){ready=true;status.textContent='تطابقت بصمة الملف الحالي. تحقّق من نص القراءة قبل التأكيد.';controls();prepareNext()}};
           el.onerror=()=>{if(current())fail(Error('تعذر عرض الملف.'),draw)};
           el.src=url;media.append(el);
         }catch(e){if(current()){midyearEvidenceLinkCache.delete(r);fail(e,draw)}}
       }
       async function load(){
-        clear();controls();const id=epoch;status.textContent='جارٍ تحميل القراءات…';
+        discardAhead();clear();controls();const id=epoch;status.textContent='جارٍ تحميل القراءات…';
         const entries=[];
         try{
           for(let offset=0;;offset+=5){
