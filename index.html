@@ -5889,10 +5889,34 @@
         section.append(title);
         for(const t of historic){
           const b=document.createElement('button');b.type='button';b.className='secondary-button w-full';b.textContent=t.name+' · '+reportNumber(t.reviewLegacy)+' في أرشيف القراءات';
-          b.onclick=async()=>{if(guidedDataset()!==d||!batchScopeReady())return;await guidedOpenTeacher(t.id,{priority:true,homeRecord:true,compare:true});
-            if(state.currentTeacher?.waedTeacherId===t.id&&state.activeTab==='eval'){
+          b.onclick=async()=>{
+            if(guidedDataset()!==d||!batchScopeReady()||guidedOpening||activeAnalysis)return;
+            const token=state.cloud.token,teacher=String(t.id),year=academicYearKey(d.academicYear);
+            const started=performance.now(),scopeOk=()=>state.cloud.token===token&&batchScopeReady()&&
+              ((state.activeTab==='home'&&guidedDataset()===d)||(state.activeTab==='eval'&&state.currentTeacher?.waedTeacherId===teacher&&batchRecordInScope(state.currentTeacher)));
+            // Overlap the read-only manifest request with the guarded record switch.
+            const manifest=evidenceManifestRequest('get_teacher_evidence',teacher,token,scopeOk).then(p=>{
+              if(!scopeOk()||!year||String(p.teacher?.id)!==teacher||academicYearKey(p.academicYear)!==year||!Array.isArray(p.items))return null;
+              return extractWaedEvidenceItems(p);
+            }).catch(()=>null);
+            await guidedOpenTeacher(t.id,{priority:true,homeRecord:true,compare:true});
+            const rec=state.currentTeacher;
+            if(scopeOk()&&rec?.waedTeacherId===teacher&&state.activeTab==='eval'&&yearKey(rec)===year){
+              if(performance.now()-started<60000&&evidenceCacheExpired(midyearEvidenceLinkCache.get(rec),token)){
+                const pending=manifest.then(files=>{
+                  if(!scopeOk()||state.currentTeacher!==rec)throw Error('تغيّر الحساب أو السجل.');
+                  if(files)return files;
+                  const p=()=>state.currentTeacher===rec&&scopeOk();
+                  return evidenceManifestRequest('get_teacher_evidence',teacher,token,p).then(data=>{
+                    if(!p()||String(data.teacher?.id)!==teacher||academicYearKey(data.academicYear)!==year||!Array.isArray(data.items))throw Error('تعذّر التحقق من شواهد المعلم.');
+                    return extractWaedEvidenceItems(data);
+                  });
+                });
+                evidenceCacheEntry(midyearEvidenceLinkCache,rec,token,pending);
+              }
               document.querySelector('[data-history-open]')?.click();
-            }};
+            }
+          };
           section.append(b);
         }
         host.prepend(section);
