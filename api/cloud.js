@@ -678,15 +678,21 @@ export default async function handler(req, res) {
           const first=queue[0],path=first.preview.sourceUrl;
           const grantKey=crypto.createHash('sha256').update(JSON.stringify([token,origin,session.role,teacher,year,row.id,row.version,first.cid,first.digest,path])).digest('hex');
           const meta={teacher,recordId:row.id,year:snapshot.year,version:row.version,count:queue.length,first};
-          const prior=reviewLinks.get(grantKey);
+          const forceNew=body.freshGrant===true&&isPrincipal;
+          const prior=!forceNew&&reviewLinks.get(grantKey);
           if(prior&&prior.until>Date.now()&&leadershipScope.verifyFileGrant(prior.url,teacher,session.role,prior.grant)){
             return {...meta,url:prior.url,reusedGrant:true};
           }
-          const response=await fetch(bridge,{method:'POST',headers:{'Content-Type':'application/json','x-sync-key':key},body:JSON.stringify({action:'get_teacher_evidence',teacherId:teacher,teacher_id:teacher,academicYear:snapshot.year}),signal:AbortSignal.timeout(8500)});
+          const object=url=>{try{const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&u.origin===origin&&u.pathname.startsWith('/storage/v1/object/sign/teacher-review-evidence/')?decodeURIComponent(u.pathname):null}catch{return null}};
+          const canonical=object(path);
+          if(!canonical)return null;
+          const previewPath=canonical.slice('/storage/v1/object/sign/teacher-review-evidence/'.length);
+          if(!previewPath||previewPath.length>2048)return null;
+          const started=Date.now();
+          const response=await fetch(bridge,{method:'POST',headers:{'Content-Type':'application/json','x-sync-key':key},body:JSON.stringify({action:'get_teacher_evidence',teacherId:teacher,teacher_id:teacher,academicYear:snapshot.year,previewPath}),signal:AbortSignal.timeout(15000)});
           if(!response.ok)return null;
           const data=await response.json();
           if(data.ok===false||data.error||data.success===false||String(data.teacher?.id)!==teacher||!Array.isArray(data.items)||data.academicYear!=null&&normalizeYear(data.academicYear)!==year)return null;
-          const object=url=>{try{const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&u.origin===origin&&u.pathname.startsWith('/storage/v1/object/sign/teacher-review-evidence/')?decodeURIComponent(u.pathname):null}catch{return null}};
           const links=data.items.flatMap(i=>Array.isArray(i.files)?i.files:[]).map(f=>f.signedUrl||f.sourceUrl||f.url).filter(url=>object(url)&&object(url)===object(path));
           if(links.length!==1)return null;
           const url=links[0],grant=leadershipScope.fileGrant(url,teacher,session.role);
@@ -694,7 +700,7 @@ export default async function handler(req, res) {
           for(const [k,v] of reviewLinks)if(v.until<=Date.now())reviewLinks.delete(k);
           if(reviewLinks.size>=40)reviewLinks.delete(reviewLinks.keys().next().value);
           reviewLinks.set(grantKey,{until:Date.now()+180000,url,grant});
-          return {...meta,url};
+          return {...meta,url,single:data.previewOnly===true,issueMs:Date.now()-started};
         })().catch(()=>null));
         if(jobs.length===4)break;
       }
