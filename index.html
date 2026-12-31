@@ -6118,6 +6118,10 @@
       (box||card)?.scrollIntoView({block:'center',behavior:'smooth'});
     }
     const homePreviews=new Map();
+    async function reviewPathMark(url){
+      const bytes=new TextEncoder().encode(waedMidyearObjectKey(url));
+      return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).join('.');
+    }
     function startReviewHints(){
       try{
         const hint=JSON.parse(sessionStorage.getItem('review-start-v1'));
@@ -6156,7 +6160,7 @@
       }).catch(()=>{});
     }
     function clearHomePreviews(){
-      try{sessionStorage.removeItem('review-start-v1')}catch{}
+      try{sessionStorage.removeItem('review-start-v1');for(const k of Object.keys(sessionStorage))if(k.startsWith('first-object:'))sessionStorage.removeItem(k)}catch{}
       starterBatch?.controller.abort();starterBatch=null;
       for(const job of homePreviews.values())job.cancel();
     }
@@ -6165,8 +6169,12 @@
       const rec=guidedLocalMatch(teacherId,'midyear',academicYear);
       if(!rec||!year||!batchRecordInScope(rec)||navigator.connection?.saveData||d.reviewUnavailable)return null;
       const token=state.cloud.token,scope=guidedScope(),key=JSON.stringify([teacherId,year,rec.id,t.reviewLegacy]);
+      const embedded=t.reviewArchive;
+      const snapshot=embedded?.recordId===rec.id&&Number(embedded.version)===Number(t.inventoryVersion)&&Array.isArray(embedded.entries)?embedded.entries:null;
       let old=homePreviews.get(key);
-      if(old?.valid()){old.update=t;old.button=b;old.paint();return old;}
+      if(old?.valid()){
+        if(snapshot)old.supply(snapshot);
+        old.update=t;old.button=b;old.paint();return old;}
       old?.cancel();
       const controller=new AbortController(),access={token,controllers:new Set()};
       const valid=()=>homePreviews.get(key)===job&&scope===guidedScope()&&batchRecordInScope(rec)&&!controller.signal.aborted;
@@ -6191,7 +6199,11 @@
         if(!valid()||String(p.teacher?.id)!==teacherId||academicYearKey(p.academicYear)!==year||!Array.isArray(p.items))return null;
         return extractWaedEvidenceItems(p);
       }).catch(()=>null));
-      job.history=(async()=>{
+      let supply;
+      const incoming=new Promise(resolve=>supply=resolve);
+      job.supply=supply;
+      job.history=Promise.race([incoming,(async()=>{
+        if(snapshot)return snapshot;
         const item=await starter;
         if(item)return item.entries;
         const entries=[];
@@ -6202,7 +6214,18 @@
           if(!result.more)return entries;
         }
         return null;
-      })().catch(()=>null);
+      })().catch(()=>null)]);
+      const hinted=job.manifest.then(async files=>{
+        if(!files||!valid())return null;
+        try{
+          const mark=JSON.parse(sessionStorage.getItem('first-object:'+rec.id));
+          if(!mark||Date.now()-mark.at>1800000)return null;
+          const f=files[mark.index],url=getItemUrl(f);
+          if(!url||f.previewAuthorized!==url||!validFileGrantTime(f)||!waedMidyearObjectKey(url)||
+            await reviewPathMark(url)!==mark.hash||!valid())return null;
+          return {url,data:fastPortfolioBytes(url,valid,controller.signal)};
+        }catch{return null}
+      });
       job.result=(async()=>{
         const seed=await starter;
         if(seed){
@@ -6221,9 +6244,15 @@
         if(!validFileGrantTime(fresh))return null;
         const links=matches[0].previewAuthorized===getItemUrl(fresh)?new Map([[1,getItemUrl(fresh)]]):await prepareFastPortfolioLinks(rec,[{id:1,file:fresh}],access,valid);
         if(!valid()||!links.has(1))return null;
-        const data=await fastPortfolioBytes(links.get(1),valid,controller.signal);
+        const early=await hinted;
+        const data=early?.url===links.get(1)?await early.data:await fastPortfolioBytes(links.get(1),valid,controller.signal);
         if(!valid()||!data||data.bytes.length>16*1024*1024)return null;
         await verifyWaedBytes(file,data.bytes);reviewMedia(data.bytes);
+        if(!valid())return null;
+        try{
+          const mark={index:files.indexOf(matches[0]),hash:await reviewPathMark(links.get(1)),at:Date.now()};
+          if(valid())sessionStorage.setItem('first-object:'+rec.id,JSON.stringify(mark));
+        }catch{}
         if(!valid())return null;
         job.ready=true;job.paint();return {data,x};
       })().catch(()=>null);
