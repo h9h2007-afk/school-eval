@@ -668,6 +668,7 @@ export default async function handler(req, res) {
       const origin=new URL(bridge).origin,allowed=teacherScopeIds(snapshot,session.role),jobs=[];
       for(const row of rows){
         const teacher=getRecordTeacher(row);
+        if(body.teacherId&&body.teacherId!==teacher)continue;
         if(!allowed.has(teacher)||!draftSync.canEdit(row)||normalizeYear(row.record_json.academicYear)!==year)continue;
         if(rows.filter(r=>getRecordTeacher(r)===teacher&&(!normalizeYear(r.record_json.academicYear)||normalizeYear(r.record_json.academicYear)===year)).length!==1)continue;
         const selected=history.filter(h=>h.record_id===row.id&&h.teacher_id===teacher&&h.record_version<row.version);
