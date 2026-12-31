@@ -227,7 +227,14 @@ export default async function handler(req, res) {
         if(action==='get_teacher_final_evidence'){try{validateFinalResponse(data,forwardPayload.teacherId,forwardPayload.academicYear)}catch(e){return res.status(e.status||502).json({ok:false,error:e.message})}}
         for(const item of data.items)for(const f of (Array.isArray(item.files)?item.files:[])){
           const url=f.signedUrl||f.sourceUrl||f.url;
-          if(url)f.fileGrant=fileGrant(url,forwardPayload.teacherId,session.role);
+          delete f.previewAuthorized;
+          if(url){
+            f.fileGrant=fileGrant(url,forwardPayload.teacherId,session.role);
+            if(action==='get_teacher_evidence'&&isAllowedWaedFileUrl(url,bridgeUrl)&&verifyFileGrant(url,forwardPayload.teacherId,session.role,f.fileGrant)){
+              const parsed=new URL(url);
+              if(!parsed.username&&!parsed.password&&parsed.pathname.startsWith('/storage/v1/object/sign/teacher-review-evidence/'))f.previewAuthorized=url;
+            }
+          }
         }
         data.academicYear=academicYear();
       }
@@ -318,4 +325,3 @@ export default async function handler(req, res) {
     error: `إجراء غير معروف: ${action}`
   });
 }
-
