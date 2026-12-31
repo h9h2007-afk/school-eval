@@ -17,7 +17,7 @@
         const cloud=JSON.parse(localStorage.getItem('school_eval_state_v2')||'{}').cloud;
         if(!cloud?.token||!cloud.scopeValidated||!cloud.user)return;
         const started=performance.now();
-        const pending=fetch('/api/cloud',{method:'POST',cache:'no-store',redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+cloud.token},body:JSON.stringify({action:'review_starters'}),signal:AbortSignal.timeout(18000)})
+        const pending=fetch('/api/cloud',{method:'POST',cache:'no-store',redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+cloud.token},body:JSON.stringify({action:'review_starters',freshGrant:freshReviewTest}),signal:AbortSignal.timeout(18000)})
           .then(res=>res.ok?res.json():null).catch(()=>null);
         setTimeout(()=>{takeReviewStart=null},25000);
         return token=>token===cloud.token&&performance.now()-started<25000?pending:null;
@@ -5916,8 +5916,8 @@
         if(state.cloud.user?.role==='principal'){
           const reset=document.createElement('button');
           reset.className='secondary-button';reset.type='button';
-          reset.textContent='اختبار التنزيل الأول دون نسخة مؤقتة';
-          reset.title='مسح معاينات هذا التبويب فقط وإعادة تحميل الصفحة';
+          reset.textContent='اختبار تنزيل جديد بتصريح جديد';
+          reset.title='إعادة التحميل دون استخدام معاينات التبويب أو تصاريح سابقة';
           reset.onclick=()=>{if(activeAnalysis||teacherSaveRunning||reviewBusy||reviewPending||activeHistory)return showToast('انتظر اكتمال العملية الجارية.','warn');clearHomePreviews();sessionStorage.setItem('review-cold-once','1');location.reload();};
           section.append(reset);
         }
@@ -6286,7 +6286,7 @@
       const valid=()=>starterBatch===batch&&scope===guidedScope()&&batchScopeReady();
       setTimeout(()=>{if(starterBatch===batch)starterBatch=null;batch.controller.abort();batch.files.clear()},60000);
       const early=takeReviewStart?.(state.cloud.token);takeReviewStart=null;
-      batch.pending=(early||reviewCall('review_starters')).then(({starters})=>{
+      batch.pending=(early||reviewCall('review_starters',{freshGrant:freshReviewTest})).then(({starters})=>{
         if(!valid())return;
         batch.status=String(starters?.length??0);
         for(const item of starters||[]){
@@ -6339,7 +6339,7 @@
         if(!batch||batch.scope!==scope)return null;
         await batch.pending;
         const item=batch.files.get(teacherId);
-        job.source=item?(item.reusedGrant?'تصريح ساري':'تصريح جديد'):'طلب مستقل';
+        job.source=item?(item.reusedGrant?'تصريح ساري':'تصريح جديد · '+(item.single?'ملف واحد':'قائمة كاملة')+' · طلب واعد '+item.issueMs+' مللي ثانية'):'طلب مستقل';
         const first=snapshot&&historyQueue(snapshot)[0];
         const matches=item?.first&&first?item.first.version===first.version&&item.first.digest===first.digest&&item.first.cid===first.cid&&item.first.name===first.name:
           item&&item.count===t.reviewLegacy&&(!t.inventoryVersion||Number(t.inventoryVersion)===item.version);
