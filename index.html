@@ -6121,607 +6121,647 @@
       for(const id of ['reportSignatureEditor','reviewWorkflowPanel']){const el=document.getElementById(id);if(el)el.open=false;}
       const modal=document.getElementById('reportModal');if(modal)modal.scrollTop=0;
     }
-    function guidedReviewEntry(){
-      if(!guidedCurrent())return switchTab('teachers');
-      openReport();
-      const panel=document.getElementById('reviewWorkflowPanel'),sign=document.getElementById('reportSignatureEditor');
-      if(panel&&!panel.hidden){panel.open=true;if(sign)sign.open=true;panel.scrollIntoView?.({block:'start',behavior:'smooth'});}
-    }
-    function guidedResume(){
-      if(!guidedCurrent())return switchTab('teachers');
-      switchTab('eval');void refreshNewWaedEvidence();
-    }
-    let evidenceRefreshBusy=false;const evidenceRefreshChecks=new Map();
-    function reviewPriorityPanel(r){
-      if(advisoryReadOnly(r)||r.workflowStatus==='submitted'||r.stage==='final'||r.reviewSession)return '';
-      const items=TEACHER_CRITERIA.filter(c=>{const a=currentAnalysis(r,c);return a&&displayAdvisory(r,a,c)?.score==null&&partialEvidenceCandidate(r,a,c)});
-      return items.length?'<div class="card w-full"><strong>أولوية التحقق البشري</strong><p>راجع الممارسة والشروط قبل تأكيد التنفيذ.</p>'+items.map(c=>'<button type="button" class="secondary-button" data-criterion="'+c.id+'" onclick="focusReviewItem(this.dataset.criterion)">'+escapeHtml(c.title)+'</button>').join('')+'</div>':'';
-    }
-    function focusReviewItem(cid){
-      const card=document.getElementById('partial-'+cid),box=card?.querySelector('details[data-attestation]');
-      if(box)box.open=true;
-      (box||card)?.scrollIntoView({block:'center',behavior:'smooth'});
-    }
-    const homePreviews=new Map();
-    async function reviewPathMark(url){
-      const bytes=new TextEncoder().encode(waedMidyearObjectKey(url));
-      return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).join('.');
-    }
-    const reviewCachePrefix='review-bytes-v1:';
-    function purgeReviewBytes(all=false){
-      try{
-        for(const k of Object.keys(sessionStorage))if(k.startsWith(reviewCachePrefix)){
-          const age=Date.now()-Number(sessionStorage.getItem(k)?.split(':',1)[0]);
-          if(all||!(age>=0&&age<600000))sessionStorage.removeItem(k);
-        }
-      }catch{}
-    }
-    async function reviewCipher(scope,teacher,year,id,x,at){
-      const enc=new TextEncoder();
-      const raw=await crypto.subtle.digest('SHA-256',enc.encode('waed-review-v1/'+scope));
-      const key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt']);
-      const additionalData=enc.encode(JSON.stringify([teacher,year,id,x.cid,x.name,x.digest,at]));
-      return {key,additionalData};
-    }
-    function packPreview(bytes){
-      let bits=0,acc=0,out='',chunk=[];
-      for(const v of bytes){
-        acc=(acc<<8)|v;bits+=8;
-        if(bits>=15){bits-=15;chunk.push(256+((acc>>>bits)&32767));}
-        if(chunk.length===8192){out+=String.fromCharCode(...chunk);chunk=[];}
-      }
-      if(bits)chunk.push(256+((acc<<(15-bits))&32767));
-      return bytes.length+'.'+out+String.fromCharCode(...chunk);
-    }
-    function unpackPreview(raw){
-      const sep=raw.indexOf('.'),n=Number(raw.slice(0,sep));
-      if(!Number.isSafeInteger(n)||n<16||n>3000016||raw.length-sep-1!==Math.ceil(n*8/15))throw Error();
-      const bytes=new Uint8Array(n);let bits=0,acc=0,j=0;
-      for(let i=sep+1;i<raw.length;i++){
-        acc=(acc<<15)|(raw.charCodeAt(i)-256);bits+=15;
-        while(bits>=8&&j<n){bits-=8;bytes[j++]=(acc>>>bits)&255;}
-      }
-      return bytes;
-    }
-    async function rememberFirst(scope,teacher,year,id,x,data,allowed){
-      try{
-        if(data.light||freshReviewTest||!allowed()||data.bytes.length>3000000)return;
-        purgeReviewBytes();
-        const at=Date.now(),iv=crypto.getRandomValues(new Uint8Array(12));
-        const {key,additionalData}=await reviewCipher(scope,teacher,year,id,x,at);
-        const sealed=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData},key,data.bytes));
-        const packed=packPreview(sealed);
-        if(!allowed())return;
-        const k=reviewCachePrefix+id;
-        sessionStorage.setItem(k,at+':'+btoa(String.fromCharCode(...iv))+':'+packed);
-        setTimeout(()=>purgeReviewBytes(),600010);
-      }catch{}
-    }
-    async function recallFirst(scope,teacher,year,id,x,allowed){
-      try{
-        if(freshReviewTest||!allowed()||!x?.preview||x.preview.teacherId!==teacher||x.preview.digest!==x.digest||!/^[a-f0-9]{64}$/.test(x.digest))return null;
-        const k=reviewCachePrefix+id,raw=sessionStorage.getItem(k);
-        if(!raw)return null;
-        const [stamp,nonce,payload]=raw.split(':'),at=Number(stamp),age=Date.now()-at;
-        if(!(age>=0&&age<600000)){sessionStorage.removeItem(k);return null}
-        setTimeout(()=>purgeReviewBytes(),600010-age);
-        const {key,additionalData}=await reviewCipher(scope,teacher,year,id,x,at);
-        const bytes=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:decodeBase64ToBytes(nonce),additionalData},key,unpackPreview(payload)));
-        await verifyWaedBytes(x.preview,bytes);reviewMedia(bytes);
-        return allowed()?{bytes,tabPreview:true}:null;
-      }catch{return null}
-    }
-    async function firstReviewDownload(url,valid,signal,expected){
-      if(!valid()||signal.aborted||!waedMidyearObjectKey(url))return null;
-      const controller=new AbortController(),abort=()=>controller.abort();
-      signal.addEventListener('abort',abort,{once:true});
-      const timer=setTimeout(abort,12000),start=performance.now();
-      try{
-        const first=await fetch(url,{cache:'no-store',priority:'high',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:controller.signal});
-        const mimeType=first.headers.get('content-type')||'';
-        if(!valid()||first.status!==200||mimeType.includes('application/json')||Number(first.headers.get('content-length'))>16777216)throw Error();
-        const reader=first.body.getReader(),parts=[];
-        let length=0;
-        for(;;){
-          const {done,value}=await reader.read();
-          if(done)break;
-          length+=value.length;
-          if(!valid()||length>16777216){abort();return null}
-          parts.push(value);
-        }
-        if(!length||!valid())return null;
-        const bytes=new Uint8Array(length);
-        let offset=0;
-        for(const part of parts){bytes.set(part,offset);offset+=part.length}
-        return {bytes,mimeType,parts:1,download:performance.now()-start};
-      }catch{
-        abort();
-        const data=valid()&&!signal.aborted?await fastPortfolioBytes(url,valid,signal):null;
-        return data?{...data,parts:1,download:performance.now()-start}:null;
-      }finally{clearTimeout(timer);signal.removeEventListener('abort',abort);abort();}
-    }
-    async function smallReview(item,file){
-      const l=item?.light;
-      if(!l||l.original!==file.digest||!/^[a-f0-9]{64}$/.test(l.hash)||waedMidyearObjectKey(item.url)!==waedMidyearObjectKey(getItemUrl(file)))return null;
-      const bytes=decodeBase64ToBytes(l.base64);
-      await verifyWaedBytes({digest:l.hash},bytes);
-      if(reviewMedia(bytes)!=='image/jpeg')return null;
-      return {bytes,light:l.original,pdf:l.pdf,originalUrl:item.url,size:l.size};
-    }
-    let starterBatch=null;
-    function startReviewBatch(teacherId,archive){
-      const first=archive?.entries&&historyQueue(archive.entries)[0];
-      if(freshReviewTest&&!teacherId)return;
-      if(navigator.connection?.saveData||!batchScopeReady())return;
-      const scope=guidedScope();
-      if(starterBatch?.scope===scope&&performance.now()-starterBatch.at<30000)return;
-      const batch=starterBatch={scope,at:performance.now(),files:new Map(),controller:new AbortController()};
-      const valid=()=>starterBatch===batch&&scope===guidedScope()&&batchScopeReady();
-      setTimeout(()=>{if(starterBatch===batch)starterBatch=null;batch.controller.abort();batch.files.clear()},60000);
-      const early=takeReviewStart?.(state.cloud.token);takeReviewStart=null;
-      batch.pending=(early||reviewCall('review_starters',{light:true,freshGrant:freshReviewTest,teacherId,imageHint:first&&{id:archive.recordId,digest:first.digest},pathHint:first&&waedMidyearObjectKey(first.preview?.sourceUrl).split('/sign/teacher-review-evidence/')[1]})).then(({starters})=>{
-        if(!valid())return;
-        batch.status=String(starters?.length??0);
-        for(const item of starters||[]){
-          const x=item.first||historyQueue(item.entries||[])[0],file=x?.preview;
-          if(!file||file.teacherId!==item.teacher||!batchRecordInScope({waedTeacherId:item.teacher})||
-             !/^[a-f0-9]{64}$/.test(x.digest)||file.sizeBytes>16*1024*1024||!waedMidyearObjectKey(item.url)||
-             waedMidyearObjectKey(item.url)!==waedMidyearObjectKey(getItemUrl(file)))continue;
-          item.result=(async()=>{
-            const small=await smallReview(item,file);
-            if(small&&valid())return {data:small,x};
-            const data=await firstReviewDownload(item.url,valid,batch.controller.signal,file.sizeBytes);
-            if(!valid()||!data||data.bytes.length>16*1024*1024)return null;
-            await verifyWaedBytes(file,data.bytes);reviewMedia(data.bytes);
-            return valid()?{data,x}:null;
-          })().catch(()=>null);
-          batch.files.set(item.teacher,item);
-        }
-      }).catch(()=>{batch.status="تعذّر"});
-    }
-    function clearHomePreviews(){
-      purgeReviewBytes(true);
-      try{sessionStorage.removeItem('review-start-v1');for(const k of Object.keys(sessionStorage))if(k.startsWith('first-object:'))sessionStorage.removeItem(k)}catch{}
-      starterBatch?.controller.abort();starterBatch=null;
-      for(const job of homePreviews.values())job.cancel();
-    }
-    function warmHomePreview(t,d,b){
-      const teacherId=String(t.id),academicYear=d.academicYear,year=academicYearKey(academicYear);
-      const rec=guidedLocalMatch(teacherId,'midyear',academicYear);
-      if(!rec||!year||!batchRecordInScope(rec)||navigator.connection?.saveData||d.reviewUnavailable)return null;
-      const token=state.cloud.token,scope=guidedScope(),key=JSON.stringify([teacherId,year,rec.id,t.reviewLegacy]);
-      const embedded=t.reviewArchive;
-      const snapshot=embedded?.recordId===rec.id&&Number.isSafeInteger(embedded.version)&&Array.isArray(embedded.entries)&&embedded.entries.every(e=>e.readings.every(x=>!x.cid||x.version===embedded.version))?embedded.entries:null;
-      let old=homePreviews.get(key);
-      if(old?.valid()){
-        if(snapshot){old.supply(snapshot);old.history=Promise.resolve(snapshot);old.liveEntries=snapshot;}
-        old.update=t;old.button=b;old.paint();return old;}
-      old?.cancel();
-      const controller=new AbortController(),access={token,controllers:new Set()};
-      const valid=()=>homePreviews.get(key)===job&&scope===guidedScope()&&batchRecordInScope(rec)&&!controller.signal.aborted;
-      const job={valid,button:b,recordId:rec.id,ready:false,liveEntries:snapshot,
-        paint(){this.button.title=this.ready?'الشاهد الأول جاهز':'جارٍ تجهيز الشاهد الأول';
-          this.button.dataset.firstReady=String(this.ready);
-          this.button.textContent=(this.update||t).name+' · '+reportNumber(t.reviewLegacy)+' في أرشيف القراءات'+(this.ready?' · الشاهد الأول جاهز':'');},
-        cancel(){clearTimeout(this.timer);controller.abort();for(const c of access.controllers)c.abort();
-          if(homePreviews.get(key)===this)homePreviews.delete(key);
-          this.ready=false;this.paint();this.button.title='فتح المراجعة';this.result=null;this.history=null;this.manifest=null;}
-      };
-      homePreviews.set(key,job);job.paint();job.timer=setTimeout(()=>job.cancel(),60000);
-      const batch=starterBatch;
-      job.source=!batch?'لم يبدأ الطلب':batch.scope!==scope?'تغيّر النطاق':'بانتظار التصريح';
-      const starter=(async()=>{
-        if(!batch||batch.scope!==scope)return null;
-        await batch.pending;
-        const item=batch.files.get(teacherId);
-        job.source=item?(item.reusedGrant?'تصريح ساري':'تصريح جديد · '+(item.single?'ملف واحد':'قائمة كاملة')+' · طلب واعد '+item.issueMs+' مللي ثانية'+(item.stats?' · سجل/صلاحيات/بدء التحقق/ملف/خادم/توازٍ '+item.stats.join('/'):'')):'طلب مستقل';
-        const first=snapshot&&historyQueue(snapshot)[0];
-        const matches=item?.first&&first?item.first.version===first.version&&item.first.digest===first.digest&&item.first.cid===first.cid&&item.first.name===first.name:
-          item&&item.count===t.reviewLegacy&&(!t.inventoryVersion||Number(t.inventoryVersion)===item.version);
-        if(!matches)job.source=item?'تحديث النسخة':'طلب مستقل '+(batch.status||'');
-        return valid()&&matches&&item.recordId===rec.id&&academicYearKey(item.year)===year?item:null;
-      })();
-      job.manifest=starter.then(item=>item||!valid()?null:evidenceManifestRequest('get_teacher_evidence',teacherId,token,valid).then(p=>{
-        if(!valid()||String(p.teacher?.id)!==teacherId||academicYearKey(p.academicYear)!==year||!Array.isArray(p.items))return null;
-        return extractWaedEvidenceItems(p);
-      }).catch(()=>null));
-      let supply;
-      const incoming=new Promise(resolve=>supply=resolve);
-      job.supply=supply;
-      job.history=Promise.race([incoming,(async()=>{
-        if(snapshot)return snapshot;
-        const item=await starter;
-        if(item?.entries)return item.entries;
-        const entries=[];
-        for(let offset=0;valid();offset+=5){
-          const result=await reviewCall('waed_reading_history',{teacherId,academicYear,recordId:rec.id,offset});
-          if(!valid())return null;
-          entries.push(...result.entries);
-          if(!result.more)return entries;
-        }
-        return null;
-      })().catch(()=>null)]);
-      const hinted=job.manifest.then(async files=>{
-        if(!files||!valid())return null;
-        try{
-          const mark=JSON.parse(sessionStorage.getItem('first-object:'+rec.id));
-          if(!mark||Date.now()-mark.at>1800000)return null;
-          const f=files[mark.index],url=getItemUrl(f);
-          if(!url||f.previewAuthorized!==url||!validFileGrantTime(f)||!waedMidyearObjectKey(url)||
-            await reviewPathMark(url)!==mark.hash||!valid())return null;
-          return {url,data:firstReviewDownload(url,valid,controller.signal,f.sizeBytes||f.size_bytes)};
-        }catch{return null}
-      });
-      job.result=(async()=>{
-        const seed=await starter;
-        if(seed){
-          const ready=await seed.result;
-          if(valid()&&ready)await rememberFirst(scope,teacherId,year,rec.id,ready.x,ready.data,valid);
-          if(valid()&&ready){job.ready=true;job.paint();return ready;}
-          return null;
-        }
-        const [entries,files]=await Promise.all([job.history,job.manifest]);
-        if(!valid()||!entries||!files)return null;
-        const x=historyQueue(entries)[0],file=x&&previewReviewFile(rec,x);
-        if(!file||! /^[a-f0-9]{64}$/.test(x.digest)||file.sizeBytes>16*1024*1024)return null;
-        const path=waedMidyearObjectKey(getItemUrl(file));
-        const matches=files.filter(f=>path&&waedMidyearObjectKey(getItemUrl(f))===path);
-        if(matches.length!==1)return null;
-        const fresh={...file,sourceUrl:getItemUrl(matches[0]),fileGrant:matches[0].fileGrant};
-        if(!validFileGrantTime(fresh))return null;
-        const links=matches[0].previewAuthorized===getItemUrl(fresh)?new Map([[1,getItemUrl(fresh)]]):await prepareFastPortfolioLinks(rec,[{id:1,file:fresh}],access,valid);
-        if(!valid()||!links.has(1))return null;
-        const early=await hinted;
-        const data=early?.url===links.get(1)?await early.data:await firstReviewDownload(links.get(1),valid,controller.signal,file.sizeBytes);
-        if(!valid()||!data||data.bytes.length>16*1024*1024)return null;
-        await verifyWaedBytes(file,data.bytes);reviewMedia(data.bytes);
-        if(!valid())return null;
-        try{
-          const mark={index:files.indexOf(matches[0]),hash:await reviewPathMark(links.get(1)),at:Date.now()};
-          if(valid())sessionStorage.setItem('first-object:'+rec.id,JSON.stringify(mark));
-        }catch{}
-        if(!valid())return null;
-        await rememberFirst(scope,teacherId,year,rec.id,x,data,valid);
-        if(!valid())return null;
-        job.ready=true;job.paint();return {data,x};
-      })().catch(()=>null);
-      return job;
-    }
-    function matchingReviewFile(r,x){
-      return Number(r.version)===x.version?localReviewFile(r,x):null;
-    }
-    function previewReviewFile(r,x){
-      const f=x.preview;
-      return f&&f.teacherId===r.waedTeacherId&&f.digest&&f.digest===x.digest&&f.name===x.name&&waedMidyearObjectKey(getItemUrl(f))?f:localReviewFile(r,x);
-    }
-    function localReviewFile(r,x){
-      if(!x.cid||!x.digest)return null;
-      const matches=(r.attachments?.[x.cid]||[]).filter(f=>f.digest===x.digest&&f.name===x.name&&f.teacherId===r.waedTeacherId);
-      return matches.length===1?matches[0]:null;
-    }
-    let activeHistory=null,reviewOpenTicket=0,reviewPending=false;
-    function prioritizeReview(){return reviewPending||!!activeHistory||guidedOpening;}
-    function reviewMedia(bytes){
-      const signature=Array.from(bytes.slice(0,12),n=>n.toString(16).padStart(2,'0')).join('');
-      if(signature.startsWith('255044462d'))return 'application/pdf';
-      if(signature.startsWith('ffd8ff'))return 'image/jpeg';
-      if(signature.startsWith('89504e470d0a1a0a'))return 'image/png';
-      if(signature.startsWith('47494638'))return 'image/gif';
-      if(/^52494646.{8}57454250/.test(signature))return 'image/webp';
-      throw Error('تعذّر عرض نوع الملف بأمان.');
-    }
-    function historyQueue(entries){
-      const seen=new Set();
-      return entries.flatMap(v=>v.readings.map(x=>({...x,at:v.at}))).filter(x=>{
-        if(!x.cid)return false;
-        const key=JSON.stringify([x.cid,x.digest,x.name]);
-        if(seen.has(key))return false;
-        seen.add(key);return true;
-      });
-    }
-    async function showEvidenceHistory(btn,clickedAt,pre,candidate){
-      let r=candidate||state.currentTeacher,staging=!!candidate,painted;
-      const token=state.cloud.token,scope=guidedScope(),paint=new Promise(resolve=>painted=resolve);
-      if(!token||!batchRecordInScope(r)||activeHistory)return;
-      const dlg=document.createElement('dialog');
-      dlg.className='waed-review';dlg.dir='rtl';dlg.setAttribute('aria-label','مراجعة القراءات المؤرشفة');
-      dlg.innerHTML=`<header><strong></strong><button data-close>إغلاق</button></header>
-        <div class="wr-grid"><section><b>الشاهد الحالي من واعد</b> <button data-full hidden>عرض الأصل كامل الدقة</button><div class="wr-media"></div></section>
-        <section class="wr-notes"><b>القراءة المؤرشفة</b><h3></h3><small></small><p></p>
-        <label><input type="checkbox" disabled> قارنت الشاهد بالقراءة وتحققت من تطابقهما</label>
-        <div role="status" aria-live="polite"></div><small data-preload></small><small style="display:block;color:#526779" data-speed></small><button data-retry hidden>إعادة المحاولة</button>
-        <details><summary>كل القراءات المؤرشفة</summary><div data-list></div></details></section></div>
-        <footer><button data-prev>السابق</button><span data-count></span><button data-next>التالي دون تأكيد</button><button data-save disabled>تأكيد وانتقال للتالي</button></footer>`;
-      const $=s=>dlg.querySelector(s),media=$('.wr-media'),save=$('[data-save]'),box=$('input'),status=$('[role=status]'),retry=$('[data-retry]'),prev=$('[data-prev]'),next=$('[data-next]'),exit=$('[data-close]');
-      $('strong').textContent='مراجعة الشواهد · '+r.name;
-      let queue=[],pos=0,epoch=0,controller,url,busy=false,ready=false;
-      const valid=()=>dlg.open&&state.cloud.token===token&&batchRecordInScope(r)&&(staging?
-        scope===guidedScope()&&(state.activeTab==='home'||state.activeTab==='eval'&&state.currentTeacher?.id===r.id):
-        state.currentTeacher===r&&state.activeTab==='eval');
-      const openedAt=clickedAt??performance.now(),access={controllers:new Set(),token};
-      let grants=null,firstDraw=true,checkingLive=false;
-      function cancelLinks(){
-        for(const c of access.controllers)c.abort();
-        grants=null;
-      }
-      async function preview(file,signal,report=()=>{}){
-        const allowed=()=>valid()&&!signal.aborted;
-        const x=queue.find(q=>q.digest===file.digest);
-        if(x&&allowed()){
-          const result=await reviewCall('review_starters',{teacherId:r.waedTeacherId,light:true,reading:{cid:x.cid,digest:x.digest,version:x.version}}).catch(()=>null);
-          const item=result?.starters?.find(t=>t.recordId===r.id&&t.teacher===r.waedTeacherId);
-          const small=await smallReview(item,file);
-          if(small&&allowed())return small;
-        }
-        if(!grants||performance.now()-grants.at>60000){
-          const tasks=queue.map(x=>previewReviewFile(r,x)).filter(Boolean).map(item=>({id:item,file:item}));
-          grants={at:performance.now(),links:prepareFastPortfolioLinks(r,tasks,access,valid)};
-        }
-        report('جارٍ التحقق من أذونات المعاينة…');
-        const links=await grants.links;
-        if(!allowed())throw Error('أُلغي التحميل');
-        const link=links.get(file);
-        if(link&&waedMidyearObjectKey(link)===waedMidyearObjectKey(getItemUrl(file))){
-          report('جارٍ تحميل الشاهد…');
-          const value=await fastPortfolioBytes(link,allowed,signal,8000);
-          if(value&&allowed())return value;
-        }
-        if(!allowed())throw Error('أُلغي التحميل');
-        return manualPreviewBytes(file,r,token,signal,report);
-      }
-      let ahead=null;
-      const hint=$('[data-preload]');
-      function discardAhead(){
-        const old=ahead;ahead=null;hint.textContent='';
-        if(old){clearTimeout(old.timer);old.controller.abort()}
-      }
-      function prepareNext(){
-        discardAhead();
-        const item=queue[pos+1];
-        if(freshReviewTest||!item||!valid()||!ready||busy||window.navigator?.connection?.saveData)return;
-        const file=previewReviewFile(r,item);
-        if(!file||file.sizeBytes>16*1024*1024)return;
-        const job={item,file,digest:file.digest,controller:new AbortController()};
-        ahead=job;hint.textContent='جارٍ تجهيز الشاهد التالي…';
-        job.timer=setTimeout(()=>{if(ahead===job)discardAhead()},60000);
-        job.result=(async()=>{
-          const data=await preview(file,job.controller.signal);
-          if(!valid()||job.controller.signal.aborted||previewReviewFile(r,item)!==file||file.digest!==job.digest)return null;
-          if(!data.light)await verifyWaedBytes(file,data.bytes);
-          reviewMedia(data.bytes);
-          if(ahead===job&&valid()){job.ready=true;hint.textContent='الشاهد التالي جاهز'}
-          return data;
-        })().catch(()=>null).then(data=>{
-          if(!data&&ahead===job)discardAhead();
-          return data;
-        });
-      }
-      const full=$('[data-full]');
-      const clear=()=>{full.hidden=true;full.onclick=null;epoch++;controller?.abort();media.replaceChildren();if(url)URL.revokeObjectURL(url);url=null;ready=false;box.checked=false;box.disabled=save.disabled=true;retry.hidden=true;};
-      const close=()=>{painted();if(staging)reviewOpenTicket++;pre?.cancel();cancelLinks();discardAhead();clear();dlg.close();dlg.remove();activeHistory=null};
-      activeHistory={valid,close,painted:paint,finishOpening(){if(staging)close()},attach(rec){
-        if(!valid()||rec.id!==r.id||rec.waedTeacherId!==r.waedTeacherId||yearKey(rec)!==yearKey(r))return close();
-        r=rec;staging=false;
-        if(ready){status.textContent=reviewMessage(queue[pos]);controls();prepareNext();}
-      }};
-      dlg.oncancel=e=>{e.preventDefault();if(!busy)close()};exit.onclick=()=>{if(!busy)close()};
-      document.body.append(dlg);dlg.showModal();
-      const request={teacherId:r.waedTeacherId,recordId:r.id,academicYear:r.academicYear};
-      function controls(){
-        prev.disabled=staging||busy||pos<=0;next.disabled=staging||busy||pos+1>=queue.length;
-        exit.disabled=busy;box.disabled=(!full.hidden&&full.dataset.pdf==="1")||checkingLive||staging||busy||!ready||!queue[pos]||!matchingReviewFile(r,queue[pos]);save.disabled=box.disabled||!box.checked;
-        $('[data-count]').textContent=queue.length?reportNumber(pos+1)+' من '+reportNumber(queue.length)+' متبقية':'لا توجد قراءات معلّقة';
-      }
-      function reviewMessage(x){
-        if(checkingLive)return 'معاينة مطابقة لبصمة السجل السحابي. جارٍ التحقق من واعد قبل التأكيد.';
-        return staging?'تطابقت بصمة الشاهد. جارٍ فتح السجل قبل إتاحة المراجعة.':!matchingReviewFile(r,x)?'تطابقت بصمة الشاهد. المعاينة فقط لاختلاف بيانات السجل المحلي. حدّث السجل قبل التأكيد.':'تطابقت بصمة الملف الحالي. تحقّق من نص القراءة قبل التأكيد.';
-      }
-      function fail(err,again){
-        painted();ready=false;controls();status.textContent=err.message||'تعذر تحميل الشاهد';
-        retry.hidden=false;retry.onclick=again;
-      }
-      async function draw(){
-        const fromName=firstDraw&&clickedAt!=null,start=firstDraw?openedAt:performance.now();firstDraw=false;
-        $('[data-speed]').textContent='';
-        clear();controls();const id=epoch,x=queue[pos];
-        const warm=x&&ahead&&ahead.item===x&&ahead.digest===x.digest&&previewReviewFile(r,x)===ahead.file&&valid()?ahead:null;
-        if(warm){clearTimeout(warm.timer);ahead=null;hint.textContent=''}else discardAhead();
-        $('h3').textContent=x?x.title+' · '+x.name:'انتهت قائمة المراجعة';
-        $('small').textContent=x?x.label+' · '+sampleDate(x.at):'';
-        $('p').textContent=x?.summary||'';$('label').hidden=!x;
-        if(!x){status.textContent='يمكنك الاطلاع على الأرشيف أدناه.';$('details').open=true;return}
-        const file=previewReviewFile(r,x);
-        if(!file||!valid())return fail(Error('تغيّر السجل. أغلق المراجعة وحدّث بيانات المعلم.'),load);
-        controller=warm?.controller||new AbortController();
-        const current=()=>id===epoch&&valid()&&previewReviewFile(r,x)===file;
-        const progress=t=>{if(current())status.textContent=t};
-        $('.wr-notes').scrollTop=0;dlg.scrollTop=0;
-        try{
-          if(warm)progress('جارٍ عرض الشاهد التالي…');
-          const wasReady=warm?.ready||pre?.ready,sourceJob=pre;
-          const live=fromName&&pre?.valid()&&pre.recordId===r.id&&(pre.liveEntries||await pre.history);
-          let cacheInfo='';
-          try{cacheInfo=sessionStorage.getItem(reviewCachePrefix+r.id)?'نسخة مؤقتة متوفرة':'دون نسخة مؤقتة'}catch{}
-          const reused=live&&historyQueue(live)[0]?.digest===x.digest&&await recallFirst(scope,r.waedTeacherId,yearKey(r),r.id,x,()=>current()&&pre.valid());
-          const initial=reused?{data:reused,x}:fromName&&pre?.valid()&&pre.recordId===r.id?await pre.result:null;
-          checkingLive=!!reused;
-          const cached=warm?await warm.result:initial&&pre.valid()&&initial.x.digest===x.digest&&initial.x.cid===x.cid&&initial.x.version===x.version&&initial.x.name===x.name?initial.data:null;
-          if(fromName){
-            if(reused){
-              const liveJob=pre;
-              liveJob.result?.then(result=>{
-                if(!current())return;
-                if(result?.x.digest===x.digest&&result.x.version===x.version){
-                  checkingLive=false;controls();if(ready)status.textContent=reviewMessage(x);
-                }else if(result){clear();fail(Error('تغيّر سجل الشاهد. حدّث المراجعة.'),load)}
-                else {clear();fail(Error('تعذّر التحقق من واعد. أعد المحاولة.'),draw);}
-              }).finally(()=>liveJob.cancel());
-            }else pre?.cancel();
-            pre=null;
-          }
-          if(!current())return;
-          const shown=cached||await preview(file,controller.signal,progress),{bytes}=shown;
-          if(!shown.light)await verifyWaedBytes(file,bytes);
-          else if(shown.light!==file.digest||shown.light!==x.digest)throw Error('تغيّرت البصمة');
-          if(!current())return;
-          const type=reviewMedia(bytes),pdf=type==='application/pdf';
-          url=URL.createObjectURL(new Blob([bytes],{type}));
-          const el=document.createElement(pdf?'iframe':'img');el.title=x.name;el.alt=x.name;
-          el.onload=()=>{if(current()&&previewReviewFile(r,x)){ready=true;
-            $('[data-speed]').textContent=(fromName?'من الضغط على اسم المعلم · ':'')+(shown.light?'معاينة خفيفة · الأصل '+Math.round(shown.size/1024)+' ك.ب':cached?.tabPreview?'معاينة مشفّرة':cached?(wasReady?'محمّل مسبقًا':'اكتمل أثناء الانتقال'):'تحميل مباشر')+' · '+Math.round(performance.now()-start)+' مللي ثانية'+(freshReviewTest?' · بدء عند النقر · '+(sourceJob?.source||'تحميل مباشر'):'')+(fromName&&!cached?.tabPreview?' · '+cacheInfo+' · '+Math.round(bytes.length/1024)+' ك.ب'+(cached?.parts?' · أجزاء التنزيل '+cached.parts+' · زمن النقل '+Math.round(cached.download)+' مللي ثانية':''):'');
-            status.textContent=reviewMessage(x);controls();painted();if(!staging)prepareNext()}};
-          el.onerror=()=>{if(current())fail(Error('تعذر عرض الملف.'),draw)};
-          if(shown.light){
-            full.dataset.pdf=shown.pdf?"1":"0";full.hidden=false;full.disabled=false;full.textContent=(shown.pdf?'الصفحة الأولى · ':'')+'عرض الأصل كامل الدقة';
-            full.onclick=async()=>{
-              full.disabled=true;full.textContent='جارٍ تحميل الأصل…';
-              try{
-                const raw=await firstReviewDownload(shown.originalUrl,current,controller.signal,file.sizeBytes);
-                if(!raw||!current())throw Error();
-                await verifyWaedBytes(file,raw.bytes);
-                if(!current())return;
-                const original=URL.createObjectURL(new Blob([raw.bytes],{type:reviewMedia(raw.bytes)}));
-                const img=shown.pdf?document.createElement('iframe'):new Image();img.src=original;img.title=img.alt=x.name;
-                try{if(!shown.pdf)await img.decode();if(!current())return;
-                  URL.revokeObjectURL(url);url=original;media.replaceChildren(img);
-                  full.hidden=true;controls();status.textContent='الأصل كامل الدقة · '+reviewMessage(x);
-                }finally{if(original!==url)URL.revokeObjectURL(original)}
-              }catch{if(current()){full.disabled=false;full.textContent='إعادة فتح الأصل';status.textContent='تعذر التحقق من الأصل. أعد فتح المراجعة.';ready=false;controls()}}
-            };
-          }
-          el.src=url;media.append(el);
-        }catch(e){if(current()){cancelLinks();midyearEvidenceLinkCache.delete(r);fail(e,draw)}}
-      }
-      async function load(){
-        cancelLinks();discardAhead();clear();controls();const id=epoch;status.textContent='جارٍ تحميل القراءات…';
-        const entries=[];
-        try{
-          const prepared=firstDraw&&pre?.valid()&&pre.recordId===r.id?await pre.history:null;
-          if(id!==epoch||!valid())return;
-          if(prepared&&pre.valid())entries.push(...prepared);
-          else for(let offset=0;;offset+=5){
-            const d=await reviewCall('waed_reading_history',{...request,offset});
-            if(id!==epoch||!valid())return;
-            entries.push(...d.entries);if(!d.more)break;
-          }
-          queue=historyQueue(entries);pos=0;
-          $('[data-list]').innerHTML=entries.flatMap(v=>v.readings.map(x=>'<details><summary>'+escapeHtml(x.title)+' · '+escapeHtml(x.name)+'</summary><small>'+escapeHtml(x.label)+'</small><p>'+escapeHtml(x.summary||'')+'</p></details>')).join('')||'لا توجد قراءات مؤرشفة.';
-          await draw();
-        }catch(e){if(id===epoch&&valid())fail(e,load)}
-      }
-      box.onchange=controls;
-      prev.onclick=()=>{if(!busy&&pos>0){pos--;draw()}};
-      next.onclick=()=>{if(!busy&&pos+1<queue.length){pos++;draw()}};
-      save.onclick=async()=>{
-        const x=queue[pos];
-        if(checkingLive||staging||busy||!valid()||!x||!ready||!box.checked)return;
-        if(!inventoryEditable(r)||activeAnalysis||draftSyncRunning||teacherSaveRunning||!matchingReviewFile(r,x)){
-          status.textContent='تأكد من اكتمال الحفظ وحدّث السجل قبل التأكيد.';return;
-        }
-        busy=true;controls();status.textContent='جارٍ التحقق والحفظ…';
-        try{
-          const d=await reviewCall('accept_legacy_reading',{...request,version:x.version,archive:x.archive,digest:x.digest,cid:x.cid,i:x.i,confirm:true});
-          if(!valid())return;
-          if(Number(r.version)!==x.version||!d.analysis||d.version!==x.version+1)throw Error('حدّث السجل للتحقق من نتيجة الحفظ.');
-          for(const copy of new Set([r,...state.roster]))if(copy.id===r.id&&Number(copy.version)===x.version){
-            copy.aiAnalyses={...copy.aiAnalyses,[x.cid]:d.analysis};copy.version=d.version;
-          }
-          clearHomePreviews();queue.splice(pos,1);for(const item of queue)item.version=d.version;
-          if(pos>=queue.length)pos=0;
-          const t=guidedData?.data?.teachers?.find(t=>t.id===r.waedTeacherId);if(t)t.reviewLegacy=queue.length;
-          persistLocal();syncTopSummary();renderActiveTab();busy=false;await draw();
-        }catch(e){busy=false;if(valid()){box.checked=false;fail(e,load)}}
-      };
-      // Reuse the same scoped manifest promise for preview and subsequent records.
-      const first=Object.values(r.attachments||{}).flat().find(f=>f.digest&&f.teacherId===r.waedTeacherId&&waedMidyearObjectKey(getItemUrl(f)));
-      if(first&&!staging)void refreshMidyearEvidence(first,r,false,true).catch(()=>{});
-      await load();
-    }
-    async function currentWaedDraft(r){
-      const token=state.cloud.token,key=inventoryLocalKey(r),cid=r.id;
-      if(!inventoryEditable(r)||!batchRecordInScope(r)||!token||!r.waedTeacherId)throw Error('انتظر حفظ التعديلات أولًا.');
-      const result=await reviewCall('sync_current_waed',{teacherId:r.waedTeacherId,recordId:cid,academicYear:r.academicYear,version:r.version});
-      if(token!==state.cloud.token||r!==state.currentTeacher||key!==inventoryLocalKey(r)||!inventoryEditable(r)||!batchRecordInScope(r)||activeAnalysis||draftSyncRunning||teacherSaveRunning)throw Error('تغيّر السجل أثناء المزامنة. أعد فتحه.');
-      if(result.state==='unchanged'&&Number(r.version)===result.version)return true;
-      const patch={attachments:result.attachments||{},aiAnalyses:result.aiAnalyses||{},waedReferenceSnapshot:result.waedReferenceSnapshot,unmatchedEvidence:result.unmatchedEvidence,waedSync:result.waedSync,advisoryConfirmations:result.advisoryConfirmations};
-      if(Number(r.version)===result.previousVersion)patch.version=result.version;
-      for(const copy of new Set([r,...state.roster])){
-        if(copy.id!==cid||inventoryLocalKey(copy)!==key||!inventoryEditable(copy))continue;
-        Object.assign(copy,patch);midyearEvidenceLinkCache.delete(copy);
-      }
-      persistLocal();syncTopSummary();if(state.activeTab==='eval')renderActiveTab();
-      return true;
-    }
-    async function refreshNewWaedEvidence(manual=false){
-      const r=state.currentTeacher;if(evidenceRefreshBusy||activeAnalysis||durableBusy||advisoryCloudRunning||!canAnalyzeEvidence(r)||!batchRecordInScope(r)||!r.waedTeacherId||r.stage==='final')return;
-      const key=JSON.stringify([r.id,r.waedTeacherId,r.academicYear]);if(!manual&&Date.now()-(evidenceRefreshChecks.get(key)||0)<120000)return;
-      evidenceRefreshBusy=true;evidenceRefreshChecks.set(key,Date.now());
-      try{
-        if(Number(r.version)>0)await currentWaedDraft(r);
-        else await importWaedTeacher(r.waedTeacherId,r.name,r.subject,{auto:false,refreshOnly:true});
-      }catch(e){evidenceRefreshChecks.delete(key);if(r===state.currentTeacher)showToast('تعذرت المزامنة. تُعرض آخر نسخة محفوظة. '+e.message,'warn')}finally{evidenceRefreshBusy=false;}
-    }
-    function guidedLocalList(){
-      const map=new Map();
-      for(const r of [...state.roster,state.currentTeacher])if(guidedAuthorized(r))map.set(r.id,r);
-      const data=state.activeTab==='home'?guidedDataset():null;
-      if(data)for(const t of data.teachers){
-        const record=homeRecordAction(data,t).local;
-        if(record)map.delete(record.id);
-      }
-      const items=[...map.values()],h=escapeHtml;
-      return items.length?'<details class="card guided-local-list"><summary>' + (data?'سجلات أخرى محفوظة على الجهاز':'السجلات المحفوظة على الجهاز') + ' ('+reportNumber(items.length)+')</summary><p class="guided-caption">قد تختلف عن السحابة؛ تحقّق من حالة الاعتماد قبل المشاركة.</p><div class="guided-list">'+items.map(r=>'<article class="guided-person"><div><strong>'+h(r.name)+'</strong><small>'+h(r.subject||'غير محدد')+' · '+(r.stage==='final'?'نهائي':'نصف سنوي')+'</small></div><button type="button" class="secondary-button" data-guided-action="local" data-record="'+h(r.id)+'">فتح السجل</button></article>').join('')+'</div></details>':'';
-    }
-    function guidedLocalMatch(teacher,stage,year,preferRoster=false){
-      const map=new Map();
-      for(const r of (preferRoster?[state.currentTeacher,...state.roster]:[...state.roster,state.currentTeacher]))if(r.waedTeacherId===teacher&&(r.stage||'midyear')===stage&&yearKey(r)===academicYearKey(year)&&batchRecordInScope(r))map.set(r.id,r);
-      return map.size===1?[...map.values()][0]:null;
-    }
-    async function guidedOpenTeacher(id,options={}){
-      if(options.priority&&options.homeRecord&&!guidedOpening&&(inventoryBusy||draftSyncRunning||advisoryCloudRunning)){
-        const owner=state.cloud.token,scopeKey=guidedScope(),request=++reviewOpenTicket;
-        showToast('سيُفتح السجل تلقائيًا بعد اكتمال المزامنة الحالية.','info');
-        for(let i=0;i<600&&(inventoryBusy||draftSyncRunning||advisoryCloudRunning);i++){
-          await new Promise(resolve=>setTimeout(resolve,100));
-          if(request!==reviewOpenTicket||state.activeTab!=='home'||owner!==state.cloud.token||scopeKey!==guidedScope())return;
-        }
-      }
-      if(inventoryBusy||guidedOpening||activeAnalysis||draftSyncRunning||advisoryCloudRunning)return showToast('انتظر اكتمال العملية الحالية.','warn');
-      const dataset=guidedDataset(),row=dataset?.teachers.find(t=>String(t.id)===String(id));
-      if(!row||!batchScopeReady())return showToast('حدّث القائمة المصرح بها ثم حاول مجددًا.','warn');
-      const stage=guidedStage(),kind=GuidedWorkflow.classify(row,stage),from=state.activeTab,token=state.cloud.token,scope=guidedScope();
-      if(options.notificationGrowth&&(stage!=='midyear'||kind!=='approved'))return showToast('تحقق من اعتماد الخطة أولاً.','warn');
-      if(kind==='conflict')return showToast('يوجد تعارض أو عام غير مؤكد؛ راجع السجلات المحفوظة والمزامنة دون إنشاء سجل مكرر.','warn');
-      if(kind==='import'&&stage==='midyear'){guidedImport(row);if(options.priority){const auto=document.getElementById('waedAutoAdvisory');if(auto)auto.checked=false;setTxt('waedImportDiagnostics','استيراد البيانات فقط؛ شغّل تحليل الشواهد عند الحاجة بعد المراجعة.');}return;}
-      // Load from authorized roster. If absent or status stale, use the original
-      // read/merge operation only when the user explicitly opens this teacher.
-      let local=guidedLocalMatch(row.id,stage,dataset.academicYear),pulled=false;
-      guidedOpening=true;
-      try{
-        if(!local||kind!=='import'&&row.workflow&&local.workflowStatus!==row.workflow){
-          showToast('جارٍ سحب السجل السحابي المخوّل…','info');await cloudPullAll();
-          if(token!==state.cloud.token||scope!==guidedScope()||state.activeTab!==from)return;
-          pulled=true;local=guidedLocalMatch(row.id,stage,dataset.academicYear,true);
-        }
-        if(!local&&kind==='import'&&stage==='final'){
-          const parent=guidedLocalMatch(row.id,'midyear',dataset.academicYear);
-          if(!parent)return showToast('افتح سجل المراجعة المرتبط أولًا؛ لا ينشأ تقييم نهائي قبل فتحه في واعد.','warn');
-          if(parent.id!==state.currentTeacher.id)loadTeacherFromRoster(parent.id);
-          switchTab('eval');return showToast('استخدم زر فتح سجل التقييم النهائي بعد فتحه في واعد.','info');
-        }
-        if(!local)return showToast('لم يُعثر على سجل واحد مطابق للمعلم والعام؛ تحقق من السجلات السحابية.','warn');
-        if((pulled||state.currentTeacher.id!==local.id)&&state.roster.some(r=>r.id===local.id))loadTeacherFromRoster(local.id);
-        if(state.currentTeacher.id!==local.id)return;
-        if(options.homeRecord&&row.workflow&&state.currentTeacher.workflowStatus!==row.workflow)return showToast('حالة السجل مختلفة بعد الجلب. تحقّق من المزامنة.','warn');
-        if(options.homeRecord){switchTab('eval',options.compare===true);if(kind==='approved')guidedReportEntry();return;}
-        if(options.notificationGrowth)return switchTab('idp');
-        switchTab('eval');
-        if(from==='reports')guidedReportEntry();
-        else if(kind==='approved'||kind==='approval'||kind==='submit'||kind==='final'||kind==='review'&&(!options.priority||['review','returned'].includes(options.task)))guidedReviewEntry();
-        else if(!options.priority&&(kind==='read'||kind==='rate'))void refreshNewWaedEvidence();
-        else if(options.priority&&options.task==='sync')showToast('راجع بيان الرفع والشواهد الحالية؛ ابدأ الاستيراد أو التحليل عند الحاجة فقط.','info');
-      }finally{guidedOpening=false;}
-    }
+		function guidedReviewEntry(){
+			if(!guidedCurrent())return switchTab('teachers');
+			openReport();
+			const panel=document.getElementById('reviewWorkflowPanel'),sign=document.getElementById('reportSignatureEditor');
+			if(panel&&!panel.hidden){panel.open=true;if(sign)sign.open=true;panel.scrollIntoView?.({block:'start',behavior:'smooth'});}
+		}
+		function guidedResume(){
+			if(!guidedCurrent())return switchTab('teachers');
+			switchTab('eval');void refreshNewWaedEvidence();
+		}
+		let evidenceRefreshBusy=false;const evidenceRefreshChecks=new Map();
+		function reviewPriorityPanel(r){
+			if(advisoryReadOnly(r)||r.workflowStatus==='submitted'||r.stage==='final'||r.reviewSession)return '';
+			const items=TEACHER_CRITERIA.filter(c=>{const a=currentAnalysis(r,c);return a&&displayAdvisory(r,a,c)?.score==null&&partialEvidenceCandidate(r,a,c)});
+			return items.length?'<div class="card w-full"><strong>أولوية التحقق البشري</strong><p>راجع الممارسة والشروط قبل تأكيد التنفيذ.</p>'+items.map(c=>'<button type="button" class="secondary-button" data-criterion="'+c.id+'" onclick="focusReviewItem(this.dataset.criterion)">'+escapeHtml(c.title)+'</button>').join('')+'</div>':'';
+		}
+		function focusReviewItem(cid){
+			const card=document.getElementById('partial-'+cid),box=card?.querySelector('details[data-attestation]');
+			if(box)box.open=true;
+			(box||card)?.scrollIntoView({block:'center',behavior:'smooth'});
+		}
+		const homePreviews=new Map();
+		async function reviewPathMark(url){
+			const bytes=new TextEncoder().encode(waedMidyearObjectKey(url));
+			return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).join('.');
+		}
+		const reviewCachePrefix='review-bytes-v1:';
+		function purgeReviewBytes(all=false){
+			try{
+				for(const k of Object.keys(sessionStorage))if(k.startsWith(reviewCachePrefix)){
+					const age=Date.now()-Number(sessionStorage.getItem(k)?.split(':',1)[0]);
+					if(all||!(age>=0&&age<600000))sessionStorage.removeItem(k);
+				}
+			}catch{}
+		}
+		async function reviewCipher(scope,teacher,year,id,x,at){
+			const enc=new TextEncoder();
+			const raw=await crypto.subtle.digest('SHA-256',enc.encode('waed-review-v1/'+scope));
+			const key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt']);
+			const additionalData=enc.encode(JSON.stringify([teacher,year,id,x.cid,x.name,x.digest,at]));
+			return {key,additionalData};
+		}
+		function packPreview(bytes){
+			let bits=0,acc=0,out='',chunk=[];
+			for(const v of bytes){
+				acc=(acc<<8)|v;bits+=8;
+				if(bits>=15){bits-=15;chunk.push(256+((acc>>>bits)&32767));}
+				if(chunk.length===8192){out+=String.fromCharCode(...chunk);chunk=[];}
+			}
+			if(bits)chunk.push(256+((acc<<(15-bits))&32767));
+			return bytes.length+'.'+out+String.fromCharCode(...chunk);
+		}
+		function unpackPreview(raw){
+			const sep=raw.indexOf('.'),n=Number(raw.slice(0,sep));
+			if(!Number.isSafeInteger(n)||n<16||n>3000016||raw.length-sep-1!==Math.ceil(n*8/15))throw Error();
+			const bytes=new Uint8Array(n);let bits=0,acc=0,j=0;
+			for(let i=sep+1;i<raw.length;i++){
+				acc=(acc<<15)|(raw.charCodeAt(i)-256);bits+=15;
+				while(bits>=8&&j<n){bits-=8;bytes[j++]=(acc>>>bits)&255;}
+			}
+			return bytes;
+		}
+		async function rememberFirst(scope,teacher,year,id,x,data,allowed){
+			try{
+				if(data.light||freshReviewTest||!allowed()||data.bytes.length>3000000)return;
+				purgeReviewBytes();
+				const at=Date.now(),iv=crypto.getRandomValues(new Uint8Array(12));
+				const {key,additionalData}=await reviewCipher(scope,teacher,year,id,x,at);
+				const sealed=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData},key,data.bytes));
+				const packed=packPreview(sealed);
+				if(!allowed())return;
+				const k=reviewCachePrefix+id;
+				sessionStorage.setItem(k,at+':'+btoa(String.fromCharCode(...iv))+':'+packed);
+				setTimeout(()=>purgeReviewBytes(),600010);
+			}catch{}
+		}
+		async function recallFirst(scope,teacher,year,id,x,allowed){
+			try{
+				if(freshReviewTest||!allowed()||!x?.preview||x.preview.teacherId!==teacher||x.preview.digest!==x.digest||!/^[a-f0-9]{64}$/.test(x.digest))return null;
+				const k=reviewCachePrefix+id,raw=sessionStorage.getItem(k);
+				if(!raw)return null;
+				const [stamp,nonce,payload]=raw.split(':'),at=Number(stamp),age=Date.now()-at;
+				if(!(age>=0&&age<600000)){sessionStorage.removeItem(k);return null}
+				setTimeout(()=>purgeReviewBytes(),600010-age);
+				const {key,additionalData}=await reviewCipher(scope,teacher,year,id,x,at);
+				const bytes=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:decodeBase64ToBytes(nonce),additionalData},key,unpackPreview(payload)));
+				await verifyWaedBytes(x.preview,bytes);reviewMedia(bytes);
+				return allowed()?{bytes,tabPreview:true}:null;
+			}catch{return null}
+		}
+		async function firstReviewDownload(url,valid,signal,expected){
+			if(!valid()||signal.aborted||!waedMidyearObjectKey(url))return null;
+			const controller=new AbortController(),abort=()=>controller.abort();
+			signal.addEventListener('abort',abort,{once:true});
+			const timer=setTimeout(abort,12000),start=performance.now();
+			try{
+				const first=await fetch(url,{cache:'no-store',priority:'high',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:controller.signal});
+				const mimeType=first.headers.get('content-type')||'';
+				if(!valid()||first.status!==200||mimeType.includes('application/json')||Number(first.headers.get('content-length'))>16777216)throw Error();
+				const reader=first.body.getReader(),parts=[];
+				let length=0;
+				for(;;){
+					const {done,value}=await reader.read();
+					if(done)break;
+					length+=value.length;
+					if(!valid()||length>16777216){abort();return null}
+					parts.push(value);
+				}
+				if(!length||!valid())return null;
+				const bytes=new Uint8Array(length);
+				let offset=0;
+				for(const part of parts){bytes.set(part,offset);offset+=part.length}
+				return {bytes,mimeType,parts:1,download:performance.now()-start};
+			}catch{
+				abort();
+				const data=valid()&&!signal.aborted?await fastPortfolioBytes(url,valid,signal):null;
+				return data?{...data,parts:1,download:performance.now()-start}:null;
+			}finally{clearTimeout(timer);signal.removeEventListener('abort',abort);abort();}
+		}
+		async function smallReview(item,file){
+			const l=item?.light;
+			if(!l||l.original!==file.digest||!/^[a-f0-9]{64}$/.test(l.hash)||waedMidyearObjectKey(item.url)!==waedMidyearObjectKey(getItemUrl(file)))return null;
+			const bytes=decodeBase64ToBytes(l.base64);
+			await verifyWaedBytes({digest:l.hash},bytes);
+			if(reviewMedia(bytes)!=='image/jpeg')return null;
+			return {bytes,light:l.original,pdf:l.pdf,originalUrl:item.url,size:l.size};
+		}
+		let starterBatch=null;
+		function startReviewBatch(teacherId,archive){
+			const first=archive?.entries&&historyQueue(archive.entries)[0];
+			if(freshReviewTest&&!teacherId)return;
+			if(navigator.connection?.saveData||!batchScopeReady())return;
+			const scope=guidedScope();
+			if(starterBatch?.scope===scope&&performance.now()-starterBatch.at<30000)return;
+			const batch=starterBatch={scope,at:performance.now(),files:new Map(),controller:new AbortController()};
+			const valid=()=>starterBatch===batch&&scope===guidedScope()&&batchScopeReady();
+			setTimeout(()=>{if(starterBatch===batch)starterBatch=null;batch.controller.abort();batch.files.clear()},60000);
+			const early=takeReviewStart?.(state.cloud.token);takeReviewStart=null;
+			batch.pending=(early||reviewCall('review_starters',{light:true,freshGrant:freshReviewTest,teacherId,imageHint:first&&{id:archive.recordId,digest:first.digest},pathHint:first&&waedMidyearObjectKey(first.preview?.sourceUrl).split('/sign/teacher-review-evidence/')[1]})).then(({starters})=>{
+				if(!valid())return;
+				batch.status=String(starters?.length??0);
+				for(const item of starters||[]){
+					const x=item.first||historyQueue(item.entries||[])[0],file=x?.preview;
+					if(!file||file.teacherId!==item.teacher||!batchRecordInScope({waedTeacherId:item.teacher})||
+						 !/^[a-f0-9]{64}$/.test(x.digest)||file.sizeBytes>16*1024*1024||!waedMidyearObjectKey(item.url)||
+						 waedMidyearObjectKey(item.url)!==waedMidyearObjectKey(getItemUrl(file)))continue;
+					item.result=(async()=>{
+						const small=await smallReview(item,file);
+						if(small&&valid())return {data:small,x};
+						const data=await firstReviewDownload(item.url,valid,batch.controller.signal,file.sizeBytes);
+						if(!valid()||!data||data.bytes.length>16*1024*1024)return null;
+						await verifyWaedBytes(file,data.bytes);reviewMedia(data.bytes);
+						return valid()?{data,x}:null;
+					})().catch(()=>null);
+					batch.files.set(item.teacher,item);
+				}
+			}).catch(()=>{batch.status="تعذّر"});
+		}
+		function clearHomePreviews(){
+			purgeReviewBytes(true);
+			try{sessionStorage.removeItem('review-start-v1');for(const k of Object.keys(sessionStorage))if(k.startsWith('first-object:'))sessionStorage.removeItem(k)}catch{}
+			starterBatch?.controller.abort();starterBatch=null;
+			for(const job of homePreviews.values())job.cancel();
+		}
+		function warmHomePreview(t,d,b){
+			const teacherId=String(t.id),academicYear=d.academicYear,year=academicYearKey(academicYear);
+			const rec=guidedLocalMatch(teacherId,'midyear',academicYear);
+			if(!rec||!year||!batchRecordInScope(rec)||navigator.connection?.saveData||d.reviewUnavailable)return null;
+			const token=state.cloud.token,scope=guidedScope(),key=JSON.stringify([teacherId,year,rec.id,t.reviewLegacy]);
+			const embedded=t.reviewArchive;
+			const snapshot=embedded?.recordId===rec.id&&Number.isSafeInteger(embedded.version)&&Array.isArray(embedded.entries)&&embedded.entries.every(e=>e.readings.every(x=>!x.cid||x.version===embedded.version))?embedded.entries:null;
+			let old=homePreviews.get(key);
+			if(old?.valid()){
+				if(snapshot){old.supply(snapshot);old.history=Promise.resolve(snapshot);old.liveEntries=snapshot;}
+				old.update=t;old.button=b;old.paint();return old;}
+			old?.cancel();
+			const controller=new AbortController(),access={token,controllers:new Set()};
+			const valid=()=>homePreviews.get(key)===job&&scope===guidedScope()&&batchRecordInScope(rec)&&!controller.signal.aborted;
+			const job={valid,button:b,recordId:rec.id,ready:false,liveEntries:snapshot,
+				paint(){this.button.title=this.ready?'الشاهد الأول جاهز':'جارٍ تجهيز الشاهد الأول';
+					this.button.dataset.firstReady=String(this.ready);
+					this.button.textContent=(this.update||t).name+' · '+reportNumber(t.reviewLegacy)+' في أرشيف القراءات'+(this.ready?' · الشاهد الأول جاهز':'');},
+				cancel(){clearTimeout(this.timer);controller.abort();for(const c of access.controllers)c.abort();
+					if(homePreviews.get(key)===this)homePreviews.delete(key);
+					this.ready=false;this.paint();this.button.title='فتح المراجعة';this.result=null;this.history=null;this.manifest=null;}
+			};
+			homePreviews.set(key,job);job.paint();job.timer=setTimeout(()=>job.cancel(),60000);
+			const batch=starterBatch;
+			job.source=!batch?'لم يبدأ الطلب':batch.scope!==scope?'تغيّر النطاق':'بانتظار التصريح';
+			const starter=(async()=>{
+				if(!batch||batch.scope!==scope)return null;
+				await batch.pending;
+				const item=batch.files.get(teacherId);
+				job.source=item?(item.reusedGrant?'تصريح ساري':'تصريح جديد · '+(item.single?'ملف واحد':'قائمة كاملة')+' · طلب واعد '+item.issueMs+' مللي ثانية'+(item.stats?' · سجل/صلاحيات/بدء التحقق/ملف/خادم/توازٍ '+item.stats.join('/'):'')):'طلب مستقل';
+				const first=snapshot&&historyQueue(snapshot)[0];
+				const matches=item?.first&&first?item.first.version===first.version&&item.first.digest===first.digest&&item.first.cid===first.cid&&item.first.name===first.name:
+					item&&item.count===t.reviewLegacy&&(!t.inventoryVersion||Number(t.inventoryVersion)===item.version);
+				if(!matches)job.source=item?'تحديث النسخة':'طلب مستقل '+(batch.status||'');
+				return valid()&&matches&&item.recordId===rec.id&&academicYearKey(item.year)===year?item:null;
+			})();
+			job.manifest=starter.then(item=>item||!valid()?null:evidenceManifestRequest('get_teacher_evidence',teacherId,token,valid).then(p=>{
+				if(!valid()||String(p.teacher?.id)!==teacherId||academicYearKey(p.academicYear)!==year||!Array.isArray(p.items))return null;
+				return extractWaedEvidenceItems(p);
+			}).catch(()=>null));
+			let supply;
+			const incoming=new Promise(resolve=>supply=resolve);
+			job.supply=supply;
+			job.history=Promise.race([incoming,(async()=>{
+				if(snapshot)return snapshot;
+				const item=await starter;
+				if(item?.entries)return item.entries;
+				const entries=[];
+				for(let offset=0;valid();offset+=5){
+					const result=await reviewCall('waed_reading_history',{teacherId,academicYear,recordId:rec.id,offset});
+					if(!valid())return null;
+					entries.push(...result.entries);
+					if(!result.more)return entries;
+				}
+				return null;
+			})().catch(()=>null)]);
+			const hinted=job.manifest.then(async files=>{
+				if(!files||!valid())return null;
+				try{
+					const mark=JSON.parse(sessionStorage.getItem('first-object:'+rec.id));
+					if(!mark||Date.now()-mark.at>1800000)return null;
+					const f=files[mark.index],url=getItemUrl(f);
+					if(!url||f.previewAuthorized!==url||!validFileGrantTime(f)||!waedMidyearObjectKey(url)||
+						await reviewPathMark(url)!==mark.hash||!valid())return null;
+					return {url,data:firstReviewDownload(url,valid,controller.signal,f.sizeBytes||f.size_bytes)};
+				}catch{return null}
+			});
+			job.result=(async()=>{
+				const seed=await starter;
+				if(seed){
+					const ready=await seed.result;
+					if(valid()&&ready)await rememberFirst(scope,teacherId,year,rec.id,ready.x,ready.data,valid);
+					if(valid()&&ready){job.ready=true;job.paint();return ready;}
+					return null;
+				}
+				const [entries,files]=await Promise.all([job.history,job.manifest]);
+				if(!valid()||!entries||!files)return null;
+				const x=historyQueue(entries)[0],file=x&&previewReviewFile(rec,x);
+				if(!file||! /^[a-f0-9]{64}$/.test(x.digest)||file.sizeBytes>16*1024*1024)return null;
+				const path=waedMidyearObjectKey(getItemUrl(file));
+				const matches=files.filter(f=>path&&waedMidyearObjectKey(getItemUrl(f))===path);
+				if(matches.length!==1)return null;
+				const fresh={...file,sourceUrl:getItemUrl(matches[0]),fileGrant:matches[0].fileGrant};
+				if(!validFileGrantTime(fresh))return null;
+				const links=matches[0].previewAuthorized===getItemUrl(fresh)?new Map([[1,getItemUrl(fresh)]]):await prepareFastPortfolioLinks(rec,[{id:1,file:fresh}],access,valid);
+				if(!valid()||!links.has(1))return null;
+				const early=await hinted;
+				const data=early?.url===links.get(1)?await early.data:await firstReviewDownload(links.get(1),valid,controller.signal,file.sizeBytes);
+				if(!valid()||!data||data.bytes.length>16*1024*1024)return null;
+				await verifyWaedBytes(file,data.bytes);reviewMedia(data.bytes);
+				if(!valid())return null;
+				try{
+					const mark={index:files.indexOf(matches[0]),hash:await reviewPathMark(links.get(1)),at:Date.now()};
+					if(valid())sessionStorage.setItem('first-object:'+rec.id,JSON.stringify(mark));
+				}catch{}
+				if(!valid())return null;
+				await rememberFirst(scope,teacherId,year,rec.id,x,data,valid);
+				if(!valid())return null;
+				job.ready=true;job.paint();return {data,x};
+			})().catch(()=>null);
+			return job;
+		}
+		function matchingReviewFile(r,x){
+			return Number(r.version)===x.version?localReviewFile(r,x):null;
+		}
+		function previewReviewFile(r,x){
+			const f=x.preview;
+			return f&&f.teacherId===r.waedTeacherId&&f.digest&&f.digest===x.digest&&f.name===x.name&&waedMidyearObjectKey(getItemUrl(f))?f:localReviewFile(r,x);
+		}
+		function localReviewFile(r,x){
+			if(!x.cid||!x.digest)return null;
+			const matches=(r.attachments?.[x.cid]||[]).filter(f=>f.digest===x.digest&&f.name===x.name&&f.teacherId===r.waedTeacherId);
+			return matches.length===1?matches[0]:null;
+		}
+		let activeHistory=null,reviewOpenTicket=0,reviewPending=false;
+		function prioritizeReview(){return reviewPending||!!activeHistory||guidedOpening;}
+		function reviewMedia(bytes){
+			const signature=Array.from(bytes.slice(0,12),n=>n.toString(16).padStart(2,'0')).join('');
+			if(signature.startsWith('255044462d'))return 'application/pdf';
+			if(signature.startsWith('ffd8ff'))return 'image/jpeg';
+			if(signature.startsWith('89504e470d0a1a0a'))return 'image/png';
+			if(signature.startsWith('47494638'))return 'image/gif';
+			if(/^52494646.{8}57454250/.test(signature))return 'image/webp';
+			throw Error('تعذّر عرض نوع الملف بأمان.');
+		}
+		function historyQueue(entries){
+			const seen=new Set();
+			return entries.flatMap(v=>v.readings.map(x=>({...x,at:v.at}))).filter(x=>{
+				if(!x.cid)return false;
+				const key=JSON.stringify([x.cid,x.digest,x.name]);
+				if(seen.has(key))return false;
+				seen.add(key);return true;
+			});
+		}
+		async function showEvidenceHistory(btn,clickedAt,pre,candidate){
+			let r=candidate||state.currentTeacher,staging=!!candidate,painted;
+			const token=state.cloud.token,scope=guidedScope(),paint=new Promise(resolve=>painted=resolve);
+			if(!token||!batchRecordInScope(r)||activeHistory)return;
+			const dlg=document.createElement('dialog');
+			dlg.className='waed-review';dlg.dir='rtl';dlg.setAttribute('aria-label','مراجعة القراءات المؤرشفة');
+			dlg.innerHTML=`<header><strong></strong><button data-close>إغلاق</button></header>
+				<div class="wr-grid"><section><b>الشاهد الحالي من واعد</b> <button data-full hidden>عرض الأصل كامل الدقة</button><div class="wr-media"></div></section>
+				<section class="wr-notes"><b>القراءة المؤرشفة</b><h3></h3><small></small><p></p>
+				<label><input type="checkbox" disabled> قارنت الشاهد بالقراءة وتحققت من تطابقهما</label>
+				<div role="status" aria-live="polite"></div><small data-preload></small><small style="display:block;color:#526779" data-speed></small><button data-retry hidden>إعادة المحاولة</button>
+				<details><summary>كل القراءات المؤرشفة</summary><div data-list></div></details></section></div>
+				<footer><button data-prev>السابق</button><span data-count></span><button data-next>التالي دون تأكيد</button><button data-save disabled>تأكيد وانتقال للتالي</button></footer>`;
+			const $=s=>dlg.querySelector(s),media=$('.wr-media'),save=$('[data-save]'),box=$('input'),status=$('[role=status]'),retry=$('[data-retry]'),prev=$('[data-prev]'),next=$('[data-next]'),exit=$('[data-close]');
+			$('strong').textContent='مراجعة الشواهد · '+r.name;
+			let queue=[],pos=0,epoch=0,controller,url,busy=false,ready=false;
+			const valid=()=>dlg.open&&state.cloud.token===token&&batchRecordInScope(r)&&(staging?
+				scope===guidedScope()&&(state.activeTab==='home'||state.activeTab==='eval'&&state.currentTeacher?.id===r.id):
+				state.currentTeacher===r&&state.activeTab==='eval');
+			const openedAt=clickedAt??performance.now(),access={controllers:new Set(),token};
+			let grants=null,firstDraw=true,checkingLive=false;
+			function cancelLinks(){
+				for(const c of access.controllers)c.abort();
+				grants=null;
+			}
+			async function preview(file,signal,report=()=>{}){
+				const allowed=()=>valid()&&!signal.aborted;
+				const x=queue.find(q=>q.digest===file.digest);
+				if(x&&allowed()){
+					const result=await reviewCall('review_starters',{teacherId:r.waedTeacherId,light:true,reading:{cid:x.cid,digest:x.digest,version:x.version}}).catch(()=>null);
+					const item=result?.starters?.find(t=>t.recordId===r.id&&t.teacher===r.waedTeacherId);
+					const small=await smallReview(item,file);
+					if(small&&allowed())return small;
+				}
+				if(!grants||performance.now()-grants.at>60000){
+					const tasks=queue.map(x=>previewReviewFile(r,x)).filter(Boolean).map(item=>({id:item,file:item}));
+					grants={at:performance.now(),links:prepareFastPortfolioLinks(r,tasks,access,valid)};
+				}
+				report('جارٍ التحقق من أذونات المعاينة…');
+				const links=await grants.links;
+				if(!allowed())throw Error('أُلغي التحميل');
+				const link=links.get(file);
+				if(link&&waedMidyearObjectKey(link)===waedMidyearObjectKey(getItemUrl(file))){
+					report('جارٍ تحميل الشاهد…');
+					const value=await fastPortfolioBytes(link,allowed,signal,8000);
+					if(value&&allowed())return value;
+				}
+				if(!allowed())throw Error('أُلغي التحميل');
+				return manualPreviewBytes(file,r,token,signal,report);
+			}
+			const nearby=new Map(),hint=$('[data-preload]');
+			function note(){
+				const text=[];
+				for(const d of [-1,1]){
+					const j=nearby.get(queue[pos+d]);
+					if(j)text.push((d<0?'الشاهد السابق':'الشاهد التالي')+(j.ready?' جاهز':' قيد التجهيز'));
+				}
+				hint.textContent=text.join(' · ');
+			}
+			function drop(item){
+				const j=nearby.get(item);
+				if(j){nearby.delete(item);clearTimeout(j.timer);j.controller.abort()}
+			}
+			function discardAhead(){for(const item of nearby.keys())drop(item);note()}
+			function track(item,j){
+				drop(item);nearby.set(item,j);j.until??=performance.now()+60000;
+				j.timer=setTimeout(()=>{if(nearby.get(item)===j){drop(item);note()}},Math.max(0,j.until-performance.now()));
+			}
+			function prepareNext(){
+				if(freshReviewTest||!valid()||!ready||busy||navigator.connection?.saveData)return;
+				for(const item of [queue[pos-1],queue[pos+1]]){
+					if(!item||nearby.has(item))continue;
+					const file=previewReviewFile(r,item);
+					if(!file||file.sizeBytes>16777216)continue;
+					const j={file,digest:item.digest,version:item.version,controller:new AbortController()};
+					track(item,j);
+					j.result=(async()=>{
+						const data=await preview(file,j.controller.signal);
+						if(!valid()||j.controller.signal.aborted||previewReviewFile(r,item)!==file||file.digest!==j.digest||item.version!==j.version)return null;
+						if(data.light){if(data.light!==j.digest)return null}
+						else await verifyWaedBytes(file,data.bytes);
+						reviewMedia(data.bytes);
+						j.ready=true;return data;
+					})().catch(()=>null).then(data=>{
+						if(!data&&nearby.get(item)===j)drop(item);
+						if(valid())note();return data;
+					});
+				}
+				note();
+			}
+			let synced=null,readingSync=false,syncIssue='';
+			function reviewCopy(x){
+				if(!x||readingSync||syncIssue||!inventoryEditable(r))return null;
+				const a=synced;if(!a)return null;
+				if(synced&&(synced.localKey!==inventoryLocalKey(r)||!inventoryEditable(synced)))return null;
+				const f=matchingReviewFile(a,x);
+				return f&&(!x.preview||waedMidyearObjectKey(getItemUrl(f))===waedMidyearObjectKey(getItemUrl(x.preview)))?a:null;
+			}
+			async function refreshReview(){
+				if(staging||!queue.length||!valid()||readingSync||synced||syncIssue)return;
+				const local=r,key=inventoryLocalKey(r);
+				readingSync=true;controls();
+				try{
+					const d=await reviewCall('review_report_state',{recordId:r.id});
+					if(!valid()||local!==r)return;
+					const copy=d.record;
+					if(!copy||copy.id!==r.id||copy.waedTeacherId!==r.waedTeacherId||yearKey(copy)!==yearKey(r)||!batchRecordInScope(copy)||!inventoryEditable(copy)||!inventoryEditable(r)||Number(r.version)>d.version||key!==inventoryLocalKey(r)||copy.workflowStatus!==r.workflowStatus||copy.version!==d.version||queue.some(x=>!matchingReviewFile(copy,x)))throw Error();
+					synced={...copy,localKey:key};
+				}catch{syncIssue='تعذّرت مطابقة النسخة السحابية بالمسودة. راجع المزامنة قبل التأكيد.'}
+				finally{
+					readingSync=false;
+					if(valid()){controls();if(ready)status.textContent=reviewMessage(queue[pos])}
+				}
+			}
+			const full=$('[data-full]');
+			const clear=()=>{full.hidden=true;full.onclick=null;epoch++;controller?.abort();media.replaceChildren();if(url)URL.revokeObjectURL(url);url=null;ready=false;box.checked=false;box.disabled=save.disabled=true;retry.hidden=true;};
+			const close=()=>{painted();if(staging)reviewOpenTicket++;pre?.cancel();cancelLinks();discardAhead();clear();dlg.close();dlg.remove();activeHistory=null};
+			activeHistory={valid,close,painted:paint,finishOpening(){if(staging)close()},attach(rec){
+				if(!valid()||rec.id!==r.id||rec.waedTeacherId!==r.waedTeacherId||yearKey(rec)!==yearKey(r))return close();
+				r=rec;staging=false;void refreshReview();
+				if(ready){status.textContent=reviewMessage(queue[pos]);controls();prepareNext();}
+			}};
+			dlg.oncancel=e=>{e.preventDefault();if(!busy)close()};exit.onclick=()=>{if(!busy)close()};
+			document.body.append(dlg);dlg.showModal();
+			const request={teacherId:r.waedTeacherId,recordId:r.id,academicYear:r.academicYear};
+			function controls(){
+				prev.disabled=staging||busy||pos<=0;next.disabled=staging||busy||pos+1>=queue.length;
+				exit.disabled=busy;box.disabled=(!full.hidden&&full.dataset.pdf==="1")||checkingLive||staging||busy||!ready||!queue[pos]||!reviewCopy(queue[pos]);save.disabled=box.disabled||!box.checked;
+				$('[data-count]').textContent=queue.length?reportNumber(pos+1)+' من '+reportNumber(queue.length)+' متبقية':'لا توجد قراءات معلّقة';
+			}
+			function reviewMessage(x){
+				if(checkingLive)return 'معاينة مطابقة لبصمة السجل السحابي. جارٍ التحقق من واعد قبل التأكيد.';
+				if(staging||readingSync)return 'تطابقت بصمة الشاهد. جارٍ التحقق من المسودة السحابية.';
+				if(!reviewCopy(x))return syncIssue||'المعاينة فقط. تحقّق من التعديلات المحلية قبل التأكيد.';
+				return 'تطابقت البصمة وتزامنت المراجعة مع السجل السحابي. تحقّق من نص القراءة قبل التأكيد.';
+			}
+			function fail(err,again){
+				painted();ready=false;controls();status.textContent=err.message||'تعذر تحميل الشاهد';
+				retry.hidden=false;retry.onclick=again;
+			}
+			async function draw(){
+				const fromName=firstDraw&&clickedAt!=null,start=firstDraw?openedAt:performance.now();firstDraw=false;
+				$('[data-speed]').textContent='';
+				clear();controls();const id=epoch,x=queue[pos];
+				const j=nearby.get(x);
+				const warm=j&&j.until>performance.now()&&j.version===x.version&&j.digest===x.digest&&previewReviewFile(r,x)===j.file&&valid()?j:null;
+				if(warm){clearTimeout(j.timer);nearby.delete(x)}
+				for(const item of nearby.keys())if(item!==queue[pos-1]&&item!==queue[pos+1])drop(item);
+				note();
+				$('h3').textContent=x?x.title+' · '+x.name:'انتهت قائمة المراجعة';
+				$('small').textContent=x?x.label+' · '+sampleDate(x.at):'';
+				$('p').textContent=x?.summary||'';$('label').hidden=!x;
+				if(!x){status.textContent='يمكنك الاطلاع على الأرشيف أدناه.';$('details').open=true;return}
+				const file=previewReviewFile(r,x);
+				if(!file||!valid())return fail(Error('تغيّر السجل. أغلق المراجعة وحدّث بيانات المعلم.'),load);
+				controller=warm?.controller||new AbortController();
+				const current=()=>id===epoch&&valid()&&previewReviewFile(r,x)===file;
+				const progress=t=>{if(current())status.textContent=t};
+				$('.wr-notes').scrollTop=0;dlg.scrollTop=0;
+				try{
+					if(warm)progress('جارٍ عرض الشاهد…');
+					const wasReady=warm?.ready||pre?.ready,sourceJob=pre;
+					const live=fromName&&pre?.valid()&&pre.recordId===r.id&&(pre.liveEntries||await pre.history);
+					let cacheInfo='';
+					try{cacheInfo=sessionStorage.getItem(reviewCachePrefix+r.id)?'نسخة مؤقتة متوفرة':'دون نسخة مؤقتة'}catch{}
+					const reused=live&&historyQueue(live)[0]?.digest===x.digest&&await recallFirst(scope,r.waedTeacherId,yearKey(r),r.id,x,()=>current()&&pre.valid());
+					const initial=reused?{data:reused,x}:fromName&&pre?.valid()&&pre.recordId===r.id?await pre.result:null;
+					checkingLive=!!reused;
+					const cached=warm?await warm.result:initial&&pre.valid()&&initial.x.digest===x.digest&&initial.x.cid===x.cid&&initial.x.version===x.version&&initial.x.name===x.name?initial.data:null;
+					if(fromName){
+						if(reused){
+							const liveJob=pre;
+							liveJob.result?.then(result=>{
+								if(!current())return;
+								if(result?.x.digest===x.digest&&result.x.version===x.version){
+									checkingLive=false;controls();if(ready)status.textContent=reviewMessage(x);
+								}else if(result){clear();fail(Error('تغيّر سجل الشاهد. حدّث المراجعة.'),load)}
+								else {clear();fail(Error('تعذّر التحقق من واعد. أعد المحاولة.'),draw);}
+							}).finally(()=>liveJob.cancel());
+						}else pre?.cancel();
+						pre=null;
+					}
+					if(!current())return;
+					const shown=cached||await preview(file,controller.signal,progress),{bytes}=shown;
+					if(!shown.light)await verifyWaedBytes(file,bytes);
+					else if(shown.light!==file.digest||shown.light!==x.digest)throw Error('تغيّرت البصمة');
+					if(!current())return;
+					const type=reviewMedia(bytes),pdf=type==='application/pdf';
+					url=URL.createObjectURL(new Blob([bytes],{type}));
+					const el=document.createElement(pdf?'iframe':'img');el.title=x.name;el.alt=x.name;
+					el.onload=()=>{if(current()&&previewReviewFile(r,x)){ready=true;
+						$('[data-speed]').textContent=(fromName?'من الضغط على اسم المعلم · ':'')+(shown.light?'معاينة خفيفة · الأصل '+Math.round(shown.size/1024)+' ك.ب':cached?.tabPreview?'معاينة مشفّرة':cached?(wasReady?'محمّل مسبقًا':'اكتمل أثناء الانتقال'):'تحميل مباشر')+' · '+Math.round(performance.now()-start)+' مللي ثانية'+(freshReviewTest?' · بدء عند النقر · '+(sourceJob?.source||'تحميل مباشر'):'')+(fromName&&!cached?.tabPreview?' · '+cacheInfo+' · '+Math.round(bytes.length/1024)+' ك.ب'+(cached?.parts?' · أجزاء التنزيل '+cached.parts+' · زمن النقل '+Math.round(cached.download)+' مللي ثانية':''):'');
+						if(!freshReviewTest&&!checkingLive&&!navigator.connection?.saveData&&shown.light)track(x,{until:warm?.until,file,version:x.version,digest:x.digest,controller:new AbortController(),ready:true,result:Promise.resolve(shown)});
+						status.textContent=reviewMessage(x);controls();painted();if(!staging)prepareNext()}};
+					el.onerror=()=>{if(current())fail(Error('تعذر عرض الملف.'),draw)};
+					if(shown.light){
+						full.dataset.pdf=shown.pdf?"1":"0";full.hidden=false;full.disabled=false;full.textContent=(shown.pdf?'الصفحة الأولى · ':'')+'عرض الأصل كامل الدقة';
+						full.onclick=async()=>{
+							full.disabled=true;full.textContent='جارٍ تحميل الأصل…';
+							try{
+								const raw=await firstReviewDownload(shown.originalUrl,current,controller.signal,file.sizeBytes);
+								if(!raw||!current())throw Error();
+								await verifyWaedBytes(file,raw.bytes);
+								if(!current())return;
+								const original=URL.createObjectURL(new Blob([raw.bytes],{type:reviewMedia(raw.bytes)}));
+								const img=shown.pdf?document.createElement('iframe'):new Image();img.src=original;img.title=img.alt=x.name;
+								try{if(!shown.pdf)await img.decode();if(!current())return;
+									URL.revokeObjectURL(url);url=original;media.replaceChildren(img);
+									full.hidden=true;controls();status.textContent='الأصل كامل الدقة · '+reviewMessage(x);
+								}finally{if(original!==url)URL.revokeObjectURL(original)}
+							}catch{if(current()){full.disabled=false;full.textContent='إعادة فتح الأصل';status.textContent='تعذر التحقق من الأصل. أعد فتح المراجعة.';ready=false;controls()}}
+						};
+					}
+					el.src=url;media.append(el);
+				}catch(e){if(current()){cancelLinks();midyearEvidenceLinkCache.delete(r);fail(e,draw)}}
+			}
+			async function load(){
+				cancelLinks();discardAhead();clear();controls();const id=epoch;status.textContent='جارٍ تحميل القراءات…';
+				const entries=[];
+				try{
+					const prepared=firstDraw&&pre?.valid()&&pre.recordId===r.id?await pre.history:null;
+					if(id!==epoch||!valid())return;
+					if(prepared&&pre.valid())entries.push(...prepared);
+					else for(let offset=0;;offset+=5){
+						const d=await reviewCall('waed_reading_history',{...request,offset});
+						if(id!==epoch||!valid())return;
+						entries.push(...d.entries);if(!d.more)break;
+					}
+					queue=historyQueue(entries);pos=0;synced=null;syncIssue="";void refreshReview();
+					$('[data-list]').innerHTML=entries.flatMap(v=>v.readings.map(x=>'<details><summary>'+escapeHtml(x.title)+' · '+escapeHtml(x.name)+'</summary><small>'+escapeHtml(x.label)+'</small><p>'+escapeHtml(x.summary||'')+'</p></details>')).join('')||'لا توجد قراءات مؤرشفة.';
+					await draw();
+				}catch(e){if(id===epoch&&valid())fail(e,load)}
+			}
+			box.onchange=controls;
+			prev.onclick=()=>{if(!busy&&pos>0){pos--;draw()}};
+			next.onclick=()=>{if(!busy&&pos+1<queue.length){pos++;draw()}};
+			save.onclick=async()=>{
+				const x=queue[pos];
+				if(box.disabled||checkingLive||staging||busy||!valid()||!x||!ready||!box.checked)return;
+				if(!inventoryEditable(r)||activeAnalysis||draftSyncRunning||teacherSaveRunning||!reviewCopy(x)){
+					status.textContent='تأكد من اكتمال الحفظ وحدّث السجل قبل التأكيد.';return;
+				}
+				busy=true;controls();status.textContent='جارٍ التحقق والحفظ…';
+				try{
+					const d=await reviewCall('accept_legacy_reading',{...request,version:x.version,archive:x.archive,digest:x.digest,cid:x.cid,i:x.i,confirm:true});
+					if(!valid())return;
+					if(!reviewCopy(x)||!d.analysis||d.version!==x.version+1)throw Error('حدّث السجل للتحقق من نتيجة الحفظ.');
+					for(const copy of new Set([synced,r,...state.roster]))if(copy?.id===r.id&&copy.waedTeacherId===r.waedTeacherId&&matchingReviewFile(copy,x)){
+						copy.aiAnalyses={...copy.aiAnalyses,[x.cid]:d.analysis};copy.version=d.version;
+					}
+					if(synced)synced.localKey=inventoryLocalKey(r);discardAhead();clearHomePreviews();queue.splice(pos,1);for(const item of queue)item.version=d.version;
+					if(pos>=queue.length)pos=0;
+					const t=guidedData?.data?.teachers?.find(t=>t.id===r.waedTeacherId);if(t)t.reviewLegacy=queue.length;
+					persistLocal();syncTopSummary();renderActiveTab();busy=false;await draw();
+				}catch(e){busy=false;if(valid()){box.checked=false;fail(e,load)}}
+			};
+			const first=Object.values(r.attachments||{}).flat().find(f=>f.digest&&f.teacherId===r.waedTeacherId&&waedMidyearObjectKey(getItemUrl(f)));
+			if(first&&!staging)void refreshMidyearEvidence(first,r,false,true).catch(()=>{});
+			await load();
+		}
+		async function currentWaedDraft(r){
+			const token=state.cloud.token,key=inventoryLocalKey(r),cid=r.id;
+			if(!inventoryEditable(r)||!batchRecordInScope(r)||!token||!r.waedTeacherId)throw Error('انتظر حفظ التعديلات أولًا.');
+			const result=await reviewCall('sync_current_waed',{teacherId:r.waedTeacherId,recordId:cid,academicYear:r.academicYear,version:r.version});
+			if(token!==state.cloud.token||r!==state.currentTeacher||key!==inventoryLocalKey(r)||!inventoryEditable(r)||!batchRecordInScope(r)||activeAnalysis||draftSyncRunning||teacherSaveRunning)throw Error('تغيّر السجل أثناء المزامنة. أعد فتحه.');
+			if(result.state==='unchanged'&&Number(r.version)===result.version)return true;
+			const patch={attachments:result.attachments||{},aiAnalyses:result.aiAnalyses||{},waedReferenceSnapshot:result.waedReferenceSnapshot,unmatchedEvidence:result.unmatchedEvidence,waedSync:result.waedSync,advisoryConfirmations:result.advisoryConfirmations};
+			if(Number(r.version)===result.previousVersion)patch.version=result.version;
+			for(const copy of new Set([r,...state.roster])){
+				if(copy.id!==cid||inventoryLocalKey(copy)!==key||!inventoryEditable(copy))continue;
+				Object.assign(copy,patch);midyearEvidenceLinkCache.delete(copy);
+			}
+			persistLocal();syncTopSummary();if(state.activeTab==='eval')renderActiveTab();
+			return true;
+		}
+		async function refreshNewWaedEvidence(manual=false){
+			const r=state.currentTeacher;if(evidenceRefreshBusy||activeAnalysis||durableBusy||advisoryCloudRunning||!canAnalyzeEvidence(r)||!batchRecordInScope(r)||!r.waedTeacherId||r.stage==='final')return;
+			const key=JSON.stringify([r.id,r.waedTeacherId,r.academicYear]);if(!manual&&Date.now()-(evidenceRefreshChecks.get(key)||0)<120000)return;
+			evidenceRefreshBusy=true;evidenceRefreshChecks.set(key,Date.now());
+			try{
+				if(Number(r.version)>0)await currentWaedDraft(r);
+				else await importWaedTeacher(r.waedTeacherId,r.name,r.subject,{auto:false,refreshOnly:true});
+			}catch(e){evidenceRefreshChecks.delete(key);if(r===state.currentTeacher)showToast('تعذرت المزامنة. تُعرض آخر نسخة محفوظة. '+e.message,'warn')}finally{evidenceRefreshBusy=false;}
+		}
+		function guidedLocalList(){
+			const map=new Map();
+			for(const r of [...state.roster,state.currentTeacher])if(guidedAuthorized(r))map.set(r.id,r);
+			const data=state.activeTab==='home'?guidedDataset():null;
+			if(data)for(const t of data.teachers){
+				const record=homeRecordAction(data,t).local;
+				if(record)map.delete(record.id);
+			}
+			const items=[...map.values()],h=escapeHtml;
+			return items.length?'<details class="card guided-local-list"><summary>' + (data?'سجلات أخرى محفوظة على الجهاز':'السجلات المحفوظة على الجهاز') + ' ('+reportNumber(items.length)+')</summary><p class="guided-caption">قد تختلف عن السحابة؛ تحقّق من حالة الاعتماد قبل المشاركة.</p><div class="guided-list">'+items.map(r=>'<article class="guided-person"><div><strong>'+h(r.name)+'</strong><small>'+h(r.subject||'غير محدد')+' · '+(r.stage==='final'?'نهائي':'نصف سنوي')+'</small></div><button type="button" class="secondary-button" data-guided-action="local" data-record="'+h(r.id)+'">فتح السجل</button></article>').join('')+'</div></details>':'';
+		}
+		function guidedLocalMatch(teacher,stage,year,preferRoster=false){
+			const map=new Map();
+			for(const r of (preferRoster?[state.currentTeacher,...state.roster]:[...state.roster,state.currentTeacher]))if(r.waedTeacherId===teacher&&(r.stage||'midyear')===stage&&yearKey(r)===academicYearKey(year)&&batchRecordInScope(r))map.set(r.id,r);
+			return map.size===1?[...map.values()][0]:null;
+		}
+		async function guidedOpenTeacher(id,options={}){
+			if(options.priority&&options.homeRecord&&!guidedOpening&&(inventoryBusy||draftSyncRunning||advisoryCloudRunning)){
+				const owner=state.cloud.token,scopeKey=guidedScope(),request=++reviewOpenTicket;
+				showToast('سيُفتح السجل تلقائيًا بعد اكتمال المزامنة الحالية.','info');
+				for(let i=0;i<600&&(inventoryBusy||draftSyncRunning||advisoryCloudRunning);i++){
+					await new Promise(resolve=>setTimeout(resolve,100));
+					if(request!==reviewOpenTicket||state.activeTab!=='home'||owner!==state.cloud.token||scopeKey!==guidedScope())return;
+				}
+			}
+			if(inventoryBusy||guidedOpening||activeAnalysis||draftSyncRunning||advisoryCloudRunning)return showToast('انتظر اكتمال العملية الحالية.','warn');
+			const dataset=guidedDataset(),row=dataset?.teachers.find(t=>String(t.id)===String(id));
+			if(!row||!batchScopeReady())return showToast('حدّث القائمة المصرح بها ثم حاول مجددًا.','warn');
+			const stage=guidedStage(),kind=GuidedWorkflow.classify(row,stage),from=state.activeTab,token=state.cloud.token,scope=guidedScope();
+			if(options.notificationGrowth&&(stage!=='midyear'||kind!=='approved'))return showToast('تحقق من اعتماد الخطة أولاً.','warn');
+			if(kind==='conflict')return showToast('يوجد تعارض أو عام غير مؤكد؛ راجع السجلات المحفوظة والمزامنة دون إنشاء سجل مكرر.','warn');
+			if(kind==='import'&&stage==='midyear'){guidedImport(row);if(options.priority){const auto=document.getElementById('waedAutoAdvisory');if(auto)auto.checked=false;setTxt('waedImportDiagnostics','استيراد البيانات فقط؛ شغّل تحليل الشواهد عند الحاجة بعد المراجعة.');}return;}
+			let local=guidedLocalMatch(row.id,stage,dataset.academicYear),pulled=false;
+			guidedOpening=true;
+			try{
+				if(!local||kind!=='import'&&row.workflow&&local.workflowStatus!==row.workflow){
+					showToast('جارٍ سحب السجل السحابي المخوّل…','info');await cloudPullAll();
+					if(token!==state.cloud.token||scope!==guidedScope()||state.activeTab!==from)return;
+					pulled=true;local=guidedLocalMatch(row.id,stage,dataset.academicYear,true);
+				}
+				if(!local&&kind==='import'&&stage==='final'){
+					const parent=guidedLocalMatch(row.id,'midyear',dataset.academicYear);
+					if(!parent)return showToast('افتح سجل المراجعة المرتبط أولًا؛ لا ينشأ تقييم نهائي قبل فتحه في واعد.','warn');
+					if(parent.id!==state.currentTeacher.id)loadTeacherFromRoster(parent.id);
+					switchTab('eval');return showToast('استخدم زر فتح سجل التقييم النهائي بعد فتحه في واعد.','info');
+				}
+				if(!local)return showToast('لم يُعثر على سجل واحد مطابق للمعلم والعام؛ تحقق من السجلات السحابية.','warn');
+				if((pulled||state.currentTeacher.id!==local.id)&&state.roster.some(r=>r.id===local.id))loadTeacherFromRoster(local.id);
+				if(state.currentTeacher.id!==local.id)return;
+				if(options.homeRecord&&row.workflow&&state.currentTeacher.workflowStatus!==row.workflow)return showToast('حالة السجل مختلفة بعد الجلب. تحقّق من المزامنة.','warn');
+				if(options.homeRecord){switchTab('eval',options.compare===true);if(kind==='approved')guidedReportEntry();return;}
+				if(options.notificationGrowth)return switchTab('idp');
+				switchTab('eval');
+				if(from==='reports')guidedReportEntry();
+				else if(kind==='approved'||kind==='approval'||kind==='submit'||kind==='final'||kind==='review'&&(!options.priority||['review','returned'].includes(options.task)))guidedReviewEntry();
+				else if(!options.priority&&(kind==='read'||kind==='rate'))void refreshNewWaedEvidence();
+				else if(options.priority&&options.task==='sync')showToast('راجع بيان الرفع والشواهد الحالية؛ ابدأ الاستيراد أو التحليل عند الحاجة فقط.','info');
+			}finally{guidedOpening=false;}
+		}
     function guidedSaveText(){
       const r=state.currentTeacher;
       const text=r.pendingCloudGradeSave?(teacherSaveNotices.get(r.id)||'درجات المسودة بانتظار الحفظ السحابي…'):(teacherSaveNotices.get(r.id)||(guidedSaveRecord===r.id&&guidedSaveNotice.startsWith('تعذر')?guidedSaveNotice:editableDraft(r)&&r.waedTeacherId&&r.academicYear?'الدرجات تحفظ تلقائيًا عند الاتصال؛ لحفظ كامل السجل اضغط حفظ السجل سحابيًا.':'لحفظ السجل اضغط حفظ السجل سحابيًا.'));
