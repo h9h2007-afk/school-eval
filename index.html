@@ -6098,9 +6098,13 @@
       (box||card)?.scrollIntoView({block:'center',behavior:'smooth'});
     }
     function matchingReviewFile(r,x){
-      return Number(r.version)===x.version?previewReviewFile(r,x):null;
+      return Number(r.version)===x.version?localReviewFile(r,x):null;
     }
     function previewReviewFile(r,x){
+      const f=x.preview;
+      return f&&f.teacherId===r.waedTeacherId&&f.digest&&f.digest===x.digest&&f.name===x.name&&waedMidyearObjectKey(getItemUrl(f))?f:localReviewFile(r,x);
+    }
+    function localReviewFile(r,x){
       if(!x.cid||!x.digest)return null;
       const matches=(r.attachments?.[x.cid]||[]).filter(f=>f.digest===x.digest&&f.name===x.name&&f.teacherId===r.waedTeacherId);
       return matches.length===1?matches[0]:null;
@@ -6237,7 +6241,7 @@
           const el=document.createElement(pdf?'iframe':'img');el.title=x.name;el.alt=x.name;
           el.onload=()=>{if(current()&&previewReviewFile(r,x)){ready=true;
             $('[data-speed]').textContent=(fromName?'من الضغط على اسم المعلم · ':'')+(cached?(warm.ready?'محمّل مسبقًا':'اكتمل أثناء الانتقال'):'تحميل مباشر')+' · '+Math.round(performance.now()-start)+' مللي ثانية';
-            status.textContent=!matchingReviewFile(r,x)?'تطابقت بصمة الشاهد. المعاينة فقط لاختلاف نسخة السجل. حدّث السجل قبل التأكيد.':'تطابقت بصمة الملف الحالي. تحقّق من نص القراءة قبل التأكيد.';controls();prepareNext()}};
+            status.textContent=!matchingReviewFile(r,x)?'تطابقت بصمة الشاهد. المعاينة فقط لاختلاف بيانات السجل المحلي. حدّث السجل قبل التأكيد.':'تطابقت بصمة الملف الحالي. تحقّق من نص القراءة قبل التأكيد.';controls();prepareNext()}};
           el.onerror=()=>{if(current())fail(Error('تعذر عرض الملف.'),draw)};
           el.src=url;media.append(el);
         }catch(e){if(current()){cancelLinks();midyearEvidenceLinkCache.delete(r);fail(e,draw)}}
