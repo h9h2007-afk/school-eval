@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>منصة تقييم الأداء الوظيفي — وزارة التعليم السعودية</title>
   <script>
-    // Start the read-only, server-scoped lookup while UI assets are loading.
     const freshReviewTest=(()=>{try{
       const once=sessionStorage.getItem('review-cold-once');
       sessionStorage.removeItem('review-cold-once');
@@ -5931,7 +5930,6 @@
             const token=state.cloud.token,teacher=String(t.id),year=academicYearKey(d.academicYear);
             const started=event?.timeStamp>0&&event.timeStamp<=performance.now()?event.timeStamp:performance.now(),scopeOk=()=>state.cloud.token===token&&batchScopeReady()&&
               ((state.activeTab==='home'&&guidedDataset()===d)||(state.activeTab==='eval'&&state.currentTeacher?.waedTeacherId===teacher&&batchRecordInScope(state.currentTeacher)));
-            // Overlap the read-only manifest request with the guarded record switch.
             if(freshReviewTest){clearHomePreviews();startReviewBatch(teacher)}
             const pre=freshReviewTest?warmHomePreview(t,d,b):firstJob?.valid()?firstJob:null;
             const manifest=pre?.manifest||evidenceManifestRequest('get_teacher_evidence',teacher,token,scopeOk).then(p=>{
@@ -6251,7 +6249,7 @@
       const bytes=decodeBase64ToBytes(l.base64);
       await verifyWaedBytes({digest:l.hash},bytes);
       if(reviewMedia(bytes)!=='image/jpeg')return null;
-      return {bytes,light:l.original,originalUrl:item.url,size:l.size};
+      return {bytes,light:l.original,pdf:l.pdf,originalUrl:item.url,size:l.size};
     }
     let starterBatch=null;
     function startReviewBatch(teacherId){
@@ -6442,8 +6440,6 @@
       const valid=()=>dlg.open&&state.cloud.token===token&&batchRecordInScope(r)&&(staging?
         scope===guidedScope()&&(state.activeTab==='home'||state.activeTab==='eval'&&state.currentTeacher?.id===r.id):
         state.currentTeacher===r&&state.activeTab==='eval');
-      // A single, short-lived, session-bound preview. Navigation can adopt
-      // the in-flight request; cancelling another pane never starts a second fetch.
       const openedAt=clickedAt??performance.now(),access={controllers:new Set(),token};
       let grants=null,firstDraw=true,checkingLive=false;
       function cancelLinks(){
@@ -6515,7 +6511,7 @@
       const request={teacherId:r.waedTeacherId,recordId:r.id,academicYear:r.academicYear};
       function controls(){
         prev.disabled=staging||busy||pos<=0;next.disabled=staging||busy||pos+1>=queue.length;
-        exit.disabled=busy;box.disabled=checkingLive||staging||busy||!ready||!queue[pos]||!matchingReviewFile(r,queue[pos]);save.disabled=box.disabled||!box.checked;
+        exit.disabled=busy;box.disabled=(!full.hidden&&full.dataset.pdf==="1")||checkingLive||staging||busy||!ready||!queue[pos]||!matchingReviewFile(r,queue[pos]);save.disabled=box.disabled||!box.checked;
         $('[data-count]').textContent=queue.length?reportNumber(pos+1)+' من '+reportNumber(queue.length)+' متبقية':'لا توجد قراءات معلّقة';
       }
       function reviewMessage(x){
@@ -6578,7 +6574,7 @@
             status.textContent=reviewMessage(x);controls();painted();if(!staging)prepareNext()}};
           el.onerror=()=>{if(current())fail(Error('تعذر عرض الملف.'),draw)};
           if(shown.light){
-            full.hidden=false;full.disabled=false;full.textContent='عرض الأصل كامل الدقة';
+            full.dataset.pdf=shown.pdf?"1":"0";full.hidden=false;full.disabled=false;full.textContent=(shown.pdf?'الصفحة الأولى · ':'')+'عرض الأصل كامل الدقة';
             full.onclick=async()=>{
               full.disabled=true;full.textContent='جارٍ تحميل الأصل…';
               try{
@@ -6587,10 +6583,10 @@
                 await verifyWaedBytes(file,raw.bytes);
                 if(!current())return;
                 const original=URL.createObjectURL(new Blob([raw.bytes],{type:reviewMedia(raw.bytes)}));
-                const img=new Image();img.src=original;img.alt=x.name;
-                try{await img.decode();if(!current())return;
+                const img=shown.pdf?document.createElement('iframe'):new Image();img.src=original;img.title=img.alt=x.name;
+                try{if(!shown.pdf)await img.decode();if(!current())return;
                   URL.revokeObjectURL(url);url=original;media.replaceChildren(img);
-                  full.hidden=true;status.textContent='الأصل كامل الدقة · '+reviewMessage(x);
+                  full.hidden=true;controls();status.textContent='الأصل كامل الدقة · '+reviewMessage(x);
                 }finally{if(original!==url)URL.revokeObjectURL(original)}
               }catch{if(current()){full.disabled=false;full.textContent='إعادة فتح الأصل';status.textContent='تعذر التحقق من الأصل. أعد فتح المراجعة.';ready=false;controls()}}
             };
