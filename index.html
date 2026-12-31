@@ -6140,18 +6140,38 @@
       const additionalData=enc.encode(JSON.stringify([teacher,year,id,x.cid,x.name,x.digest,at]));
       return {key,additionalData};
     }
+    // 15 bits per UTF-16 code unit, excluding separators and surrogates.
+    function packPreview(bytes){
+      let bits=0,acc=0,out='',chunk=[];
+      for(const v of bytes){
+        acc=(acc<<8)|v;bits+=8;
+        if(bits>=15){bits-=15;chunk.push(256+((acc>>>bits)&32767));}
+        if(chunk.length===8192){out+=String.fromCharCode(...chunk);chunk=[];}
+      }
+      if(bits)chunk.push(256+((acc<<(15-bits))&32767));
+      return bytes.length+'.'+out+String.fromCharCode(...chunk);
+    }
+    function unpackPreview(raw){
+      const sep=raw.indexOf('.'),n=Number(raw.slice(0,sep));
+      if(!Number.isSafeInteger(n)||n<16||n>3000016||raw.length-sep-1!==Math.ceil(n*8/15))throw Error();
+      const bytes=new Uint8Array(n);let bits=0,acc=0,j=0;
+      for(let i=sep+1;i<raw.length;i++){
+        acc=(acc<<15)|(raw.charCodeAt(i)-256);bits+=15;
+        while(bits>=8&&j<n){bits-=8;bytes[j++]=(acc>>>bits)&255;}
+      }
+      return bytes;
+    }
     async function rememberFirst(scope,teacher,year,id,x,data,allowed){
       try{
-        if(!allowed()||data.bytes.length>1800000)return;
+        if(!allowed()||data.bytes.length>3000000)return;
         purgeReviewBytes();
         const at=Date.now(),iv=crypto.getRandomValues(new Uint8Array(12));
         const {key,additionalData}=await reviewCipher(scope,teacher,year,id,x,at);
         const sealed=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData},key,data.bytes));
-        let binary='';
-        for(let n=0;n<sealed.length;n+=8192)binary+=String.fromCharCode(...sealed.subarray(n,n+8192));
+        const packed=packPreview(sealed);
         if(!allowed())return;
         const k=reviewCachePrefix+id;
-        sessionStorage.setItem(k,at+':'+btoa(String.fromCharCode(...iv))+':'+btoa(binary));
+        sessionStorage.setItem(k,at+':'+btoa(String.fromCharCode(...iv))+':'+packed);
         setTimeout(()=>purgeReviewBytes(),600010);
       }catch{}
     }
@@ -6164,7 +6184,7 @@
         if(!(age>=0&&age<600000)){sessionStorage.removeItem(k);return null}
         setTimeout(()=>purgeReviewBytes(),600010-age);
         const {key,additionalData}=await reviewCipher(scope,teacher,year,id,x,at);
-        const bytes=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:decodeBase64ToBytes(nonce),additionalData},key,decodeBase64ToBytes(payload)));
+        const bytes=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:decodeBase64ToBytes(nonce),additionalData},key,unpackPreview(payload)));
         await verifyWaedBytes(x.preview,bytes);reviewMedia(bytes);
         return allowed()?{bytes,tabPreview:true}:null;
       }catch{return null}
