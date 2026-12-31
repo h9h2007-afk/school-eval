@@ -6339,7 +6339,7 @@
         if(!batch||batch.scope!==scope)return null;
         await batch.pending;
         const item=batch.files.get(teacherId);
-        job.source=item?'تصريح مبكر':'طلب مستقل';
+        job.source=item?(item.reusedGrant?'تصريح ساري':'تصريح جديد'):'طلب مستقل';
         const first=snapshot&&historyQueue(snapshot)[0];
         const matches=item?.first&&first?item.first.version===first.version&&item.first.digest===first.digest&&item.first.cid===first.cid&&item.first.name===first.name:
           item&&item.count===t.reviewLegacy&&(!t.inventoryVersion||Number(t.inventoryVersion)===item.version);
@@ -7356,7 +7356,7 @@
       let timer;
       try{
         timer=setTimeout(abort,timeoutMs);
-        const res=await fetch(url,{redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal});
+        const res=await fetch(url,{redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal,...(freshReviewTest?{cache:'no-store'}:{})});
         if(!res.ok||!valid()||controller.signal.aborted)return null;
         const size=Number(res.headers.get('content-length')||0),type=res.headers.get('content-type')||'';
         if(size>50*1024*1024||type.includes('application/json'))return null;
