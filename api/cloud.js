@@ -705,6 +705,7 @@ export default async function handler(req, res) {
       return res.status(200).json({ok:true,...history});
     }
     if(action==='review_starters'){
+      const begin=Date.now();
       const year=normalizeYear(academicYear());
       const target=isPrincipal&&typeof body.teacherId==='string'&&/^[a-f0-9-]{36}$/i.test(body.teacherId)?body.teacherId:'';
       const bridge=String(process.env.WAED_BRIDGE_URL||'').trim(),key=String(process.env.WAED_SYNC_SECRET||'').trim();
@@ -717,13 +718,23 @@ export default async function handler(req, res) {
       // The hint never selects a file for delivery. The live record and role remain authoritative.
       const hint=target&&body.light===true&&typeof body.pathHint==='string'&&body.pathHint.length<=2048?body.pathHint:'';
       const pending=hint&&bridge&&key?issue(target,hint).catch(()=>null):null;
+      // Fetch a possible derivative in parallel. It can only be used if both
+      // identifiers equal those recomputed from the authoritative DB rows.
+      const guess=body.imageHint;
+      const early=hint&&guess&&typeof guess.id==='string'&&/^[a-zA-Z0-9_-]{1,160}$/.test(guess.id)&&/^[0-9a-f]{64}$/.test(guess.digest)?{
+        id:guess.id,key:crypto.createHash('sha256').update(JSON.stringify([target,year,'/storage/v1/object/sign/teacher-review-evidence/'+hint,guess.digest])).digest('hex')
+      }:null;
+      const imageFor=(id,key)=>sbFetch(cfg,'eval_review_images?select=image&record_id=eq.'+encodeURIComponent(id)+'&source_key=eq.'+key).then(rows=>rows[0]?.image).catch(()=>null);
+      const earlyImage=early?imageFor(early.id,early.key):null;
       const roster=readRoster().catch(()=>null);
+      let rosterMs;roster.then(()=>{rosterMs=Date.now()-begin});
       const [snapshot,rows,history]=await Promise.all([
         target?{year:academicYear()}:roster,
         sbFetch(cfg,'eval_records?stage=eq.midyear'+(target?'&record_json->>waedTeacherId=eq.'+target:'')+'&select=id,stage,model_key,workflow_status,version,record_json&limit=500'),
         sbFetch(cfg,'eval_evidence_history?year_key=eq.'+encodeURIComponent(year)+(target?'&teacher_id=eq.'+target:'')+'&select=record_id,teacher_id,captured_at,archived,storage_matches,record_version&order=record_version.desc&limit=500')
       ]);
 
+      const dbMs=Date.now()-begin;
       if(!snapshot||!bridge||!key||!year||normalizeYear(snapshot.year)!==year||rows.length>=500||history.length>=500)return res.json({ok:true,starters:[]});
       const origin=new URL(bridge).origin,allowed=target?new Set([target]):teacherScopeIds(snapshot,session.role),jobs=[];
       for(const row of rows){
@@ -752,7 +763,8 @@ export default async function handler(req, res) {
           const previewPath=canonical.slice('/storage/v1/object/sign/teacher-review-evidence/'.length);
           if(!previewPath||previewPath.length>2048)return null;
           const source_key=crypto.createHash('sha256').update(JSON.stringify([teacher,year,canonical,first.digest])).digest('hex');
-          const saved=body.light===true?sbFetch(cfg,'eval_review_images?select=image&record_id=eq.'+encodeURIComponent(row.id)+'&source_key=eq.'+source_key).then(rows=>rows[0]?.image).catch(()=>null):null;
+          const hit=early?.id===row.id&&early?.key===source_key;
+          const saved=body.light===true?(hit?earlyImage:imageFor(row.id,source_key)):null;
           const result=pending&&hint===previewPath?await pending:await issue(teacher,previewPath);
           if(!result?.data)return null;
           const {data,issueMs}=result;
@@ -767,7 +779,9 @@ export default async function handler(req, res) {
           reviewLinks.set(grantKey,{until:Date.now()+180000,url,grant});
           }
           const previous=await saved;
-          const rendering=body.light===true?makeReviewPreview(url,first.digest,previous).catch(()=>null):null;
+          const imageMs=Date.now()-begin;
+          let fileMs;
+          const rendering=body.light===true?makeReviewPreview(url,first.digest,previous).catch(()=>null).finally(()=>{fileMs=Date.now()-begin-imageMs}):null;
           if(target){
             const live=await roster;
             if(!live||normalizeYear(live.year)!==year||!teacherScopeIds(live,session.role).has(teacher))return null;
@@ -775,7 +789,7 @@ export default async function handler(req, res) {
           const light=await rendering;
           if(light?.base64&&light!==previous)await sbFetch(cfg,'eval_review_images',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({record_id:row.id,source_key,image:light})}).catch(()=>null);
           if(light?.changed)return null;
-          return {...meta,url,light,single:data.previewOnly===true,issueMs};
+          return {...meta,url,light,stats:forceNew?[dbMs,rosterMs,imageMs,fileMs,Date.now()-begin,hit?1:0]:null,single:data.previewOnly===true,issueMs};
         })().catch(()=>null));
         if(jobs.length===4)break;
       }
