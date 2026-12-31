@@ -332,10 +332,30 @@ export async function sbFetch(cfg, path, options = {}) {
 
 // Never retain evidence bytes. Only reuse an existing grant for the exact
 // authenticated session and immutable version after a fresh scope check.
-async function makeReviewPreview(url,digest){
+async function reviewCover(original){
+  const canvas=await import('@napi-rs/canvas');
+  const pdfjs=await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const worker=await import('pdfjs-dist/legacy/build/pdf.worker.mjs');
+  globalThis.pdfjsWorker??=worker;
+  const task=pdfjs.getDocument({data:new Uint8Array(original),isEvalSupported:false,disableFontFace:true,enableXfa:false,useSystemFonts:false,maxImageSize:24000000,disableAutoFetch:true});
+  try{
+    const doc=await task.promise,page=await doc.getPage(1),v=page.getViewport({scale:1});
+    const viewport=page.getViewport({scale:1080/Math.max(v.width,v.height)});
+    const out=canvas.createCanvas(Math.ceil(viewport.width),Math.ceil(viewport.height));
+    await page.render({canvasContext:out.getContext('2d'),viewport}).promise;
+    return out.toBuffer('image/jpeg',78);
+  }finally{await task.destroy()}
+}
+async function makeReviewPreview(url,digest,prior){
   if(!/^[a-f0-9]{64}$/.test(digest))return null;
   const start=Date.now();
-  const resp=await fetch(url,{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(4500)});
+  const reusable=prior?.original===digest&&/^"[a-f0-9]{32}(-[0-9]+)?"$/i.test(prior.tag)&&crypto.createHash('sha256').update(Buffer.from(prior.base64,'base64')).digest('hex')===prior.hash;
+  const resp=await fetch(url,{headers:reusable?{'If-None-Match':prior.tag}:{},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(9000)});
+  const tag=resp.headers.get('etag');
+  if(reusable&&(resp.status===304||(resp.status===200&&tag===prior.tag))){
+    resp.body?.cancel().catch(()=>{});
+    return prior;
+  }
   if(resp.status!==200)return null;
   const chunks=[];let size=0;
   for await(const chunk of resp.body){
@@ -346,14 +366,19 @@ async function makeReviewPreview(url,digest){
   const original=Buffer.concat(chunks);
   const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
   if(sha(original)!==digest)return {changed:true};
+  const pdf=original.subarray(0,5).toString()==='%PDF-';
+  let bytes;
+  if(pdf)bytes=await reviewCover(original);
+  else {
   if(size<100000||!['ffd8ff','89504e','524946'].includes(original.subarray(0,3).toString('hex')))return null;
   const sharp=(await import('sharp')).default;
   const image=sharp(original,{limitInputPixels:36000000,failOn:'error'});
   const info=await image.metadata();
   if(!['jpeg','png','webp'].includes(info.format)||info.pages>1)return null;
-  const bytes=await image.rotate().resize(1080,1080,{fit:'inside',withoutEnlargement:true,fastShrinkOnLoad:true}).flatten({background:'white'}).jpeg({quality:79,mozjpeg:false}).toBuffer();
+  bytes=await image.rotate().resize(1080,1080,{fit:'inside',withoutEnlargement:true,fastShrinkOnLoad:true}).flatten({background:'white'}).jpeg({quality:79,mozjpeg:false}).toBuffer();
+  }
   if(bytes.length>=size||bytes.length>450000)return null;
-  return {original:digest,hash:sha(bytes),base64:bytes.toString('base64'),size,ms:Date.now()-start};
+  return {pdf,tag,original:digest,hash:sha(bytes),base64:bytes.toString('base64'),size,ms:Date.now()-start};
 }
 const reviewLinks=new Map();
 function archiveEntries(history,row,teacher){
@@ -716,6 +741,8 @@ export default async function handler(req, res) {
           if(!canonical)return null;
           const previewPath=canonical.slice('/storage/v1/object/sign/teacher-review-evidence/'.length);
           if(!previewPath||previewPath.length>2048)return null;
+          const source_key=crypto.createHash('sha256').update(JSON.stringify([teacher,year,canonical,first.digest])).digest('hex');
+          const saved=body.light===true?sbFetch(cfg,'eval_review_images?select=image&record_id=eq.'+encodeURIComponent(row.id)+'&source_key=eq.'+source_key).then(rows=>rows[0]?.image).catch(()=>null):null;
           const started=Date.now();
           const response=await fetch(bridge,{method:'POST',headers:{'Content-Type':'application/json','x-sync-key':key},body:JSON.stringify({action:'get_teacher_evidence',teacherId:teacher,teacher_id:teacher,academicYear:snapshot.year,previewPath}),signal:AbortSignal.timeout(15000)});
           if(!response.ok)return null;
@@ -733,7 +760,9 @@ export default async function handler(req, res) {
           for(const [k,v] of reviewLinks)if(v.until<=Date.now())reviewLinks.delete(k);
           if(reviewLinks.size>=40)reviewLinks.delete(reviewLinks.keys().next().value);
           reviewLinks.set(grantKey,{until:Date.now()+180000,url,grant});
-          const light=body.light===true?await makeReviewPreview(url,first.digest).catch(()=>null):null;
+          const previous=await saved;
+          const light=body.light===true?await makeReviewPreview(url,first.digest,previous).catch(()=>null):null;
+          if(light?.base64&&light!==previous)await sbFetch(cfg,'eval_review_images',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({record_id:row.id,source_key,image:light})}).catch(()=>null);
           if(light?.changed)return null;
           return {...meta,url,light,single:data.previewOnly===true,issueMs};
         })().catch(()=>null));
