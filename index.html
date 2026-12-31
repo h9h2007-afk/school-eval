@@ -6,6 +6,11 @@
   <title>منصة تقييم الأداء الوظيفي — وزارة التعليم السعودية</title>
   <script>
     // Start the read-only, server-scoped lookup while UI assets are loading.
+    const freshReviewTest=(()=>{try{
+      const once=sessionStorage.getItem('review-cold-once');
+      sessionStorage.removeItem('review-cold-once');
+      return once==='1';
+    }catch{return false}})();
     let takeReviewStart=(()=>{
       try{
         if(navigator.connection?.saveData||sessionStorage.getItem('review-start-v1'))return;
@@ -5918,7 +5923,7 @@
           reset.className='secondary-button';reset.type='button';
           reset.textContent='اختبار التنزيل الأول دون نسخة مؤقتة';
           reset.title='مسح معاينات هذا التبويب فقط وإعادة تحميل الصفحة';
-          reset.onclick=()=>{if(activeAnalysis||teacherSaveRunning||reviewBusy||reviewPending||activeHistory)return showToast('انتظر اكتمال العملية الجارية.','warn');clearHomePreviews();location.reload();};
+          reset.onclick=()=>{if(activeAnalysis||teacherSaveRunning||reviewBusy||reviewPending||activeHistory)return showToast('انتظر اكتمال العملية الجارية.','warn');clearHomePreviews();sessionStorage.setItem('review-cold-once','1');location.reload();};
           section.append(reset);
         }
         for(const t of historic){
@@ -6186,7 +6191,7 @@
     }
     async function rememberFirst(scope,teacher,year,id,x,data,allowed){
       try{
-        if(!allowed()||data.bytes.length>3000000)return;
+        if(freshReviewTest||!allowed()||data.bytes.length>3000000)return;
         purgeReviewBytes();
         const at=Date.now(),iv=crypto.getRandomValues(new Uint8Array(12));
         const {key,additionalData}=await reviewCipher(scope,teacher,year,id,x,at);
@@ -6200,7 +6205,7 @@
     }
     async function recallFirst(scope,teacher,year,id,x,allowed){
       try{
-        if(!allowed()||!x?.preview||x.preview.teacherId!==teacher||x.preview.digest!==x.digest||!/^[a-f0-9]{64}$/.test(x.digest))return null;
+        if(freshReviewTest||!allowed()||!x?.preview||x.preview.teacherId!==teacher||x.preview.digest!==x.digest||!/^[a-f0-9]{64}$/.test(x.digest))return null;
         const k=reviewCachePrefix+id,raw=sessionStorage.getItem(k);
         if(!raw)return null;
         const [stamp,nonce,payload]=raw.split(':'),at=Number(stamp),age=Date.now()-at;
@@ -6225,7 +6230,7 @@
         return started;
       }catch{}
     }
-    async function firstReviewDownload(url,valid,signal){
+    async function firstReviewDownload(url,valid,signal,expected){
       if(!valid()||signal.aborted||!waedMidyearObjectKey(url))return null;
       const controller=new AbortController(),abort=()=>controller.abort();
       signal.addEventListener('abort',abort,{once:true});
@@ -6241,6 +6246,29 @@
           return valid()&&bytes.length&&bytes.length<=16777216?{bytes,mimeType,parts:1,download:performance.now()-start}:null;
         }
         const header=first.headers.get('content-range')||'',m=/^bytes 0-(\d+)\/(\d+)$/.exec(header);
+        if(first.status===206&&!header){
+          // Content-Range may not be exposed cross-origin. The expected size
+          // bounds each slice; only a full SHA-256 match can reach the viewer.
+          const length=Number(expected);
+          const bounds=Number.isSafeInteger(length)&&length>chunk&&length<=16777216;
+          const list=[first.arrayBuffer()];
+          const stride=bounds?Math.ceil((length-chunk)/4):0;
+          for(let a=chunk;a<(bounds?length:chunk+1);a+=stride||1){
+            const b=bounds?Math.min(length-1,a+stride-1):'';
+            list.push(part(a,b).then(async res=>{
+              if(!valid()||res.status!==206)throw Error();
+              const buf=await res.arrayBuffer();
+              if(bounds&&buf.byteLength!==b-a+1)throw Error();
+              return buf;
+            }));
+          }
+          const blocks=await Promise.all(list);
+          const n=blocks.reduce((n,b)=>n+b.byteLength,0);
+          if(!valid()||blocks[0].byteLength!==chunk||n>16777216||bounds&&n!==length)throw Error();
+          const bytes=new Uint8Array(n);
+          let pos=0;for(const block of blocks){bytes.set(new Uint8Array(block),pos);pos+=block.byteLength;}
+          return {bytes,mimeType,parts:blocks.length,download:performance.now()-start};
+        }
         if(first.status!==206||!m)throw Error();
         const total=Number(m[2]),end=Number(m[1]);
         if(!total||total>16777216||end!==Math.min(total,chunk)-1)throw Error();
@@ -6260,7 +6288,8 @@
         return valid()?{bytes,mimeType,parts:pending.length,download:performance.now()-start}:null;
       }catch{
         abort();
-        return valid()&&!signal.aborted?fastPortfolioBytes(url,valid,signal):null;
+        const data=valid()&&!signal.aborted?await fastPortfolioBytes(url,valid,signal):null;
+        return data?{...data,parts:1,download:performance.now()-start}:null;
       }finally{clearTimeout(timer);signal.removeEventListener('abort',abort);abort();}
     }
     let starterBatch=null;
@@ -6280,7 +6309,7 @@
              !/^[a-f0-9]{64}$/.test(x.digest)||file.sizeBytes>16*1024*1024||!waedMidyearObjectKey(item.url)||
              waedMidyearObjectKey(item.url)!==waedMidyearObjectKey(getItemUrl(file)))continue;
           item.result=(async()=>{
-            const data=await firstReviewDownload(item.url,valid,batch.controller.signal);
+            const data=await firstReviewDownload(item.url,valid,batch.controller.signal,file.sizeBytes);
             if(!valid()||!data||data.bytes.length>16*1024*1024)return null;
             await verifyWaedBytes(file,data.bytes);reviewMedia(data.bytes);
             return valid()?{data,x}:null;
@@ -6354,7 +6383,7 @@
           const f=files[mark.index],url=getItemUrl(f);
           if(!url||f.previewAuthorized!==url||!validFileGrantTime(f)||!waedMidyearObjectKey(url)||
             await reviewPathMark(url)!==mark.hash||!valid())return null;
-          return {url,data:firstReviewDownload(url,valid,controller.signal)};
+          return {url,data:firstReviewDownload(url,valid,controller.signal,f.sizeBytes||f.size_bytes)};
         }catch{return null}
       });
       job.result=(async()=>{
@@ -6377,7 +6406,7 @@
         const links=matches[0].previewAuthorized===getItemUrl(fresh)?new Map([[1,getItemUrl(fresh)]]):await prepareFastPortfolioLinks(rec,[{id:1,file:fresh}],access,valid);
         if(!valid()||!links.has(1))return null;
         const early=await hinted;
-        const data=early?.url===links.get(1)?await early.data:await firstReviewDownload(links.get(1),valid,controller.signal);
+        const data=early?.url===links.get(1)?await early.data:await firstReviewDownload(links.get(1),valid,controller.signal,file.sizeBytes);
         if(!valid()||!data||data.bytes.length>16*1024*1024)return null;
         await verifyWaedBytes(file,data.bytes);reviewMedia(data.bytes);
         if(!valid())return null;
@@ -6566,7 +6595,7 @@
           url=URL.createObjectURL(new Blob([bytes],{type}));
           const el=document.createElement(pdf?'iframe':'img');el.title=x.name;el.alt=x.name;
           el.onload=()=>{if(current()&&previewReviewFile(r,x)){ready=true;
-            $('[data-speed]').textContent=(fromName?'من الضغط على اسم المعلم · ':'')+(cached?.tabPreview?'معاينة مشفّرة':cached?(wasReady?'محمّل مسبقًا':'اكتمل أثناء الانتقال'):'تحميل مباشر')+' · '+Math.round(performance.now()-start)+' مللي ثانية'+(fromName&&!cached?.tabPreview?' · '+cacheInfo+' · '+Math.round(bytes.length/1024)+' ك.ب'+(cached?.parts?' · أجزاء التنزيل '+cached.parts+' · زمن النقل '+Math.round(cached.download)+' مللي ثانية':''):'');
+            $('[data-speed]').textContent=(fromName?'من الضغط على اسم المعلم · ':'')+(cached?.tabPreview?'معاينة مشفّرة':cached?(wasReady?'محمّل مسبقًا':'اكتمل أثناء الانتقال'):'تحميل مباشر')+' · '+Math.round(performance.now()-start)+' مللي ثانية'+(freshReviewTest?' · اختبار تنزيل جديد':'')+(fromName&&!cached?.tabPreview?' · '+cacheInfo+' · '+Math.round(bytes.length/1024)+' ك.ب'+(cached?.parts?' · أجزاء التنزيل '+cached.parts+' · زمن النقل '+Math.round(cached.download)+' مللي ثانية':''):'');
             status.textContent=reviewMessage(x);controls();painted();if(!staging)prepareNext()}};
           el.onerror=()=>{if(current())fail(Error('تعذر عرض الملف.'),draw)};
           el.src=url;media.append(el);
