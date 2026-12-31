@@ -5909,7 +5909,17 @@
               if(!scopeOk()||!year||String(p.teacher?.id)!==teacher||academicYearKey(p.academicYear)!==year||!Array.isArray(p.items))return null;
               return extractWaedEvidenceItems(p);
             }).catch(()=>null);
+            const candidate=pre&&guidedLocalMatch(teacher,'midyear',year);
+            let staged=null;
+            if(candidate&&candidate.id===pre.recordId&&pre.ready&&guidedStage()==='midyear'&&
+               !['conflict','import','approved'].includes(GuidedWorkflow.classify(t,'midyear'))){
+              void showEvidenceHistory(b,started,pre,candidate);
+              staged=activeHistory;
+              if(staged)await Promise.race([staged.painted,new Promise(done=>setTimeout(done,2500))]);
+              if(!staged||activeHistory!==staged||!staged.valid())return;
+            }
             await guidedOpenTeacher(t.id,{priority:true,homeRecord:true,compare:true});
+            if(staged&&activeHistory!==staged)return;
             const rec=state.currentTeacher;
             if(scopeOk()&&rec?.waedTeacherId===teacher&&state.activeTab==='eval'&&yearKey(rec)===year){
               if(performance.now()-started<60000&&evidenceCacheExpired(midyearEvidenceLinkCache.get(rec),token)){
@@ -5925,9 +5935,10 @@
                 evidenceCacheEntry(midyearEvidenceLinkCache,rec,token,pending);
               }
               const button=document.querySelector('[data-history-open]');
-              if(button)void showEvidenceHistory(button,started,pre);
+              if(staged)staged.attach(rec);
+              else if(button)void showEvidenceHistory(button,started,pre);
             }
-            }finally{reviewPending=false;}
+            }finally{reviewPending=false;activeHistory?.finishOpening?.();}
           };
           section.append(b);
         }
@@ -6189,8 +6200,9 @@
         seen.add(key);return true;
       });
     }
-    async function showEvidenceHistory(btn,clickedAt,pre){
-      const r=state.currentTeacher,token=state.cloud.token;
+    async function showEvidenceHistory(btn,clickedAt,pre,candidate){
+      let r=candidate||state.currentTeacher,staging=!!candidate,painted;
+      const token=state.cloud.token,scope=guidedScope(),paint=new Promise(resolve=>painted=resolve);
       if(!token||!batchRecordInScope(r)||activeHistory)return;
       const dlg=document.createElement('dialog');
       dlg.className='waed-review';dlg.dir='rtl';dlg.setAttribute('aria-label','مراجعة القراءات المؤرشفة');
@@ -6204,7 +6216,9 @@
       const $=s=>dlg.querySelector(s),media=$('.wr-media'),save=$('[data-save]'),box=$('input'),status=$('[role=status]'),retry=$('[data-retry]'),prev=$('[data-prev]'),next=$('[data-next]'),exit=$('[data-close]');
       $('strong').textContent='مراجعة الشواهد · '+r.name;
       let queue=[],pos=0,epoch=0,controller,url,busy=false,ready=false;
-      const valid=()=>dlg.open&&state.currentTeacher===r&&state.cloud.token===token&&state.activeTab==='eval'&&batchRecordInScope(r);
+      const valid=()=>dlg.open&&state.cloud.token===token&&batchRecordInScope(r)&&(staging?
+        scope===guidedScope()&&(state.activeTab==='home'||state.activeTab==='eval'&&state.currentTeacher?.id===r.id):
+        state.currentTeacher===r&&state.activeTab==='eval');
       // A single, short-lived, session-bound preview. Navigation can adopt
       // the in-flight request; cancelling another pane never starts a second fetch.
       const openedAt=clickedAt??performance.now(),access={controllers:new Set(),token};
@@ -6259,18 +6273,25 @@
         });
       }
       const clear=()=>{epoch++;controller?.abort();media.replaceChildren();if(url)URL.revokeObjectURL(url);url=null;ready=false;box.checked=false;box.disabled=save.disabled=true;retry.hidden=true;};
-      const close=()=>{pre?.cancel();cancelLinks();discardAhead();clear();dlg.close();dlg.remove();activeHistory=null};
-      activeHistory={valid,close};
+      const close=()=>{painted();if(staging)reviewOpenTicket++;pre?.cancel();cancelLinks();discardAhead();clear();dlg.close();dlg.remove();activeHistory=null};
+      activeHistory={valid,close,painted:paint,finishOpening(){if(staging)close()},attach(rec){
+        if(!valid()||rec.id!==r.id||rec.waedTeacherId!==r.waedTeacherId||yearKey(rec)!==yearKey(r))return close();
+        r=rec;staging=false;
+        if(ready){status.textContent=reviewMessage(queue[pos]);controls();prepareNext();}
+      }};
       dlg.oncancel=e=>{e.preventDefault();if(!busy)close()};exit.onclick=()=>{if(!busy)close()};
       document.body.append(dlg);dlg.showModal();
       const request={teacherId:r.waedTeacherId,recordId:r.id,academicYear:r.academicYear};
       function controls(){
-        prev.disabled=busy||pos<=0;next.disabled=busy||pos+1>=queue.length;
-        exit.disabled=busy;box.disabled=busy||!ready||!queue[pos]||!matchingReviewFile(r,queue[pos]);save.disabled=box.disabled||!box.checked;
+        prev.disabled=staging||busy||pos<=0;next.disabled=staging||busy||pos+1>=queue.length;
+        exit.disabled=busy;box.disabled=staging||busy||!ready||!queue[pos]||!matchingReviewFile(r,queue[pos]);save.disabled=box.disabled||!box.checked;
         $('[data-count]').textContent=queue.length?reportNumber(pos+1)+' من '+reportNumber(queue.length)+' متبقية':'لا توجد قراءات معلّقة';
       }
+      function reviewMessage(x){
+        return staging?'تطابقت بصمة الشاهد. جارٍ فتح السجل قبل إتاحة المراجعة.':!matchingReviewFile(r,x)?'تطابقت بصمة الشاهد. المعاينة فقط لاختلاف بيانات السجل المحلي. حدّث السجل قبل التأكيد.':'تطابقت بصمة الملف الحالي. تحقّق من نص القراءة قبل التأكيد.';
+      }
       function fail(err,again){
-        ready=false;controls();status.textContent=err.message||'تعذر تحميل الشاهد';
+        painted();ready=false;controls();status.textContent=err.message||'تعذر تحميل الشاهد';
         retry.hidden=false;retry.onclick=again;
       }
       async function draw(){
@@ -6304,7 +6325,7 @@
           const el=document.createElement(pdf?'iframe':'img');el.title=x.name;el.alt=x.name;
           el.onload=()=>{if(current()&&previewReviewFile(r,x)){ready=true;
             $('[data-speed]').textContent=(fromName?'من الضغط على اسم المعلم · ':'')+(cached?(wasReady?'محمّل مسبقًا':'اكتمل أثناء الانتقال'):'تحميل مباشر')+' · '+Math.round(performance.now()-start)+' مللي ثانية';
-            status.textContent=!matchingReviewFile(r,x)?'تطابقت بصمة الشاهد. المعاينة فقط لاختلاف بيانات السجل المحلي. حدّث السجل قبل التأكيد.':'تطابقت بصمة الملف الحالي. تحقّق من نص القراءة قبل التأكيد.';controls();prepareNext()}};
+            status.textContent=reviewMessage(x);controls();painted();if(!staging)prepareNext()}};
           el.onerror=()=>{if(current())fail(Error('تعذر عرض الملف.'),draw)};
           el.src=url;media.append(el);
         }catch(e){if(current()){cancelLinks();midyearEvidenceLinkCache.delete(r);fail(e,draw)}}
@@ -6331,7 +6352,7 @@
       next.onclick=()=>{if(!busy&&pos+1<queue.length){pos++;draw()}};
       save.onclick=async()=>{
         const x=queue[pos];
-        if(busy||!valid()||!x||!ready||!box.checked)return;
+        if(staging||busy||!valid()||!x||!ready||!box.checked)return;
         if(!inventoryEditable(r)||activeAnalysis||draftSyncRunning||teacherSaveRunning||!matchingReviewFile(r,x)){
           status.textContent='تأكد من اكتمال الحفظ وحدّث السجل قبل التأكيد.';return;
         }
@@ -6351,7 +6372,7 @@
       };
       // Reuse the same scoped manifest promise for preview and subsequent records.
       const first=Object.values(r.attachments||{}).flat().find(f=>f.digest&&f.teacherId===r.waedTeacherId&&waedMidyearObjectKey(getItemUrl(f)));
-      if(first)void refreshMidyearEvidence(first,r,false,true).catch(()=>{});
+      if(first&&!staging)void refreshMidyearEvidence(first,r,false,true).catch(()=>{});
       await load();
     }
     async function currentWaedDraft(r){
