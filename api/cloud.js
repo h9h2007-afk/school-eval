@@ -332,6 +332,29 @@ export async function sbFetch(cfg, path, options = {}) {
 
 // Never retain evidence bytes. Only reuse an existing grant for the exact
 // authenticated session and immutable version after a fresh scope check.
+async function makeReviewPreview(url,digest){
+  if(!/^[a-f0-9]{64}$/.test(digest))return null;
+  const start=Date.now();
+  const resp=await fetch(url,{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(4500)});
+  if(resp.status!==200)return null;
+  const chunks=[];let size=0;
+  for await(const chunk of resp.body){
+    size+=chunk.length;
+    if(size>16777216)return null;
+    chunks.push(chunk);
+  }
+  const original=Buffer.concat(chunks);
+  const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
+  if(sha(original)!==digest)return {changed:true};
+  if(size<100000||!['ffd8ff','89504e','524946'].includes(original.subarray(0,3).toString('hex')))return null;
+  const sharp=(await import('sharp')).default;
+  const image=sharp(original,{limitInputPixels:36000000,failOn:'error'});
+  const info=await image.metadata();
+  if(!['jpeg','png','webp'].includes(info.format)||info.pages>1)return null;
+  const bytes=await image.rotate().resize(1080,1080,{fit:'inside',withoutEnlargement:true,fastShrinkOnLoad:true}).flatten({background:'white'}).jpeg({quality:79,mozjpeg:false}).toBuffer();
+  if(bytes.length>=size||bytes.length>450000)return null;
+  return {original:digest,hash:sha(bytes),base64:bytes.toString('base64'),size,ms:Date.now()-start};
+}
 const reviewLinks=new Map();
 function archiveEntries(history,row,teacher){
   return history.map(v=>({at:v.captured_at,readings:leadershipScope.CRITERIA.flatMap(([cid,title])=>(v.archived[cid]?.analysis?.results||[]).flatMap((x,i)=>{
@@ -678,11 +701,13 @@ export default async function handler(req, res) {
         const queue=entries.flatMap(e=>e.readings).filter(x=>x.cid);
         if(!queue.length)continue;
         jobs.push((async()=>{
-          const first=queue[0],path=first.preview.sourceUrl;
+          const first=body.reading?queue.find(x=>x.cid===body.reading.cid&&x.digest===body.reading.digest&&x.version===body.reading.version):queue[0];
+          if(!first)return null;
+          const path=first.preview.sourceUrl;
           const grantKey=crypto.createHash('sha256').update(JSON.stringify([token,origin,session.role,teacher,year,row.id,row.version,first.cid,first.digest,path])).digest('hex');
           const meta={teacher,recordId:row.id,year:snapshot.year,version:row.version,count:queue.length,first};
           const forceNew=body.freshGrant===true&&isPrincipal;
-          const prior=!target&&!forceNew&&reviewLinks.get(grantKey);
+          const prior=!body.light&&!target&&!forceNew&&reviewLinks.get(grantKey);
           if(prior&&prior.until>Date.now()&&leadershipScope.verifyFileGrant(prior.url,teacher,session.role,prior.grant)){
             return {...meta,url:prior.url,reusedGrant:true};
           }
@@ -708,10 +733,13 @@ export default async function handler(req, res) {
           for(const [k,v] of reviewLinks)if(v.until<=Date.now())reviewLinks.delete(k);
           if(reviewLinks.size>=40)reviewLinks.delete(reviewLinks.keys().next().value);
           reviewLinks.set(grantKey,{until:Date.now()+180000,url,grant});
-          return {...meta,url,single:data.previewOnly===true,issueMs};
+          const light=body.light===true?await makeReviewPreview(url,first.digest).catch(()=>null):null;
+          if(light?.changed)return null;
+          return {...meta,url,light,single:data.previewOnly===true,issueMs};
         })().catch(()=>null));
         if(jobs.length===4)break;
       }
+      res.setHeader?.('Cache-Control','private, no-store');
       return res.json({ok:true,starters:(await Promise.all(jobs)).filter(Boolean)});
     }
     if(action==='home_overview'){
