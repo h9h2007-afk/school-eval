@@ -1,1 +1,1 @@
-{"private":true,"name":"school-eval","version":"2.36.0","dependencies":{"@vercel/queue":"0.12.1","sharp":"0.35.6"}}
+{"private":true,"name":"school-eval","version":"2.36.0","dependencies":{"@vercel/queue":"0.12.1","sharp":"0.35.6","pdfjs-dist":"5.6.205","@napi-rs/canvas":"0.1.100"}}
