@@ -5889,6 +5889,11 @@
       if(d.reviewUnavailable){
         const retry=document.createElement('button');retry.className='secondary-button';retry.textContent='تعذّر جلب أولويات المراجعة · إعادة المحاولة';retry.onclick=()=>loadGuidedRoster(true);host.prepend(retry);
       }
+      // Store only opaque local record references for this tab, never files, links or readings.
+      if(!d.reviewUnavailable&&guidedStage()==='midyear')try{
+        const hints=historic.map(t=>[guidedLocalMatch(String(t.id),'midyear',d.academicYear)?.id,t.reviewLegacy]).filter(x=>x[0]);
+        sessionStorage.setItem('review-start-v1',JSON.stringify({at:Date.now(),hints}));
+      }catch{}
       if(historic.length){
         const section=document.createElement('section');section.className='card mb-3 space-y-2';
         const title=document.createElement('strong');title.textContent='قراءات تاريخية مرشّحة للمراجعة · '+reportNumber(historic.reduce((n,t)=>n+t.reviewLegacy,0));
@@ -5915,7 +5920,7 @@
                !['conflict','import','approved'].includes(GuidedWorkflow.classify(t,'midyear'))){
               void showEvidenceHistory(b,started,pre,candidate);
               staged=activeHistory;
-              if(staged)await Promise.race([staged.painted,new Promise(done=>setTimeout(done,pre.ready?1500:3000))]);
+              if(staged)await Promise.race([staged.painted,new Promise(done=>setTimeout(done,pre.ready?1500:12000))]);
               if(!staged||activeHistory!==staged||!staged.valid())return;
             }
             await guidedOpenTeacher(t.id,{priority:true,homeRecord:true,compare:true});
@@ -6055,7 +6060,7 @@
       try{
         let d,overview;
         if(home){
-          if(!retained&&stage==='midyear')startReviewBatch();
+          if(!retained&&stage==='midyear'&&!startReviewHints())startReviewBatch();
           try{overview=await reviewCall('home_overview');}
           catch(e){if(e.status!==404&&!(e.status===400&&String(e.message).includes('إجراء غير معروف')))throw e;if(!guard())return;}
           if(overview){if(overview.schema!==1||!overview.leadership||!overview.sources)throw Error('تعذر التحقق من بنية الاستجابة السحابية.');d=overview.leadership;combined=true;}
@@ -6113,6 +6118,18 @@
       (box||card)?.scrollIntoView({block:'center',behavior:'smooth'});
     }
     const homePreviews=new Map();
+    function startReviewHints(){
+      try{
+        const hint=JSON.parse(sessionStorage.getItem('review-start-v1'));
+        if(!hint||!(Date.now()-hint.at>=0&&Date.now()-hint.at<1800000))return;
+        let started=false;
+        for(const [id,count] of hint.hints.slice(0,4)){
+          const r=[state.currentTeacher,...state.roster].find(r=>r?.id===id&&r.waedTeacherId&&r.stage!=='final'&&batchRecordInScope(r));
+          if(r&&Number.isInteger(count)&&count>0)started=!!warmHomePreview({id:r.waedTeacherId,reviewLegacy:count},{academicYear:r.academicYear},document.createElement('button'))||started;
+        }
+        return started;
+      }catch{}
+    }
     let starterBatch=null;
     function startReviewBatch(){
       if(navigator.connection?.saveData||!batchScopeReady())return;
@@ -6139,6 +6156,7 @@
       }).catch(()=>{});
     }
     function clearHomePreviews(){
+      try{sessionStorage.removeItem('review-start-v1')}catch{}
       starterBatch?.controller.abort();starterBatch=null;
       for(const job of homePreviews.values())job.cancel();
     }
@@ -6201,7 +6219,7 @@
         if(matches.length!==1)return null;
         const fresh={...file,sourceUrl:getItemUrl(matches[0]),fileGrant:matches[0].fileGrant};
         if(!validFileGrantTime(fresh))return null;
-        const links=await prepareFastPortfolioLinks(rec,[{id:1,file:fresh}],access,valid);
+        const links=matches[0].previewAuthorized===getItemUrl(fresh)?new Map([[1,getItemUrl(fresh)]]):await prepareFastPortfolioLinks(rec,[{id:1,file:fresh}],access,valid);
         if(!valid()||!links.has(1))return null;
         const data=await fastPortfolioBytes(links.get(1),valid,controller.signal);
         if(!valid()||!data||data.bytes.length>16*1024*1024)return null;
