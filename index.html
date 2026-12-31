@@ -6098,7 +6098,10 @@
       (box||card)?.scrollIntoView({block:'center',behavior:'smooth'});
     }
     function matchingReviewFile(r,x){
-      if(!x.cid||!x.digest||Number(r.version)!==x.version)return null;
+      return Number(r.version)===x.version?previewReviewFile(r,x):null;
+    }
+    function previewReviewFile(r,x){
+      if(!x.cid||!x.digest)return null;
       const matches=(r.attachments?.[x.cid]||[]).filter(f=>f.digest===x.digest&&f.name===x.name&&f.teacherId===r.waedTeacherId);
       return matches.length===1?matches[0]:null;
     }
@@ -6149,7 +6152,7 @@
       async function preview(file,signal,report=()=>{}){
         const allowed=()=>valid()&&!signal.aborted;
         if(!grants||performance.now()-grants.at>60000){
-          const tasks=queue.map(x=>matchingReviewFile(r,x)).filter(Boolean).map(item=>({id:item,file:item}));
+          const tasks=queue.map(x=>previewReviewFile(r,x)).filter(Boolean).map(item=>({id:item,file:item}));
           grants={at:performance.now(),links:prepareFastPortfolioLinks(r,tasks,access,valid)};
         }
         report('جارٍ التحقق من أذونات المعاينة…');
@@ -6174,14 +6177,14 @@
         discardAhead();
         const item=queue[pos+1];
         if(!item||!valid()||!ready||busy||window.navigator?.connection?.saveData)return;
-        const file=matchingReviewFile(r,item);
+        const file=previewReviewFile(r,item);
         if(!file||file.sizeBytes>16*1024*1024)return;
         const job={item,file,digest:file.digest,controller:new AbortController()};
         ahead=job;hint.textContent='جارٍ تجهيز الشاهد التالي…';
         job.timer=setTimeout(()=>{if(ahead===job)discardAhead()},60000);
         job.result=(async()=>{
           const data=await preview(file,job.controller.signal);
-          if(!valid()||job.controller.signal.aborted||matchingReviewFile(r,item)!==file||file.digest!==job.digest)return null;
+          if(!valid()||job.controller.signal.aborted||previewReviewFile(r,item)!==file||file.digest!==job.digest)return null;
           await verifyWaedBytes(file,data.bytes);
           reviewMedia(data.bytes);
           if(ahead===job&&valid()){job.ready=true;hint.textContent='الشاهد التالي جاهز'}
@@ -6199,7 +6202,7 @@
       const request={teacherId:r.waedTeacherId,recordId:r.id,academicYear:r.academicYear};
       function controls(){
         prev.disabled=busy||pos<=0;next.disabled=busy||pos+1>=queue.length;
-        exit.disabled=busy;box.disabled=busy||!ready;save.disabled=busy||!ready||!box.checked;
+        exit.disabled=busy;box.disabled=busy||!ready||!queue[pos]||!matchingReviewFile(r,queue[pos]);save.disabled=box.disabled||!box.checked;
         $('[data-count]').textContent=queue.length?reportNumber(pos+1)+' من '+reportNumber(queue.length)+' متبقية':'لا توجد قراءات معلّقة';
       }
       function fail(err,again){
@@ -6210,16 +6213,16 @@
         const fromName=firstDraw&&clickedAt!=null,start=firstDraw?openedAt:performance.now();firstDraw=false;
         $('[data-speed]').textContent='';
         clear();controls();const id=epoch,x=queue[pos];
-        const warm=x&&ahead&&ahead.item===x&&ahead.digest===x.digest&&matchingReviewFile(r,x)===ahead.file&&valid()?ahead:null;
+        const warm=x&&ahead&&ahead.item===x&&ahead.digest===x.digest&&previewReviewFile(r,x)===ahead.file&&valid()?ahead:null;
         if(warm){clearTimeout(warm.timer);ahead=null;hint.textContent=''}else discardAhead();
         $('h3').textContent=x?x.title+' · '+x.name:'انتهت قائمة المراجعة';
         $('small').textContent=x?x.label+' · '+sampleDate(x.at):'';
         $('p').textContent=x?.summary||'';$('label').hidden=!x;
         if(!x){status.textContent='يمكنك الاطلاع على الأرشيف أدناه.';$('details').open=true;return}
-        const file=matchingReviewFile(r,x);
+        const file=previewReviewFile(r,x);
         if(!file||!valid())return fail(Error('تغيّر السجل. أغلق المراجعة وحدّث بيانات المعلم.'),load);
         controller=warm?.controller||new AbortController();
-        const current=()=>id===epoch&&valid()&&matchingReviewFile(r,x)===file;
+        const current=()=>id===epoch&&valid()&&previewReviewFile(r,x)===file;
         const progress=t=>{if(current())status.textContent=t};
         $('.wr-notes').scrollTop=0;dlg.scrollTop=0;
         try{
@@ -6232,9 +6235,9 @@
           const type=reviewMedia(bytes),pdf=type==='application/pdf';
           url=URL.createObjectURL(new Blob([bytes],{type}));
           const el=document.createElement(pdf?'iframe':'img');el.title=x.name;el.alt=x.name;
-          el.onload=()=>{if(current()&&matchingReviewFile(r,x)){ready=true;
+          el.onload=()=>{if(current()&&previewReviewFile(r,x)){ready=true;
             $('[data-speed]').textContent=(fromName?'من الضغط على اسم المعلم · ':'')+(cached?(warm.ready?'محمّل مسبقًا':'اكتمل أثناء الانتقال'):'تحميل مباشر')+' · '+Math.round(performance.now()-start)+' مللي ثانية';
-            status.textContent='تطابقت بصمة الملف الحالي. تحقّق من نص القراءة قبل التأكيد.';controls();prepareNext()}};
+            status.textContent=!matchingReviewFile(r,x)?'تطابقت بصمة الشاهد. المعاينة فقط لاختلاف نسخة السجل. حدّث السجل قبل التأكيد.':'تطابقت بصمة الملف الحالي. تحقّق من نص القراءة قبل التأكيد.';controls();prepareNext()}};
           el.onerror=()=>{if(current())fail(Error('تعذر عرض الملف.'),draw)};
           el.src=url;media.append(el);
         }catch(e){if(current()){cancelLinks();midyearEvidenceLinkCache.delete(r);fail(e,draw)}}
