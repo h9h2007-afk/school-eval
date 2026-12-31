@@ -5930,7 +5930,7 @@
             const token=state.cloud.token,teacher=String(t.id),year=academicYearKey(d.academicYear);
             const started=event?.timeStamp>0&&event.timeStamp<=performance.now()?event.timeStamp:performance.now(),scopeOk=()=>state.cloud.token===token&&batchScopeReady()&&
               ((state.activeTab==='home'&&guidedDataset()===d)||(state.activeTab==='eval'&&state.currentTeacher?.waedTeacherId===teacher&&batchRecordInScope(state.currentTeacher)));
-            if(freshReviewTest){clearHomePreviews();startReviewBatch(teacher,t.reviewArchive?.entries)}
+            if(freshReviewTest){clearHomePreviews();startReviewBatch(teacher,t.reviewArchive)}
             const pre=freshReviewTest?warmHomePreview(t,d,b):firstJob?.valid()?firstJob:null;
             const manifest=pre?.manifest||evidenceManifestRequest('get_teacher_evidence',teacher,token,scopeOk).then(p=>{
               if(!scopeOk()||!year||String(p.teacher?.id)!==teacher||academicYearKey(p.academicYear)!==year||!Array.isArray(p.items))return null;
@@ -6147,8 +6147,6 @@
       const bytes=new TextEncoder().encode(waedMidyearObjectKey(url));
       return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).join('.');
     }
-    // Tab-local ciphertext only. A fresh authorized archive and the same session
-    // are required to decrypt. Expiry is absolute, not extended on cache hits.
     const reviewCachePrefix='review-bytes-v1:';
     function purgeReviewBytes(all=false){
       try{
@@ -6165,7 +6163,6 @@
       const additionalData=enc.encode(JSON.stringify([teacher,year,id,x.cid,x.name,x.digest,at]));
       return {key,additionalData};
     }
-    // 15 bits per UTF-16 code unit, excluding separators and surrogates.
     function packPreview(bytes){
       let bits=0,acc=0,out='',chunk=[];
       for(const v of bytes){
@@ -6252,7 +6249,8 @@
       return {bytes,light:l.original,pdf:l.pdf,originalUrl:item.url,size:l.size};
     }
     let starterBatch=null;
-    function startReviewBatch(teacherId,entries){
+    function startReviewBatch(teacherId,archive){
+      const first=archive?.entries&&historyQueue(archive.entries)[0];
       if(freshReviewTest&&!teacherId)return;
       if(navigator.connection?.saveData||!batchScopeReady())return;
       const scope=guidedScope();
@@ -6261,7 +6259,7 @@
       const valid=()=>starterBatch===batch&&scope===guidedScope()&&batchScopeReady();
       setTimeout(()=>{if(starterBatch===batch)starterBatch=null;batch.controller.abort();batch.files.clear()},60000);
       const early=takeReviewStart?.(state.cloud.token);takeReviewStart=null;
-      batch.pending=(early||reviewCall('review_starters',{light:true,freshGrant:freshReviewTest,teacherId,pathHint:entries&&waedMidyearObjectKey(historyQueue(entries)[0]?.preview?.sourceUrl).split('/sign/teacher-review-evidence/')[1]})).then(({starters})=>{
+      batch.pending=(early||reviewCall('review_starters',{light:true,freshGrant:freshReviewTest,teacherId,imageHint:first&&{id:archive.recordId,digest:first.digest},pathHint:first&&waedMidyearObjectKey(first.preview?.sourceUrl).split('/sign/teacher-review-evidence/')[1]})).then(({starters})=>{
         if(!valid())return;
         batch.status=String(starters?.length??0);
         for(const item of starters||[]){
@@ -6316,7 +6314,7 @@
         if(!batch||batch.scope!==scope)return null;
         await batch.pending;
         const item=batch.files.get(teacherId);
-        job.source=item?(item.reusedGrant?'تصريح ساري':'تصريح جديد · '+(item.single?'ملف واحد':'قائمة كاملة')+' · طلب واعد '+item.issueMs+' مللي ثانية'):'طلب مستقل';
+        job.source=item?(item.reusedGrant?'تصريح ساري':'تصريح جديد · '+(item.single?'ملف واحد':'قائمة كاملة')+' · طلب واعد '+item.issueMs+' مللي ثانية'+(item.stats?' · سجل/صلاحيات/بدء التحقق/ملف/خادم/توازٍ '+item.stats.join('/'):'')):'طلب مستقل';
         const first=snapshot&&historyQueue(snapshot)[0];
         const matches=item?.first&&first?item.first.version===first.version&&item.first.digest===first.digest&&item.first.cid===first.cid&&item.first.name===first.name:
           item&&item.count===t.reviewLegacy&&(!t.inventoryVersion||Number(t.inventoryVersion)===item.version);
