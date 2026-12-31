@@ -5883,10 +5883,15 @@
         const section=document.createElement('section');section.className='card mb-3 space-y-2';
         const title=document.createElement('strong');title.textContent='أولوية التحقق البشري · '+reportNumber(priorities.reduce((n,t)=>n+t.reviewFirst.length,0))+' عناصر';
         section.append(title);
-        for(const t of priorities){
+        for(const t of priorities)for(const title of t.reviewFirst){
           const b=document.createElement('button');b.type='button';b.className='secondary-button w-full';
-          b.textContent=t.name+' — '+t.reviewFirst.join('، ');
-          b.onclick=()=>{if(guidedDataset()===d&&batchScopeReady())void guidedOpenTeacher(t.id,{priority:true,homeRecord:true});};
+          b.textContent=t.name+' — '+title;
+          b.onclick=async()=>{
+            if(guidedDataset()!==d||!batchScopeReady())return;
+            await guidedOpenTeacher(t.id,{priority:true,homeRecord:true});
+            const c=TEACHER_CRITERIA.find(c=>c.title===title);
+            if(c&&state.currentTeacher?.waedTeacherId===t.id&&state.activeTab==='eval')focusReviewItem(c.id);
+          };
           section.append(b);
         }
         host.prepend(section);
@@ -6041,6 +6046,17 @@
       if(box)box.open=true;
       (box||card)?.scrollIntoView({block:'center',behavior:'smooth'});
     }
+    function matchingReviewFile(r,x){
+      if(!x.cid||!x.digest||Number(r.version)!==x.version)return null;
+      const matches=(r.attachments?.[x.cid]||[]).filter(f=>f.digest===x.digest&&f.name===x.name&&f.teacherId===r.waedTeacherId);
+      return matches.length===1?matches[0]:null;
+    }
+    function archivePageButton(host,btn,offset,label){
+      const page=document.createElement('button');
+      page.type='button';page.className='secondary-button';page.textContent=label;
+      page.onclick=()=>{if(!btn.disabled)void showEvidenceHistory(btn,offset)};
+      host.append(page);
+    }
     async function showEvidenceHistory(btn,offset=0){
       const r=state.currentTeacher,token=state.cloud.token,host=btn.parentElement.querySelector('[data-old-readings]');
       if(!token||!batchRecordInScope(r))return;
@@ -6049,10 +6065,19 @@
         const d=await reviewCall('waed_reading_history',{recordId:r.id,teacherId:r.waedTeacherId,academicYear:r.academicYear,offset});
         if(state.currentTeacher!==r||token!==state.cloud.token||!host.isConnected)return;
         const ordered=d.entries.flatMap(v=>v.readings.map(x=>({...x,at:v.at}))).sort((a,b)=>Number(!!b.cid)-Number(!!a.cid));
-        host.innerHTML=ordered.map((x,i)=>'<details class="p-2 border rounded-xl" '+(x.cid?'open':'')+'><summary class="cursor-pointer font-bold">'+escapeHtml(x.title)+' · '+escapeHtml(x.name)+'</summary><p class="text-amber-800">'+escapeHtml(x.label)+' · '+escapeHtml(sampleDate(x.at))+'</p><p>'+escapeHtml(x.summary||'')+'</p>'+(x.cid?'<button type="button" class="secondary-button" data-match="'+i+'">تحققت من مطابقة القراءة للشاهد الحالي</button>':'')+'</details>').join('')||'لا توجد قراءات مؤرشفة لهذا السجل.';
+        const waiting=ordered.filter(x=>x.cid).length;
+        host.innerHTML=ordered.map((x,i)=>'<details class="p-2 border rounded-xl" '+(x.cid?'open':'')+'><summary class="cursor-pointer font-bold">'+escapeHtml(x.title)+' · '+escapeHtml(x.name)+'</summary><p class="text-amber-800">'+escapeHtml(x.label)+' · '+escapeHtml(sampleDate(x.at))+'</p><p>'+escapeHtml(x.summary||'')+'</p>'+(x.cid?'<button type="button" class="secondary-button" data-compare="'+i+'">معاينة الشاهد الحالي</button> <button type="button" class="secondary-button" data-match="'+i+'">تحققت من مطابقة القراءة للشاهد الحالي</button>':'')+'</details>').join('')||'لا توجد قراءات مؤرشفة لهذا السجل.';
+        const label=document.createElement('p');label.className='font-bold py-2';label.setAttribute('role','status');
+        label.textContent='بانتظار مطابقتك في هذه الصفحة · '+reportNumber(waiting);
+        host.prepend(label);
+        for(const b of host.querySelectorAll('[data-compare]'))b.onclick=()=>{
+          const x=ordered[Number(b.dataset.compare)],file=matchingReviewFile(r,x);
+          if(!file||r!==state.currentTeacher||state.cloud.token!==token||!batchRecordInScope(r))return showToast('حدّث السجل للتحقق من نسخة الشاهد.','warn');
+          return showEvidenceItemPreview(file,x.title+' · '+x.name);
+        };
         for(const b of host.querySelectorAll('[data-match]'))b.onclick=async()=>{
           const x=ordered[Number(b.dataset.match)];
-          if(state.currentTeacher!==r||token!==state.cloud.token||!inventoryEditable(r)||activeAnalysis||draftSyncRunning||teacherSaveRunning||Number(r.version)!==x.version)return showToast('حدّث السجل قبل التحقق.','warn');
+          if(state.currentTeacher!==r||token!==state.cloud.token||!inventoryEditable(r)||activeAnalysis||draftSyncRunning||teacherSaveRunning||!matchingReviewFile(r,x))return showToast('حدّث السجل قبل التحقق.','warn');
           if(!confirm('هل قارنت الشاهد الحالي بالقراءة المؤرشفة وتحققت من تطابقهما؟ سيُحفظ تأكيدك دون اعتماد درجة رسمية.'))return;
           b.disabled=true;
           try{
@@ -6061,10 +6086,17 @@
             for(const copy of new Set([r,...state.roster]))if(copy.id===r.id&&Number(copy.version)===x.version){
               copy.aiAnalyses={...copy.aiAnalyses,[x.cid]:result.analysis};copy.version=result.version;
             }
-            persistLocal();syncTopSummary();renderActiveTab();showToast('استُرجعت القراءة دون تحليل أو اعتماد درجة.','success');
+            persistLocal();syncTopSummary();renderActiveTab();
+            const next=document.querySelector('[data-history-open]');
+            if(next&&state.activeTab==='eval'){
+              await showEvidenceHistory(next,offset);
+              if(state.currentTeacher===r&&next.isConnected)(next.parentElement.querySelector('[data-compare]')||next).scrollIntoView({block:'center'});
+            }
+            showToast('استُرجعت القراءة دون تحليل أو اعتماد درجة.','success');
           }catch(err){showToast(err.message,'error')}finally{b.disabled=false}
         };
-        if(d.more)host.innerHTML+='<button type="button" class="secondary-button" onclick="showEvidenceHistory(this.parentElement.previousElementSibling,'+(offset+5)+')">الأقدم</button>';
+        if(offset>0)archivePageButton(host,btn,Math.max(0,offset-5),'الأحدث');
+        if(d.more)archivePageButton(host,btn,offset+5,'الأقدم');
       }catch{host.textContent='تعذر تحميل الأرشيف. أعد المحاولة.'}finally{btn.disabled=false}
     }
     async function currentWaedDraft(r){
