@@ -651,8 +651,8 @@ export default async function handler(req, res) {
       const query=(path,options={})=>sbFetch(cfg,path,{...options,signal:AbortSignal.timeout(path.startsWith('eval_records')?20000:12000)});
       const overview=await homeOverview.load(query,snapshot,session);
       try{
-        const rows=await query('eval_records?stage=eq.midyear&select=id,stage,model_key,workflow_status,record_json&limit=500');
-        const histories=await query('eval_evidence_history?year_key=eq.'+normalizeYear(snapshot.year)+'&storage_matches=neq.%7B%7D&select=record_id,teacher_id,archived,storage_matches,record_version&order=record_version.desc&limit=500').catch(()=>[]);
+        const rows=await query('eval_records?stage=eq.midyear&select=id,stage,model_key,workflow_status,version,record_json&limit=500');
+        const histories=await query('eval_evidence_history?year_key=eq.'+normalizeYear(snapshot.year)+'&select=record_id,teacher_id,archived,storage_matches,record_version&order=record_version.desc&limit=500');
         if(rows.length<500)for(const t of overview.leadership.teachers){
           const matches=rows.filter(row=>getRecordTeacher(row)===t.id&&normalizeYear(row.record_json.academicYear)===normalizeYear(snapshot.year));
           if(matches.length!==1||!teacherScopeIds(snapshot,session.role).has(t.id))continue;
@@ -667,7 +667,7 @@ export default async function handler(req, res) {
             }
           }
         }
-      }catch(_){console.warn('review priorities unavailable');}
+      }catch(_){overview.leadership.reviewUnavailable=true;}
       return res.status(200).json({ok:true,...overview});
     }
     if(action==='leadership_dashboard'){
