@@ -6219,7 +6219,7 @@
       if(!rec||!year||!batchRecordInScope(rec)||navigator.connection?.saveData||d.reviewUnavailable)return null;
       const token=state.cloud.token,scope=guidedScope(),key=JSON.stringify([teacherId,year,rec.id,t.reviewLegacy]);
       const embedded=t.reviewArchive;
-      const snapshot=embedded?.recordId===rec.id&&Number(embedded.version)===Number(t.inventoryVersion)&&Array.isArray(embedded.entries)?embedded.entries:null;
+      const snapshot=embedded?.recordId===rec.id&&Number.isSafeInteger(embedded.version)&&Array.isArray(embedded.entries)&&embedded.entries.every(e=>e.readings.every(x=>!x.cid||x.version===embedded.version))?embedded.entries:null;
       let old=homePreviews.get(key);
       if(old?.valid()){
         if(snapshot){old.supply(snapshot);old.history=Promise.resolve(snapshot);old.liveEntries=snapshot;}
@@ -6456,7 +6456,9 @@
         try{
           if(warm)progress('جارٍ عرض الشاهد التالي…');
           const wasReady=warm?.ready||pre?.ready;
-          const live=fromName&&pre?.valid()&&pre.recordId===r.id&&pre.liveEntries;
+          const live=fromName&&pre?.valid()&&pre.recordId===r.id&&(pre.liveEntries||await pre.history);
+          let cacheInfo='';
+          try{cacheInfo=sessionStorage.getItem(reviewCachePrefix+r.id)?'نسخة مؤقتة متوفرة':'دون نسخة مؤقتة'}catch{}
           const reused=live&&historyQueue(live)[0]?.digest===x.digest&&await recallFirst(scope,r.waedTeacherId,yearKey(r),r.id,x,()=>current()&&pre.valid());
           const initial=reused?{data:reused,x}:fromName&&pre?.valid()&&pre.recordId===r.id?await pre.result:null;
           checkingLive=!!reused;
@@ -6482,7 +6484,7 @@
           url=URL.createObjectURL(new Blob([bytes],{type}));
           const el=document.createElement(pdf?'iframe':'img');el.title=x.name;el.alt=x.name;
           el.onload=()=>{if(current()&&previewReviewFile(r,x)){ready=true;
-            $('[data-speed]').textContent=(fromName?'من الضغط على اسم المعلم · ':'')+(cached?.tabPreview?'معاينة مشفّرة':cached?(wasReady?'محمّل مسبقًا':'اكتمل أثناء الانتقال'):'تحميل مباشر')+' · '+Math.round(performance.now()-start)+' مللي ثانية';
+            $('[data-speed]').textContent=(fromName?'من الضغط على اسم المعلم · ':'')+(cached?.tabPreview?'معاينة مشفّرة':cached?(wasReady?'محمّل مسبقًا':'اكتمل أثناء الانتقال'):'تحميل مباشر')+' · '+Math.round(performance.now()-start)+' مللي ثانية'+(fromName&&!cached?.tabPreview?' · '+cacheInfo+' · '+Math.round(bytes.length/1024)+' ك.ب':'');
             status.textContent=reviewMessage(x);controls();painted();if(!staging)prepareNext()}};
           el.onerror=()=>{if(current())fail(Error('تعذر عرض الملف.'),draw)};
           el.src=url;media.append(el);
