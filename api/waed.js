@@ -185,6 +185,9 @@ export default async function handler(req, res) {
       try{if(allowed)assertTeacherScope(allowed,tid)}catch(e){return res.status(e.status||403).json({ok:false,proxyReached:true,error:e.message})}
       forwardPayload.teacherId = tid;
       forwardPayload.teacher_id = tid;
+      // A selector only. The bridge still owns the teacher inventory and signs matching files.
+      if(principal && action==='get_teacher_evidence' && typeof body.previewPath==='string' && body.previewPath.length<=2048 &&
+         body.previewPath && !/[?#\\\x00-\x1f]/.test(body.previewPath) && !body.previewPath.split('/').some(p=>!p||p==='.'||p==='..'))forwardPayload.previewPath=body.previewPath;
     }
 
     try {
