@@ -6490,8 +6490,8 @@
 			}
 			function prepareNext(moving=false){
 				if(freshReviewTest||!valid()||(!moving&&!ready)||busy||navigator.connection?.saveData)return;
-				for(const item of nearby.keys())if(Math.abs(queue.indexOf(item)-pos)>4)drop(item);
-				for(const d of moving?[0,-1,1]:[-1,1,-2,2]){
+				for(const item of nearby.keys())if(Math.abs(queue.indexOf(item)-pos)>7)drop(item);
+				for(const d of moving?[0]:[-1,1,-2,2,3,-3]){
 					const item=queue[pos+d];
 					if(!item||nearby.has(item))continue;
 					const file=previewReviewFile(r,item);
