@@ -568,7 +568,7 @@
 
   <div id="toastHost" class="fixed bottom-4 left-4 z-50 space-y-2 pointer-events-none"></div>
 
-  <script src="/compare-engines.js?v=7"></script>
+  <script src="/compare-engines.js?v=8"></script>
   <script src="/review-ui.js"></script>
   <script src="/growth-dashboard.js"></script>
   <script src="/growth-continuity.js"></script>
@@ -2441,7 +2441,19 @@
       const files=new Set(focus.checks.flatMap(k=>[k.file,...(k.related||[]).map(x=>x.file)])).size;
       return {...old,score:chosen,kind,reason:'معايرة القراءات المحفوظة: '+(focus.checks.length?'الشروط ذات السند: '+focus.checks.map(k=>k.requirement).join('، ')+'. ':'ممارسة فعلية موثقة، لا تثبت اكتمال شروط المستوى. ')+(focus.missing.length?'ما يحتاج تحققًا: '+focus.missing.join('، ')+'. ':'')+' القرار النهائي بعد المراجعة مع المعلم.',checks:focus.checks,missing:focus.missing,practice:focus.checks[0]||proof.practices[0],practiceEvidence:proof.practices,confidence:kind==='supported'?(files>1?90:60):null,responseState:'grounded',calibrated:true,previousScore:old.score??null,previousKind:old.kind,fairnessPreliminary:chosen>3&&kind==='provisional'};
     }
+    let comparisonProofCache=null;
+    function withComparisonProof(a,c,fn){
+      const previous=comparisonProofCache;
+      comparisonProofCache={a,c,values:new Map()};
+      try{return fn()}finally{comparisonProofCache=previous}
+    }
     function cumulativeCompositeProof(a,c,contextual=false){
+      const cache=comparisonProofCache;
+      if(!cache||cache.a!==a||cache.c!==c)return computeCompositeProof(a,c,contextual);
+      if(!cache.values.has(contextual))cache.values.set(contextual,computeCompositeProof(a,c,contextual));
+      return cache.values.get(contextual);
+    }
+    function computeCompositeProof(a,c,contextual=false){
       if(contextual===21)return cumulativeCompositeProof(observedReadings(a),c,20);
       if([19,20].includes(contextual)){const prior=cumulativeCompositeProof(a,c,contextual-1);if(!prior)return null;const extra=nominalSavedPractice(a,c,contextual===20);return {...prior,practices:[...prior.practices,...extra.filter(p=>!prior.practices.some(k=>normalizeArabic(k.quote)===normalizeArabic(p.quote)))],hasFacts:prior.hasFacts||extra.length>0};}
       const base=unifiedCompositeProof(a,c,[17,18].includes(contextual),contextual===18);if(!base)return null;
@@ -4301,11 +4313,11 @@
       const epoch=++leadershipEpoch,token=state.cloud.token,stage=leadershipFilter.stage,scope=guidedScope();
       leadershipPending=true;leadershipError='';leadershipData=null;renderLeadershipDashboard();
       try{
-        const res=await fetch('/api/cloud',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'leadership_dashboard',stage,includeGovernance:true,includeExecutive:true,includeFairness:true})});
+        const res=await fetch('/api/cloud',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'leadership_dashboard',stage,includeComparison:stage==='midyear'&&state.cloud.user?.role==='principal',includeGovernance:true,includeExecutive:true,includeFairness:true})});
         const data=await res.json().catch(()=>({}));
         if(!res.ok||!data.ok||!Array.isArray(data.teachers)||!Array.isArray(data.criteria))throw Error(data.error||'تعذر تحميل لوحة القيادة.');
         if(epoch!==leadershipEpoch||token!==state.cloud.token||scope!==guidedScope()||stage!==leadershipFilter.stage)return;
-        leadershipData=data;leadershipDataScope=scope;
+        data.comparisonLoadedAt=performance.now();leadershipData=data;leadershipDataScope=scope;
       }catch(e){if(epoch===leadershipEpoch&&token===state.cloud.token)leadershipError=e.message}
       finally{if(epoch===leadershipEpoch){leadershipPending=false;if(state.activeTab==='leadership')renderLeadershipDashboard();}}
     }
