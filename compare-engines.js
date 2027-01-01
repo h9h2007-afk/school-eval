@@ -1,0 +1,229 @@
+(()=>{
+'use strict';
+function compare(r,c){
+ const a=currentAnalysis(r,c), old=displayAdvisory(r,a,c),audit=fairnessAudit(r,a,c,old)
+ const p=a&&cumulativeCompositeProof(a,c,advisoryContextMode(r)),s=a&&currentSemanticAssessment(a,c)
+ const all=!!a?.results.length&&a.results.every(t=>t.ok===true&&t.visual===true)
+ const facts=[3,4,5].map(level=>{
+ const names=SCORE_REQUIREMENTS[c.id][level],l=p?.levels.find(t=>t.level===level)
+ const verified=names.filter((name,i)=>l?.checks.some(k=>k.index===i+1&&k.typed!==false&&!k.reviewOnly&&k.supported!==false))
+ return {level,verified,missing:names.filter(n=>!verified.includes(n)),pass:!!l?.complete&&verified.length===names.length,review:l?.review?.length||0}
+ })
+ // Reuse only validated observations for low levels. Synonyms are discussion flags only.
+ const low=[1,2].map(level=>({level,pass:p?.low?.score===level,descriptor:RUBRIC_SUMMARIES[c.id][level-1]}))
+ const aliases=/على فترات متباعدة|بصورة متقطعة|بشكل متقطع|غير منتظم|بصورة محدودة|بشكل محدود|دون مبرر|بلا مبرر|غير كاف|محدود الفاعلية/
+ const flag=a?.results.some(t=>t.visual&&t.ok&&aliases.test(t.summary||''))||false
+ const conflict=p?.conflict||old?.duplicateEvidence||audit.locked
+ const level=!all||conflict?null:[...low,...facts].reverse().find(t=>t.pass)?.level||null
+ const why=!a||audit.status==='not_read'?audit.status:conflict?'review':!all?'partial':level?'complete':audit.opportunity?'advanced':old?.score?'incomplete':'insufficient'
+ // A partial match is a discussion aid only. Never promote across levels by counting files.
+ const suggestion=level??(!conflict&&all&&old?.score===4&&facts[1].verified.length>=2?4:
+ !conflict&&all&&old?.score===3&&facts[0].verified.length>=1?3:null)
+ return {suggestion,criterion:c.id,prior:old?.score||null,kind:old?.kind||'none',next:level,why,proposal:audit.providerProposal,opportunity:audit.opportunity,flag,low,facts}
+}
+const rules={
+c_duties:['نفذ|انجز|ادي|التزم+المهام|المناوبه|حصص الانتظار|واجباته الوظيفيه','انتظم|التزم|يحافظ+مواعيد|وقت المحدد|دون تاخير'],
+c_plc:['شارك|حضر+دوريا|بانتظام|اسبوعيا|شهريا+لقاءات|تعلم مهني|ورش','تبادل الخبرات مع|تشارك الخبرات مع|تبادل الممارسات مع|تعاون مع الزملاء في تبادل'],
+c_parents:['تواصل المعلم|تواصل بانتظام|ارسل|تم التواصل|يتواصل المعلم+ولي الامر|اولياء الامور|الاسر+بانتظام|دوري|اسبوعيا|شهريا','ارسل|عرض|ناقش|زود+ولي الامر|اولياء الامور|الاسر+نتائج|مستوي التحصيل|تقدم ابنائهم|اداء ابنائهم'],
+c_strategies:['طبق|وظف|استخدم+استراتيجيات متنوعه|طرق متنوعه+مناسبه|تتناسب|ملائمه','طبق|وظف|استخدم+استراتيجي|طرائق التدريس+بانتظام|كل اسبوع|بشكل دوري'],
+c_improve_results:['قدم|نفذ|اعاد شرح|تم تنفيذ+دعم|حصص علاجيه|دروسا اضافيه|دروس تقويه|خطة علاجيه|خطه علاجيه+متعثر|ضعاف|منخفضي|دون المستوي','حدد|وضع|صاغ+اهداف|هدفا+رفع|تحسين|اتقان'],
+c_lesson_plan:['تتضمن|تضمنت|تحتوي|حدد|تضمن+اهداف+واضحه|محدده|قابله للقياس','خطه|تخطيط|تحضير+راعت|تراعي|تنويع الانشطه حسب+الفروق الفرديه|مستويات الطلاب|مستويات المتعلمين','تغطي|لتغطيه|وزع|توزيع+محتوي المنهج|المحتوي التعليمي|كامل المنهج|جميع الوحدات'],
+c_tech:['استخدم|وظف|فعل+تقني|منصه|محاكاه|ادوات رقميه+منتظم|يوميا|دوريا|كل درس','وسيله|محاكاه|تقنيه|اداه+تناسب|تتلاءم|ملائمه+محتوي|موضوع الدرس'],
+c_environment:['هيا|وفر|اتيح+بيئه+تعزز الفهم|تدعم فهم|تيسر فهم','نفذ|قدم|وزع+انشطه|مهام+حسب مستويات|وفق احتياجات|تراعي الفروق'],
+c_classroom_mgmt:['ادار|يدير+الصف+بفاعليه|بكفاءه','وجه|درب|الزم+طلاب|متعلمين+تطبيق|اتباع|التزام+قواعد|التعليمات الصفيه|القوانين'],
+c_analysis:['تحليل|حلل|يحلل+نتائج|درجات|اداء الطلاب+نسب|متوسط|توزيع|مستويات|اتقان','نتائج|درجات|اداء الطلاب|مستويات الطلاب+رسم بياني|رسوم بيانيه|متوسط حسابي|جداول احصائيه|مخطط بياني|جدول توزيع|اكسل|excel'],
+c_assessment:['اختبار|تقويم+جدول مواصفات|معامل الصعوبه|معامل التمييز|صدق وثبات','تقويم|تقييم|اختبار+متنوع|عده اساليب+مرتبط|متوافق|تتوافق+الاهداف|نواتج التعلم']
+}
+const lows={
+c_duties:['تغيب|تاخر+بلا مبرر|دون مبرر','التزام جزئي|يلتزم جزئيا+توجيه مستمر'],
+c_plc:['مشاركه محدوده جدا|نادرا ما يشارك','مشاركه متقطعه|يشارك علي فترات متباعده+تفاعل محدود'],
+c_parents:['تواصل|يتواصل+عند الضروره فقط|الا عند الضروره+معلومات اساسيه','تواصل|يتواصل+متقطع|فترات متباعده+غير كافيه|لم يقدم تفاصيل كافيه|ناقصه'],
+c_strategies:['طرق تقليديه+دون اشراك','تنويع محدود+غير ملائم|لا يناسب'],
+c_improve_results:['نادرا ما يقدم+دعم+متعثر','دعم غير كاف|دعما غير كاف+تحسين'],
+c_lesson_plan:['نادرا ما يعد+خطه+دون اعداد','اهداف غير واضحه+جاهزه+دون تخصيص'],
+c_tech:['نادرا ما يستخدم+وسائل','استخدام محدود+غير مناسب للمحتوي'],
+c_environment:['نادرا ما يهيئ+بيئه','بيئه+تدعم الفهم جزئيا'],
+c_classroom_mgmt:['نادرا ما يدير الصف بفاعليه','يدير الصف+دون مراعاه القوانين'],
+c_analysis:['نادرا ما يحلل النتائج','تحليل محدود+دون ادوات دقيقه'],
+c_assessment:['نادرا ما يستخدم+تقويم','نوع واحد+غير شامل']
+}
+const norm=s=>s.replace(/[ً-ٟـ]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/[^\p{L}\d]+/gu,' ').trim().toLowerCase()
+const match=(q,p)=>p.split('+').every(group=>group.split('|').some(t=>q.includes(t)))
+const uncertain=/لم يثبت|لم يتضح|لا يثبت|لم يظهر|لا يظهر|لا يمكن|لم يتم|لا يوجد|لم يرصد|لم يلاحظ|لم يسجل|لم يوثق|لا دليل|افتراضي|مثال|نموذج فارغ|اوصي|^التوصيات|يوصي ب|توصيات بتنفيذ|يقترح|مقترح|ينبغي|مستقبلا|سيتم|يعتزم|معلم اخر|لم يكن|ليس صحيحا/
+// Additional aligned descriptors for higher levels. Require documented execution, adoption and sustained effects.
+const higher={
+ c_duties:['التزم بالكامل','بادر بتحمل','دعم زملاءه','اقترح حلولا استباقيه'],
+ c_plc:['نظم|نسق+ورشه|لقاء مهنيا','نقل خبراته للزملاء','قدم حلولا مشتركه'],
+ c_strategies:['طبق+متنوعه+بفاعليه','راعي الفروق الفرديه','شارك ممارساته مع الزملاء'],
+ c_lesson_plan:['اعد خططا متكامله','نفذ انشطه اثرائيه','راجع خططه+باستمرار+نتائج التقويم','شارك خططه مع زملائه'],
+ c_tech:['وظف+تقني+بفاعليه','كيف الوسائل+احتياجات','درب زملاءه+تقني'],
+ c_environment:['هيا+امنه+تفاعليه','عزز التعاون','عزز الانضباط الذاتي'],
+ c_classroom_mgmt:['اشرك الطلاب في وضع القواعد','عزز الانضباط الذاتي','انخفضت السلوكيات السلبيه','تعاون مع زملائه+اداره الصف'],
+ c_assessment:['طبق+تقويم+متنوع+مرتبط بالاهداف','تتبع تقدم+بانتظام','عدل التدريس+نتائج التقويم','شارك نتائج التقويم مع الزملاء']
+}
+const innovation='ابتكر|طور+تبنت|اعتمدتها|تم تبني|اعتمدت المدرسه'
+const impact='تحسن مستدام|تحسنا مستداما|استمر التحسن+قياس|مؤشر|مقارنه+فصلين|عامين|دورتين'
+const fifth={
+ c_duties:['قدوه يحتذي',innovation+'+اليه',impact+'+الجماعي'],
+ c_plc:[innovation+'+مبادره مهنيه','نقل اثر مشاركته+الزملاء'],
+ c_parents:[innovation+'+تواصل',impact+'+شراكه+التحصيل'],
+ c_strategies:[innovation+'+استراتيجيه',impact+'+مبادره'],
+ c_improve_results:[innovation+'+برنامج علاجيا|برنامجا علاجيا|برامج علاجيه',impact+'+التحصيل|نتائج التعلم'],
+ c_lesson_plan:[innovation+'+تخطيط+مرن','قاد مبادره جماعيه+تخطيط',impact+'+تخطيط'],
+ c_tech:[innovation+'+تقنيه',impact+'+تقنيه'],
+ c_environment:[innovation+'+بيئه',impact+'+مبادره'],
+ c_classroom_mgmt:[innovation+'+اداره الصف','قاد مبادره مدرسيه+صفيه','ارتفع الانضباط الذاتي+قياس'],
+ c_analysis:[innovation+'+تحليل','قاد مبادره+حولت البيانات الي قرارات',impact+'+تحليل'],
+ c_assessment:[innovation+'+تقويم','قاد مبادره+نتائج التقويم+استراتيجي',impact+'+تقويم']
+}
+const extra={
+ c_improve_results:[['شخص|حدد+فجوات التعلم|مواطن الضعف|نقاط الضعف','نفذ|طبق+خطه علاجيه','تابع|رصد+التقدم|التحسن+دوريا|بانتظام|اسبوعيا']],
+ c_parents:[['تواصل|ارسل+اولياء الامور|الاسر+دوريا|شهريا|اسبوعيا','اولياء الامور|الاسر+تحليل+توصيات','نفذ|عقد+ورش توعيه|لقاءات دوريه+الاسر|اولياء الامور']],
+ c_analysis:[['تحليل|حلل+دوري|بانتظام+اختبارات+ملاحظات','شخص|حدد+احتياجات الطلاب|احتياجات المتعلمين|فجوات التعلم','تقرير+معالجات|خطه علاجيه','شارك النتائج مع الزملاء|ناقش نتائج التحليل مع زملائه']]
+}
+function probe(id,results){
+ const add=[[],[],[]],low=new Set()
+ results.forEach((r,i)=>{
+ if(!r.ok||!r.visual)return
+ for(const sentence of (r.summary||'').split(/[.!؟؛\n]/)){
+ const q=norm(sentence.split(/بالإضافة إلى التوصيات|مع تقديم توصيات|ومن التوصيات|التوصيات\s*[:(]|ويوصى|ويوصي|مع توصيات/u)[0].split(/(?:،|,)?\s*(?:ولكنه|ولكنها|لكنه|لكنها|ولكن |لكن |ولا يثبت|كما لا يثبت)/)[0]).replace(/دون [٠-٩0-9]+/g,'اقل')
+ if(uncertain.test(q)||/لم ينفذ|لم يقدم المعلم دعما|لا صحه|لم يتحقق|لم يطبق|لم يجر|لم يفعل|لم يشارك|لم يتبن|لم تعتمد|لم يبتكر|لم يدير|لم يتبين|لم يثبت|لم يقم|لم يلاحظ|نفى المقوم|نفي المقوم|لم يرصد|لم يوثق|لم تقدم|التوصيه ب|التوصيات ب|يوصي|ينصح|يتعين|من المقرر|سوف|ربما|يحتمل|نموذج افتراضي/.test(q)||/اهداف التواصل|تتيح للمعلم|اليه تواصل|اليه لتواصل|نظام تواصل|امكانيه|خطه مقترحه|سوف |يهدف الي|من المتوقع|من المخطط|المستهدف هو/.test(q))continue
+ if(/رصد المقوم|رصد المشرف|ملاحظه صفيه|تقرير متابعه|محضر متابعه|زياره صفيه/.test(q)&&!/لم يرصد|لم يلاحظ|نفي|لم يحدث|لم يتواصل/.test(q))lows[id].forEach((p,j)=>{if(match(q,p))low.add(j+1)})
+ if(/(?:^| )(?:لا|لم|لن|غير|دون|ما عدا|نادرا|مجرد|قد|سوف|هدفه|بهدف|لتنفيذ|محدود|متقطع)(?: |$)/.test(q))continue
+ if(id==='c_improve_results'&&/علاجي/.test(q)){
+  const tracked=/قياس بعدي|قبليه وبعديه|قبل وبعد|قبلي وبعدي|قبليا وبعديا/.test(q)
+  if(tracked&&/تحديد نقاط الضعف|تشخيص|تحديد الطلبه المتعثرين|حدد الطلبه المتعثرين/.test(q))add[1][0]=i+1
+  if(tracked&&/الاجراءات العلاجيه المنفذه|بعد تنفيذ الخطه|ارتفاع متوسط|برنامج علاجي/.test(q))add[1][1]=i+1
+  if(tracked&&/متابعه|مقارنه الدرجات/.test(q))add[1][2]=i+1
+  if(tracked&&/تحسنا ملحوظا|تحسنا لدي معظم|ارتفاع متوسط/.test(q))add[1][3]=i+1
+ }
+ if(id==='c_parents'&&/شراكه اسريه دوريه/.test(q)&&/تفاعل/.test(q)&&/قياس الاثر/.test(q)&&/اولياء الامور/.test(q))add[1][2]=i+1
+ ;[rules[id],extra[id]?.[0]||higher[id],fifth[id]].forEach((set,l)=>set.forEach((p,k)=>{if(match(q,p))add[l][k]=i+1}))
+ }
+ })
+ return {add,low:[...low]}
+}
+function decide(x,b){
+ const facts=x.facts.map((f,l)=>{const names=SCORE_REQUIREMENTS[x.criterion][l+3]
+ const added=names.filter((t,i)=>b.add[l][i]&&f.missing.includes(t))
+ return {...f,refs:added.map(t=>b.add[l][names.indexOf(t)]),added,missing:f.missing.filter(t=>!added.includes(t)),verified:f.verified.concat(added)}})
+ const neg=[...new Set([...b.low,...x.low.filter(t=>t.pass).map(t=>t.level)])]
+ const mix=neg.length&&(neg.length>1||facts.some(f=>f.verified.length)||x.prior>=3)
+ const eligible=!['partial','review','no_evidence','not_read','stale'].includes(x.why)&&!mix
+ const full=facts.filter(f=>!f.missing.length&&(f.pass||f.added.length)).at(-1)?.level
+ const candidate=eligible?(neg[0]||full||null):null
+ const discussion=eligible?(neg[0]||Math.max(candidate||0,x.suggestion||0,facts[0].verified.length?3:0)||null):null
+ return {...x,facts,candidate,discussion,mix:!!mix,neg}
+}
+window.enginePanel=function(root,d,rows,monitor){
+ if(state.cloud.user?.role!=='principal'||d.stage!=='midyear'||!monitor?.isConnected||!batchScopeReady())return
+ const token=state.cloud.token, h=escapeHtml,n=reportNumber,grade=x=>x?n(x)+' / ٥':'بلا تقدير'
+ const panel=document.createElement('details');panel.className='card enginePanel';monitor.before(panel)
+ const valid=()=>panel.isConnected&&state.cloud.token===token&&state.cloud.user?.role==='principal'&&batchScopeReady()&&leadershipData===d&&leadershipDataScope===guidedScope()&&state.activeTab==='leadership'
+ panel.innerHTML=`<style>
+.enginePanel{color:#143449;line-height:1.8;overflow-wrap:anywhere}
+.enginePanel summary{cursor:pointer;font-weight:bold;color:#076853;padding:9px}
+.enginePanel .epGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px;margin:12px 0}
+.enginePanel section,.enginePanel article{background:#f3f8fa;border:1px solid #d2e3e9;border-radius:14px;padding:14px;min-width:0}
+.enginePanel article+article{background:#edf9f4;border-color:#b6dfd2}
+.enginePanel select{display:block;width:100%;padding:10px;border:1px solid #bdd4dc;border-radius:9px;background:white;color:#16384b}
+.enginePanel b{color:#075e55}.enginePanel small{display:block;font-size:14px}
+.enginePanel hr{margin:12px 0;border:0;border-top:1px solid #cddde0}
+.enginePanel img,.enginePanel iframe{width:100%;height:56vh;object-fit:contain;border:0;background:white}
+.enginePanel [data-human]{border-inline-start:4px solid #bd8a2c;padding:10px;background:#fff8e8}
+</style><summary>مقارنة المحركين · للمدير فقط</summary>
+<p>مراجعة تجريبية للقراءات المحفوظة دون اعتماد أو تعديل. الرقم الأولي يحتاج إلى تحقق بشري.</p>
+<div class="epGrid"><label>المعلم<select data-teacher><option value="">اختر المعلم</option>${rows.map((t,i)=>'<option value="'+i+'">'+h(t.name)+(t.inventoryRecordId?'':' · بلا سجل مطابق')+'</option>').join('')}</select></label>
+<label>عنصر الأداء<select data-item disabled></select></label></div>
+<button type="button" class="secondary-button" data-update>تحديث المقارنة</button>
+<p role="status"></p><div data-body></div>`
+ const $=s=>panel.querySelector(s),teacher=$('[data-teacher]'),item=$('[data-item]'),body=$('[data-body]'),status=$('[role=status]')
+ let record,comparisons,report,epoch=0,controller,url,controllers=new Set()
+ function clear(){
+  epoch++;controller?.abort();for(const c of controllers)c.abort()
+  if(url)URL.revokeObjectURL(url);url=null
+ }
+ function reset(){clear();record=comparisons=null;body.replaceChildren();item.replaceChildren();item.disabled=true;status.textContent=''}
+ const observer=new MutationObserver(()=>{if(!valid()){reset();panel.remove();observer.disconnect()}})
+ observer.observe(root,{childList:true,subtree:true})
+ function human(){
+  const dest=$('[data-human]');if(!dest||!valid()||!record)return
+  const r=report?.find(x=>x.teacherId===record.waedTeacherId&&x.cid===item.value)
+  if(!r){dest.textContent=report?'لا توجد نتيجة مطابقة لهذا المعلم والعنصر في العينة.':'نتائج العينة المستقلة · تظهر بعد تسليم المقوّمين معًا واكتمال تحميل المقارنة.';return}
+  const dig=(record.attachments?.[item.value]||[]).map(f=>f.digest).sort(),snap=[...(r.fingerprints||[])].sort()
+  const same=dig.length&&dig.length===snap.length&&dig.every((v,i)=>/^[a-f0-9]{64}$/.test(v)&&v===snap[i])
+  const show=x=>x===0?'الشواهد غير كافية':grade(x)
+  dest.textContent='العينة وقت التسليم · المقوّم الأول '+show(r.a)+' · المقوّم الثاني '+show(r.b)+' · '+(r.a===r.b?'اتفاق':'اختلاف')+' · '+(same?'تطابقت بصمات الشواهد': 'لم يتأكد تطابق ملفات العينة مع النسخة الحالية. لا تستخدم النتيجة لمعايرة هذه النسخة.')
+ }
+ monitor.onComparison=(judges,results)=>{
+  if(!valid())return
+  report=judges?.length===2&&judges.every(j=>j.submitted===true)&&results?.length===55?results:null;human()
+ }
+ async function preview(i){
+  if(!valid()||!record)return
+  clear();const id=epoch,r=record,cid=item.value,file=r.attachments[cid][i],dest=$('[data-view]'),live=()=>valid()&&id===epoch&&dest.isConnected
+  controller=new AbortController();const signal=controller.signal
+  dest.scrollIntoView({block:'nearest'});dest.textContent='جارٍ التحقق من تصريح الشاهد وبصمته…'
+  try{
+   if(!/^[a-f0-9]{64}$/.test(file.digest||''))throw Error('لا توجد بصمة محفوظة للمطابقة. راجع الملف من سجل المعلم.')
+   const p=await evidenceManifestRequest('get_teacher_evidence',r.waedTeacherId,token,live)
+   if(!live())return
+   if(p.teacher?.id!==r.waedTeacherId||academicYearKey(p.academicYear)!==yearKey(r))throw Error()
+   const key=waedMidyearObjectKey(getItemUrl(file))
+   const matches=extractWaedEvidenceItems(p).filter(f=>matchWaedCriterionId(f)===cid&&waedMidyearObjectKey(getItemUrl(f))&&(key?waedMidyearObjectKey(getItemUrl(f))===key:file.evidenceId&&file.evidenceId===(f.evidenceId||f.id||f.evidence_id)))
+   if(matches.length!==1)throw Error()
+   const f=matches[0],fresh={...file,sourceUrl:getItemUrl(f),fileGrant:f.fileGrant,teacherId:r.waedTeacherId}
+   if(getItemUrl(fresh)!==getItemUrl(f)||!validFileGrantTime(fresh))throw Error()
+   const links=await prepareFastPortfolioLinks(r,[{file:fresh,id:0}],{controllers,token},live)
+   if(!live()||!links.has(0))throw Error()
+   const data=await fastPortfolioBytes(links.get(0),live,signal)
+   if(!data||!live())throw Error()
+   await verifyWaedBytes(file,data.bytes);if(!live())return
+   const type=reviewMedia(data.bytes),el=document.createElement(type==='application/pdf'?'iframe':'img')
+   url=URL.createObjectURL(new Blob([data.bytes],{type}));el.title=file.name||'الشاهد';el.src=url
+   dest.textContent='تطابقت البصمة · '+el.title;dest.append(el)
+  }catch{if(live())dest.textContent=file.digest?'تعذرت المعاينة الموثقة. تحقق من الملف والتصريح في سجل المعلم.':'لا توجد بصمة محفوظة لهذا الشاهد. راجعه من سجل المعلم.'}
+ }
+ function paint(){
+  clear();if(!valid()||!record)return
+  const cid=item.value,x=comparisons.find(t=>t.criterion===cid);if(!x)return
+  const c=TEACHER_CRITERIA.find(t=>t.id===cid),a=currentAnalysis(record,c),files=record.attachments?.[cid]||[]
+  const why={no_evidence:'لا توجد شواهد.',stale:'لا توجد قراءة مطابقة للملفات الحالية.',not_read:'تعذرت القراءة البصرية.',partial:'القراءة غير مكتملة.',review:'أوقف المحرك الترجيح لوجود تعارض في الأدلة أو تكرار أو قيد على السجل.'}
+  const added=x.facts.flatMap(f=>f.added.map((v,i)=>h(v)+' · الشاهد '+n(f.refs[i])))
+  const reason=x.mix?'تعارضت مؤشرات الأداء. يلزم تحقق بشري.':why[x.why]||(x.candidate?'اكتملت شروط الفحص التجريبي لهذا المستوى.':x.discussion?'ترجيح جزئي للمناقشة فقط.':'لم يكتمل السند اللازم لاقتراح رقم.')
+  const list=xs=>xs.map(v=>h(v)).join('، ')||'—'
+  body.innerHTML=`<div class="epGrid"><article>المحرك الحالي<h3>${grade(x.prior)}</h3><b>${x.kind==='supported'?'مدعوم':x.prior?'أولي':'معلّق'}</b><p>${h(x.reason||why[x.why]||'لم يتوفر سند كافٍ.')}</p></article>
+  <article>المحرك التجريبي<h3>${grade(x.discussion)}</h3><b>${x.prior===x.discussion?'لا اختلاف رقمي':'يحتاج مراجعة'}</b><p>${reason}</p>${added.length?'<strong>مؤشرات إضافية</strong><p>'+added.join('<br>')+'</p>':''}</article></div>
+  <div data-human></div><div class="epGrid"><section><h3>شروط المستويات الخمسة</h3><small>تلخيص سلالم الدليل ص ١٩–٢٥. نقص التوثيق لا يثبت ضعف الأداء.</small>
+  ${x.low.map(l=>'<hr><b>المستوى '+n(l.level)+'</b> · '+h(l.descriptor)+'<small>'+(x.neg.includes(l.level)?'ملاحظة صريحة للمراجعة':'لا توجد ملاحظة صريحة مطابقة')+'</small>').join('')}
+  ${x.facts.map(f=>'<hr><b>المستوى '+n(f.level)+'</b><p>المؤشرات المرصودة · '+list(f.verified)+'</p><small>يحتاج تحققًا · '+list(f.missing)+'</small>').join('')}</section>
+  <section><h3>الشواهد والقراءات المحفوظة</h3><div data-view role="status"></div>${files.map((file,i)=>'<hr><button class="secondary-button" type="button" data-file="'+i+'">عرض الشاهد '+n(i)+' · '+h(file.name||'ملف')+'</button><p>'+h(a?.results[i]?.ok?a.results[i].summary||'دون ملخص':'لا توجد قراءة مطابقة')+'</p>').join('')||'لا توجد ملفات لهذا العنصر.'}</section></div>`
+  for(const b of body.querySelectorAll('[data-file]'))b.onclick=()=>preview(Number(b.dataset.file))
+  human()
+ }
+ async function load(){
+  const keep=item.value;reset();if(!valid()||teacher.value==='')return
+  const t=rows[Number(teacher.value)],id=epoch
+  if(!t.inventoryRecordId){status.textContent='لا توجد مسودة مطابقة.';return}
+  status.textContent='جارٍ تحميل القراءات المحفوظة…'
+  try{
+   const {record:r}=await reviewCall('review_report_state',{recordId:t.inventoryRecordId})
+   if(!valid()||id!==epoch)return
+   if(!r||r.id!==t.inventoryRecordId||r.waedTeacherId!==t.id||r.stage!=='midyear'||r.modelKey!=='teacher'||!yearKey(r)||yearKey(r)!==academicYearKey(d.academicYear)||!['draft','returned'].includes(r.workflowStatus)||advisoryContextMode(r)!==21)throw Error()
+   comparisons=TEACHER_CRITERIA.map(c=>{
+    const a=currentAnalysis(r,c),x=compare(r,c)
+    return {...decide(x,probe(c.id,a?.results||[])),reason:displayAdvisory(r,a,c)?.reason}
+   })
+   record=r
+   item.innerHTML=comparisons.map((x,i)=>'<option value="'+x.criterion+'">'+h(TEACHER_CRITERIA[i].title)+(x.discussion!==x.prior?' · اختلاف':'')+'</option>').join('')
+   item.value=keep||comparisons.find(x=>x.prior!==x.discussion)?.criterion||comparisons[0].criterion
+   item.disabled=false;status.textContent='الاختلافات · '+n(comparisons.filter(x=>x.prior!==x.discussion).length)+' من ١١ · نسخة السجل '+n(r.version)
+   paint()
+  }catch{if(valid()&&id===epoch){reset();status.textContent='تعذر تحميل مسودة قابلة للمقارنة. تحقق من حالة السجل والجلسة ثم أعد المحاولة.'}}
+ }
+ teacher.onchange=()=>{item.value='';load()};item.onchange=paint
+ $('[data-update]').onclick=()=>{load();sampleRefresh()}
+ panel.ontoggle=()=>{if(!panel.open){reset();teacher.value=''}}
+}
+
+})();
