@@ -991,6 +991,10 @@ export default async function handler(req, res) {
       const ids=body.recordIds;
       if(!Array.isArray(ids)||!ids.length||ids.length>24||ids.some(id=>typeof id!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(id)))return res.status(400).json({ok:false,error:'معرفات غير صالحة'});
       res.setHeader('Cache-Control','private, no-store');
+      if(body.versionsOnly===true){
+        const versions=await sbFetch(cfg,'eval_records?select=id,version,workflow_status&stage=eq.midyear&model_key=eq.teacher&workflow_status=in.(draft,returned)&id=in.('+ids.join(',')+')&limit=24');
+        return res.status(200).json({ok:true,versions});
+      }
       const rows=await sbFetch(cfg,'eval_records?select=id,stage,model_key,workflow_status,version,record_json&stage=eq.midyear&model_key=eq.teacher&workflow_status=in.(draft,returned)&id=in.('+ids.join(',')+')&limit=24');
       const records=rows.filter(row=>ids.includes(row.id)&&row.id===row.record_json?.id&&reviewReport.isMid(row)&&['draft','returned'].includes(row.workflow_status)).map(row=>({...row.record_json,modelKey:row.model_key,stage:row.stage,workflowStatus:row.workflow_status,version:row.version}));
       if(Buffer.byteLength(JSON.stringify(records))>3900000)return res.status(413).json({ok:false});
