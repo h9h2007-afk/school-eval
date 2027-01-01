@@ -1,3 +1,4 @@
+import benchmark from '../fourth/benchmark.cjs';
 import crypto from 'node:crypto';
 import {getEnvConfig,sbFetch} from './cloud.js';
 import scope from '../lib/leadership-scope.cjs';
@@ -80,6 +81,7 @@ export default async function handler(req,res){
     x.fingerprints=(r.attachments[cid]||[]).map((f,i)=>hashes.get(x.index+'_'+i)||null);
    }
   }
+  if(report.results&&b.compareEngines===true){try{await benchmark.attach(report,rows,criteria,q)}catch{for(const x of report.results)x.benchmark="error"}}
   return res.json(report);
  }
  const token=req.headers['x-review-key'];
