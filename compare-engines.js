@@ -311,8 +311,8 @@ window.enginePanel=function(root,d,rows,monitor){
   for(const b of body.querySelectorAll('[data-file]'))b.onclick=()=>preview(Number(b.dataset.file))
   human()
  }
- async function read(t){
-   const {record:r}=await reviewCall('review_report_state',{recordId:t.inventoryRecordId})
+ async function read(t,batch){
+   const r=batch?.get(t.inventoryRecordId)||(await reviewCall('review_report_state',{recordId:t.inventoryRecordId})).record
    if(!valid())throw Error()
    if(!r||r.id!==t.inventoryRecordId||r.waedTeacherId!==t.id||r.stage!=='midyear'||r.modelKey!=='teacher'||!yearKey(r)||yearKey(r)!==academicYearKey(d.academicYear)||!['draft','returned'].includes(r.workflowStatus)||advisoryContextMode(r)!==21)throw Error()
    const computed=TEACHER_CRITERIA.map(c=>{
@@ -321,19 +321,37 @@ window.enginePanel=function(root,d,rows,monitor){
    })
    return {r,computed}
  }
- let scan=0
+ let scan=0,warm
+ async function getBatch(){
+  const ids=[...new Set(rows.map(t=>t.inventoryRecordId).filter(Boolean))]
+  const batches=[]
+  while(ids.length)batches.push(ids.splice(0,24))
+  const records=new Map()
+  await Promise.all(batches.map(async recordIds=>{
+   try{
+    const data=await reviewCall('comparison_records',{recordIds})
+    if(valid()&&panel.open)for(const r of data.records)if(recordIds.includes(r.id))records.set(r.id,r)
+   }catch{} // Individual reads remain available for oversized or unavailable batches.
+  }))
+  return records
+ }
  const scanBtn=$('[data-scan]'),count=$('[data-count]'),cases=$('[data-cases]')
  scanBtn.onclick=async()=>{
+  const start=performance.now()
   const ticket=++scan,work=rows.map((t,i)=>({t,i})).filter(o=>o.t.inventoryRecordId)
   let seen=0,fail=0,found=0
   const total=work.length,active=()=>ticket===scan&&valid()&&panel.open
   purge();scanBtn.disabled=true;cases.replaceChildren()
   const progress=()=>count.textContent='تم فحص '+n(seen)+' من '+n(total)+' · ترشيحات '+n(found)+' · تعذر الفحص '+n(fail)+' · بلا سجل مطابق '+n(rows.length-total)
   progress()
+  const pending=warm&&performance.now()-warm.at<15000?warm.promise:getBatch()
+  warm=null
+  const batch=await pending
+  if(!active())return
   const worker=async()=>{while(active()&&work.length){
    const {t,i}=work.shift()
    try{
-    const {r,computed}=await read(t);if(!active())return
+    const {r,computed}=await read(t,batch);if(!active())return
     for(const x of computed.filter(x=>x.discussion>=4&&x.discussion>(x.prior||0))){
      const el=document.createElement('button');el.type='button';el.className='secondary-button'
      el.textContent=t.name+' · '+TEACHER_CRITERIA.find(c=>c.id===x.criterion).title+' · من '+(x.prior?n(x.prior):'بلا تقدير')+' إلى '+n(x.discussion)
@@ -348,7 +366,12 @@ window.enginePanel=function(root,d,rows,monitor){
    seen++;progress()
   }}
   await Promise.all([worker(),worker(),worker()])
-  if(active())scanBtn.disabled=false
+  if(active()){
+   scanBtn.disabled=false
+   requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    if(active())count.textContent+=' · زمن عرض القائمة '+((performance.now()-start)/1000).toFixed(2)+' ثانية'
+   }))
+  }
  }
  async function load(target){
   const keep=target||item.value;reset(!!target);if(!valid()||teacher.value==='')return
@@ -368,7 +391,12 @@ window.enginePanel=function(root,d,rows,monitor){
  }
  teacher.onchange=()=>{item.value='';load()};item.onchange=paint
  $('[data-update]').onclick=()=>{load();sampleRefresh()}
- panel.ontoggle=()=>{if(!panel.open){scan++;cases.replaceChildren();scanBtn.disabled=false;count.textContent='';reset();teacher.value=''}}
+ panel.ontoggle=()=>{
+  if(panel.open&&valid()&&!scanBtn.disabled){
+   const entry=warm={at:performance.now(),promise:getBatch()}
+   setTimeout(()=>{if(warm===entry)warm=null},15000)
+  }
+  if(!panel.open){warm=null;scan++;cases.replaceChildren();scanBtn.disabled=false;count.textContent='';reset();teacher.value=''}}
 }
 
 })();
