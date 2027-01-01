@@ -316,12 +316,23 @@ window.enginePanel=function(root,d,rows,monitor){
    if(!valid())throw Error()
    if(!r||r.id!==t.inventoryRecordId||r.waedTeacherId!==t.id||r.stage!=='midyear'||r.modelKey!=='teacher'||!yearKey(r)||yearKey(r)!==academicYearKey(d.academicYear)||!['draft','returned'].includes(r.workflowStatus)||advisoryContextMode(r)!==21)throw Error()
    const computed=TEACHER_CRITERIA.map(c=>{
-    const a=currentAnalysis(r,c),x=compare(r,c)
-    return {...decide(x,probe(c.id,a?.results||[])),reason:displayAdvisory(r,a,c)?.reason}
+    const a=currentAnalysis(r,c)
+    return withComparisonProof(a,c,()=>{
+     const x=compare(r,c)
+     return {...decide(x,probe(c.id,a?.results||[])),reason:batch?undefined:displayAdvisory(r,a,c)?.reason}
+    })
    })
    return {r,computed}
  }
  let scan=0,warm
+ const snapshot=()=>Array.isArray(d.comparisonRecords)&&performance.now()-d.comparisonLoadedAt<60000
+ const memo=new WeakMap()
+ async function scanRow(t,batch){
+  const r=batch.get(t.inventoryRecordId)
+  if(!r||r.waedTeacherId!==t.id)return read(t,batch)
+  if(!memo.has(r))memo.set(r,read(t,batch))
+  return memo.get(r)
+ }
  async function getBatch(){
   const ids=[...new Set(rows.map(t=>t.inventoryRecordId).filter(Boolean))]
   const batches=[]
@@ -344,14 +355,16 @@ window.enginePanel=function(root,d,rows,monitor){
   purge();scanBtn.disabled=true;cases.replaceChildren()
   const progress=()=>count.textContent='تم فحص '+n(seen)+' من '+n(total)+' · ترشيحات '+n(found)+' · تعذر الفحص '+n(fail)+' · بلا سجل مطابق '+n(rows.length-total)
   progress()
-  const pending=warm&&performance.now()-warm.at<15000?warm.promise:getBatch()
+  const cached=snapshot()
+  const pending=cached?new Map(d.comparisonRecords.map(r=>[r.id,r])):warm&&performance.now()-warm.at<15000?warm.promise:getBatch()
   warm=null
   const batch=await pending
+  if(active()&&!cached&&batch.size===total){d.comparisonRecords=Array.from(batch.values());d.comparisonLoadedAt=performance.now()}
   if(!active())return
   const worker=async()=>{while(active()&&work.length){
    const {t,i}=work.shift()
    try{
-    const {r,computed}=await read(t,batch);if(!active())return
+    const {r,computed}=await scanRow(t,batch);if(!active())return
     for(const x of computed.filter(x=>x.discussion>=4&&x.discussion>(x.prior||0))){
      const el=document.createElement('button');el.type='button';el.className='secondary-button'
      el.textContent=t.name+' · '+TEACHER_CRITERIA.find(c=>c.id===x.criterion).title+' · من '+(x.prior?n(x.prior):'بلا تقدير')+' إلى '+n(x.discussion)
@@ -369,7 +382,7 @@ window.enginePanel=function(root,d,rows,monitor){
   if(active()){
    scanBtn.disabled=false
    requestAnimationFrame(()=>requestAnimationFrame(()=>{
-    if(active())count.textContent+=' · زمن عرض القائمة '+((performance.now()-start)/1000).toFixed(2)+' ثانية'
+    if(active())count.textContent+=(cached?' · من بيانات آخر دقيقة':' · قراءة سحابية')+' · زمن عرض القائمة '+((performance.now()-start)/1000).toFixed(2)+' ثانية'
    }))
   }
  }
@@ -392,7 +405,7 @@ window.enginePanel=function(root,d,rows,monitor){
  teacher.onchange=()=>{item.value='';load()};item.onchange=paint
  $('[data-update]').onclick=()=>{load();sampleRefresh()}
  panel.ontoggle=()=>{
-  if(panel.open&&valid()&&!scanBtn.disabled){
+  if(panel.open&&valid()&&!scanBtn.disabled&&!snapshot()){
    const entry=warm={at:performance.now(),promise:getBatch()}
    setTimeout(()=>{if(warm===entry)warm=null},15000)
   }
