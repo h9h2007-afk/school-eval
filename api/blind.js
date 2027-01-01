@@ -67,7 +67,20 @@ export default async function handler(req,res){
   if(scope.verifyRequestSession(req)?.role!=='principal')return fail();
   const judges=await q(table+'?slot=gte.6&select=answers,submitted,last_open_at,last_save_at,submitted_at&order=slot');
   if(judges.length!==2)throw Error();
-  return res.json(tally(act==='report'&&judges.every(x=>x.submitted)?await samples():[],judges));
+  const rows=act==='report'&&judges.every(x=>x.submitted)?await samples():[];
+  const report=tally(rows,judges);
+  if(report.results&&b.compareEngines===true){
+   const saved=await q(table+'_files?select=item,digest');
+   const hashes=new Map(saved.map(f=>[f.item,f.digest]));
+   for(const x of report.results){
+    const r=rows.find(t=>t.slot===1+Math.floor(x.index/11))?.snapshot;
+    const cid=criteria[x.index%11].id;
+    if(!r||scope.normalizeYear(r.academicYear)!==scope.normalizeYear(scope.academicYear()))continue;
+    x.teacherId=r.waedTeacherId;x.cid=cid;
+    x.fingerprints=(r.attachments[cid]||[]).map((f,i)=>hashes.get(x.index+'_'+i)||null);
+   }
+  }
+  return res.json(report);
  }
  const token=req.headers['x-review-key'];
  if(!/^[a-f0-9]{64}$/.test(token||''))return fail();
@@ -96,4 +109,3 @@ export default async function handler(req,res){
  return updated.length?res.json(updated[0]):fail(409);
  }catch(e){console.warn('blind-review',e.name==='TimeoutError'?'timeout':['manifest','match','download','size','format','changed'].includes(e.message)?e.message:'unavailable');return fail(503);}
 }
-
