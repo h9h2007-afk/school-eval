@@ -568,6 +568,7 @@
 
   <div id="toastHost" class="fixed bottom-4 left-4 z-50 space-y-2 pointer-events-none"></div>
 
+  <script src="/compare-engines.js?v=1"></script>
   <script src="/review-ui.js"></script>
   <script src="/growth-dashboard.js"></script>
   <script src="/growth-continuity.js"></script>
@@ -4718,7 +4719,7 @@
       const box=samplePanel?.isConnected?samplePanel:null,host=box?.querySelector('[data-report]');
       sampleBusy=true;
       try{
-        const res=await fetch('/api/blind',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:box?'report':'status'}),signal:AbortSignal.timeout(30000)});
+        const res=await fetch('/api/blind',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:box?'report':'status',compareEngines:!!box}),signal:AbortSignal.timeout(30000)});
         if(token!==state.cloud.token||state.cloud.user?.role!=='principal')return;
         if(!res.ok)throw Error();
         const {reviewers,results}=await res.json();
@@ -4729,6 +4730,7 @@
         reviewers.forEach((j,k)=>{if(j.submitted&&!submissionAlerts.has(k)){submissionAlerts.add(k);delivered.push(reportNumber(k+1))}});
         if(delivered.length)showToast(delivered.length===2?'اكتمل تسليم المقوّمين. المقارنة جاهزة في مركز قيادة الأداء.':'سلّم المقوّم '+delivered[0]+' تقييم العينة المستقلة.','success');
         if(!box?.isConnected)return;
+        box.onComparison?.(reviewers,results);
         const prev=[...host.querySelectorAll('details[open]')].map(el=>el.dataset.part);
         box.querySelector('summary').textContent='العينة المستقلة · خمسة معلمين · التسليم '+reportNumber(reviewers.filter(j=>j.submitted).length)+' من ٢';
         const stats=results&&sampleStats(results);
@@ -4799,6 +4801,7 @@
       const table='<div class="card"><h3>كشف المعلمين</h3><div style="overflow:auto"><table class="leadership-table"><thead><tr><th>المعلم</th><th>التخصص</th><th>المراجع</th><th>الحالة</th><th>المعايير</th><th>الشواهد</th><th>الموزون</th><th>الاعتماد</th></tr></thead><tbody>'+rows.map(t=>'<tr><td>'+h(t.name)+'</td><td>'+h(t.subject)+'</td><td>'+h(t.reviewer)+'</td><td>'+h(LEADERSHIP_STATUS[t.status]||'غير محدد')+'</td><td>'+reportFraction(t.rated,11)+'</td><td>'+reportFraction(t.covered,11)+'</td><td>'+(t.weighted===null?'—':reportFraction(t.weighted.toFixed(2),5))+'</td><td>'+h(LEADERSHIP_WORKFLOW[t.workflow]||'—')+'</td></tr>').join('')+'</tbody></table></div>'+(!rows.length?'<p>لا توجد نتائج مطابقة.</p>':'')+'</div>';
       root.innerHTML='<div class="leadership-panel">'+controls+'<div class="card"><strong>العام '+h(d.academicYear)+' · '+h(d.scope)+'</strong><p>مصدر الأسماء والتوزيع: واعد. مصدر الدرجات: السجلات السحابية المحفوظة فقط.</p></div>'+renderSpecialtyEditor(d,h,n)+filterBar+ExecutiveIntelligence.render(ExecutiveIntelligence.build(d,rows))+FairnessUI.render(d.fairness,rows,d.criteria,{metadata:fairnessProgress?.dataset===d?fairnessProgress.metadata:{},busy:fairnessProgress?.dataset===d&&fairnessProgress.busy,stage:d.stage})+(state.cloud.user?.role==='principal'?FairnessAssurance.renderCalibration(d.fairness,rows,d.criteria):'')+QualityGovernance.render(d.governance,rows,governanceFilter)+cards+status+(d.stage==='midyear'?renderPlanReadiness(rows,n,h):'')+'<div class="leadership-grid">'+distribution+grid+'</div>'+table+'</div>';
       blindMonitor(root,d);
+      if(d.stage==="midyear"&&state.cloud.user?.role==="principal")window.enginePanel?.(root,d,rows,samplePanel);
       bindIndependentSample(root,d,rows);
       root.querySelector('[data-fairness-progress]')?.addEventListener('click',()=>void verifyFairnessProgress(d,rows));
       root.querySelector('[data-executive-print]')?.addEventListener('click',()=>{if(!batchScopeReady()||leadershipData!==d||leadershipDataScope!==guidedScope())return;const host=document.getElementById('growthContinuityPrint');if(!host)return;host.innerHTML=ExecutiveIntelligence.print(ExecutiveIntelligence.build(d,rows));document.body.classList.add('print-growth-continuity');try{window.print();}catch{document.body.classList.remove('print-growth-continuity');host.textContent='';showToast('تعذر فتح نافذة الطباعة.','warn');}});
