@@ -147,7 +147,7 @@ window.enginePanel=function(root,d,rows,monitor){
   epoch++;controller?.abort();for(const c of controllers)c.abort()
   if(url)URL.revokeObjectURL(url);url=null
  }
- function reset(){clear();purge();record=comparisons=null;body.replaceChildren();item.replaceChildren();item.disabled=true;status.textContent=''}
+ function reset(keepMedia=false){clear();if(!keepMedia)purge();record=comparisons=null;body.replaceChildren();item.replaceChildren();item.disabled=true;status.textContent=''}
  const observer=new MutationObserver(()=>{if(!valid()){reset();panel.remove();observer.disconnect()}})
  observer.observe(root,{childList:true,subtree:true})
  function human(){
@@ -171,7 +171,7 @@ window.enginePanel=function(root,d,rows,monitor){
   const k=JSON.stringify([r.id,r.version,cid,i,key,f.digest])
   if(media.has(k))return media.get(k).work
   if(media.size>=4)purge()
-  const ac=new AbortController(),j={ac},live=()=>valid()&&record===r&&panel.open&&!ac.signal.aborted
+  const ac=new AbortController(),j={ac},live=()=>valid()&&panel.open&&!ac.signal.aborted
   media.set(k,j)
   j.timer=setTimeout(()=>{if(media.get(k)===j){ac.abort();media.delete(k)}},90000)
   j.work=(async()=>{
@@ -278,18 +278,22 @@ window.enginePanel=function(root,d,rows,monitor){
   const ticket=++scan,work=rows.map((t,i)=>({t,i})).filter(o=>o.t.inventoryRecordId)
   let seen=0,fail=0,found=0
   const total=work.length,active=()=>ticket===scan&&valid()&&panel.open
-  scanBtn.disabled=true;cases.replaceChildren()
+  purge();scanBtn.disabled=true;cases.replaceChildren()
   const progress=()=>count.textContent='تم فحص '+n(seen)+' من '+n(total)+' · ترشيحات '+n(found)+' · تعذر الفحص '+n(fail)+' · بلا سجل مطابق '+n(rows.length-total)
   progress()
   const worker=async()=>{while(active()&&work.length){
    const {t,i}=work.shift()
    try{
-    const {computed}=await read(t);if(!active())return
+    const {r,computed}=await read(t);if(!active())return
     for(const x of computed.filter(x=>x.discussion>=4&&x.discussion>(x.prior||0))){
      const el=document.createElement('button');el.type='button';el.className='secondary-button'
      el.textContent=t.name+' · '+TEACHER_CRITERIA.find(c=>c.id===x.criterion).title+' · من '+(x.prior?n(x.prior):'بلا تقدير')+' إلى '+n(x.discussion)
      el.onclick=()=>{teacher.value=String(i);load(x.criterion)}
      cases.append(el);found++
+     if(found<=3&&!navigator.connection?.saveData){
+      const ref=x.facts.flatMap(f=>f.refs).find(k=>Number.isInteger(k)&&k>0&&r.attachments?.[x.criterion]?.[k-1])
+      if(ref)getMedia(r,x.criterion,ref-1).catch(()=>{})
+     }
     }
    }catch{if(!active())return;fail++}
    seen++;progress()
@@ -298,7 +302,7 @@ window.enginePanel=function(root,d,rows,monitor){
   if(active())scanBtn.disabled=false
  }
  async function load(target){
-  const keep=target||item.value;reset();if(!valid()||teacher.value==='')return
+  const keep=target||item.value;reset(!!target);if(!valid()||teacher.value==='')return
   const t=rows[Number(teacher.value)],id=epoch
   if(!t.inventoryRecordId){status.textContent='لا توجد مسودة مطابقة.';return}
   status.textContent='جارٍ تحميل القراءات المحفوظة…'
