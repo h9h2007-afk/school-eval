@@ -979,6 +979,16 @@ export default async function handler(req, res) {
       }
       return res.status(200).json({ok:true,version,scores:result.next.scores,name:result.next.name,subject:result.next.subject,subjectSource:result.subjectSource,changed:result.changedIds.length,conflicts:result.conflicts,workflowStatus:row.workflow_status});
     }
+    if(action==='comparison_records'){
+      if(!isPrincipal)return res.status(403).json({ok:false,error:'للمدير فقط'});
+      const ids=body.recordIds;
+      if(!Array.isArray(ids)||!ids.length||ids.length>24||ids.some(id=>typeof id!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(id)))return res.status(400).json({ok:false,error:'معرفات غير صالحة'});
+      res.setHeader('Cache-Control','private, no-store');
+      const rows=await sbFetch(cfg,'eval_records?select=id,stage,model_key,workflow_status,version,record_json&stage=eq.midyear&model_key=eq.teacher&workflow_status=in.(draft,returned)&id=in.('+ids.join(',')+')&limit=24');
+      const records=rows.filter(row=>ids.includes(row.id)&&row.id===row.record_json?.id&&reviewReport.isMid(row)&&['draft','returned'].includes(row.workflow_status)).map(row=>({...row.record_json,modelKey:row.model_key,stage:row.stage,workflowStatus:row.workflow_status,version:row.version}));
+      if(Buffer.byteLength(JSON.stringify(records))>3900000)return res.status(413).json({ok:false});
+      return res.status(200).json({ok:true,records});
+    }
     if(['save_review_session','teacher_report_link','review_report_state'].includes(action)){
       const row=await getRow(String(body.recordId||''));
       if(!row||!reviewReport.isMid(row))return res.status(404).json({ok:false,error:'سجل المراجعة غير موجود.'});
