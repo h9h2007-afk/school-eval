@@ -831,6 +831,12 @@ export default async function handler(req, res) {
       const rows=await sbFetch(cfg,'eval_records?select=id,stage,model_key,workflow_status,rating_band,version,record_json&order=updated_at.desc&limit=500');
       if(!Array.isArray(rows)||rows.length>=500)return res.status(503).json({ok:false,error:'عدد السجلات أكبر من حد القراءة الآمنة؛ يلزم تحديث آلية التحميل.'});
       const dataset=leadershipDataset(snapshot,session.role,rows,stage);
+      if(isPrincipal&&stage==='midyear'&&body.includeComparison===true){
+        const selected=new Map(dataset.teachers.filter(t=>t.inventoryRecordId).map(t=>[t.inventoryRecordId,t.id]));
+        const records=rows.filter(row=>selected.has(row.id)&&selected.get(row.id)===row.record_json?.waedTeacherId&&row.id===row.record_json?.id&&reviewReport.isMid(row)&&row.model_key==='teacher'&&['draft','returned'].includes(row.workflow_status)).map(row=>({...row.record_json,modelKey:row.model_key,stage:row.stage,workflowStatus:row.workflow_status,version:row.version}));
+        res.setHeader('Cache-Control','private, no-store');
+        if(Buffer.byteLength(JSON.stringify(records))<1800000)dataset.comparisonRecords=records;
+      }
       if(body.includeGovernance===true){
         try{
           const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -851,6 +857,7 @@ export default async function handler(req, res) {
           catch{dataset.executive.schedule={status:'unavailable'};}
         }
       }
+      if(dataset.comparisonRecords&&Buffer.byteLength(JSON.stringify(dataset))>3900000)delete dataset.comparisonRecords;
       return res.status(200).json({ok:true,...dataset});
     }
     // Deputies never receive or modify records outside their current verified assignment.
