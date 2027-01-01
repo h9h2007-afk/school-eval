@@ -176,18 +176,28 @@ window.enginePanel=function(root,d,rows,monitor){
   j.timer=setTimeout(()=>{if(media.get(k)===j){ac.abort();media.delete(k)}},90000)
   j.work=(async()=>{
    const path=key?.split('/sign/teacher-review-evidence/')[1]
+   let stage='الاتصال بواعد'
+   try{
    const response=await fetch('/api/waed',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'get_teacher_evidence',teacherId:r.waedTeacherId,previewPath:path}),signal:ac.signal})
    if(!response.ok||!live())throw Error()
-   const p=unwrapWaedPayload(await response.json())
+   stage="مطابقة المعلم والعام";const p=unwrapWaedPayload(await response.json())
    if(p.teacher?.id!==r.waedTeacherId||academicYearKey(p.academicYear)!==yearKey(r))throw Error()
-   const matches=extractWaedEvidenceItems(p).filter(v=>matchWaedCriterionId(v)===cid&&waedMidyearObjectKey(getItemUrl(v))&&(key?waedMidyearObjectKey(getItemUrl(v))===key:f.evidenceId&&f.evidenceId===(v.evidenceId||v.id||v.evidence_id)))
+   stage="مطابقة مسار الشاهد والعنصر";const matches=extractWaedEvidenceItems(p).filter(v=>matchWaedCriterionId(v)===cid&&waedMidyearObjectKey(getItemUrl(v))&&(key?waedMidyearObjectKey(getItemUrl(v))===key:f.evidenceId&&f.evidenceId===(v.evidenceId||v.id||v.evidence_id)))
    if(matches.length!==1||!live())throw Error()
    const v=matches[0],link=getItemUrl(v)
-   if(!validFileGrantTime(v)||v.previewAuthorized!==link||!link)throw Error()
-   const data=await fastPortfolioBytes(link,live,ac.signal,35000)
+   stage='التحقق من تصريح واعد'
+   const issued=Date.parse(response.headers.get('date')),remaining=Number(String(v.fileGrant||'').split('.')[0])-issued
+   if(!(Number.isFinite(issued)?remaining>30000&&remaining<=601000:validFileGrantTime(v))||v.previewAuthorized!==link||!link)throw Error()
+   stage='تنزيل الشاهد'
+   let data=await fastPortfolioBytes(link,live,ac.signal,6500)
+   if(!data&&live()){
+    const proxy=await fetch('/api/waed',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'fetch_file',teacherId:r.waedTeacherId,url:link,fileGrant:v.fileGrant}),signal:ac.signal})
+    if(proxy.ok&&live()&&!proxy.headers.get('content-type')?.includes('json'))data={bytes:new Uint8Array(await proxy.arrayBuffer())}
+   }
    if(!data||!live())throw Error()
-   await verifyWaedBytes(f,data.bytes);if(!live())throw Error()
-   reviewMedia(data.bytes);return data
+   stage="مطابقة بصمة المحتوى";await verifyWaedBytes(f,data.bytes);if(!live())throw Error()
+   stage="عرض نوع الملف";reviewMedia(data.bytes);return data
+   }catch{throw Object.assign(Error(),{stage})}
   })().catch(e=>{clearTimeout(j.timer);if(media.get(k)===j)media.delete(k);throw e})
   return j.work
  }
@@ -213,7 +223,7 @@ window.enginePanel=function(root,d,rows,monitor){
    url=URL.createObjectURL(new Blob([data.bytes],{type}));el.title=file.name||'الشاهد';el.src=url
    box.textContent='تطابقت البصمة · '+el.title;box.append(el)
    if(dest.getBoundingClientRect().bottom>0&&dest.getBoundingClientRect().top<innerHeight)dest.scrollIntoView({block:"center"})
-  }catch{if(live())box.textContent=file.digest?'تعذرت المعاينة الموثقة. تحقق من الملف والتصريح في سجل المعلم.':'لا توجد بصمة محفوظة لهذا الشاهد. راجعه من سجل المعلم.'}
+  }catch(e){if(live())box.textContent=file.digest?'تعذرت المعاينة الموثقة. تحقق من الملف والتصريح في سجل المعلم. '+(e.stage||''):'لا توجد بصمة محفوظة لهذا الشاهد. راجعه من سجل المعلم.'}
  }
  function highlight(summary,q){
   const at=q?summary.indexOf(q):-1
