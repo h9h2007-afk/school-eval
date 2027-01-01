@@ -324,8 +324,23 @@ window.enginePanel=function(root,d,rows,monitor){
    })
    return {r,computed}
  }
- let scan=0,warm
- const snapshot=()=>Array.isArray(d.comparisonRecords)&&performance.now()-d.comparisonLoadedAt<60000
+ let scan=0,warm,refreshTimer,verified=false
+ let source=d.comparisonRecords,loaded=d.comparisonLoadedAt
+ function scheduleCheck(){
+  clearTimeout(refreshTimer)
+  if(!valid()||!panel.open||!source)return
+  refreshTimer=setTimeout(async()=>{
+   if(!valid()||!panel.open)return
+   if(document.hidden){scheduleCheck();return}
+   const entry=warm={at:performance.now(),promise:getBatch()}
+   const next=await entry.promise
+   if(warm!==entry||!valid()||!panel.open)return
+   warm=null
+   source=Array.from(next.values());loaded=entry.at;verified=true
+   scheduleCheck()
+  },Math.max(10000,45000-(performance.now()-loaded)))
+ }
+ const snapshot=()=>Array.isArray(source)&&performance.now()-loaded<60000
  const memo=new WeakMap()
  async function scanRow(t,batch){
   const r=batch.get(t.inventoryRecordId)
@@ -340,6 +355,16 @@ window.enginePanel=function(root,d,rows,monitor){
   const records=new Map()
   await Promise.all(batches.map(async recordIds=>{
    try{
+    if(source?.length){
+     const {versions}=await reviewCall('comparison_records',{recordIds,versionsOnly:true})
+     if(!valid()||!panel.open)return
+     for(const v of versions){
+      const prior=source.find(r=>r.id===v.id)
+      if(prior&&Number.isInteger(v.version)&&prior.version===v.version&&prior.workflowStatus===v.workflow_status)records.set(v.id,prior)
+     }
+     recordIds=recordIds.filter(id=>!records.has(id))
+     if(!recordIds.length)return
+    }
     const data=await reviewCall('comparison_records',{recordIds})
     if(valid()&&panel.open)for(const r of data.records)if(recordIds.includes(r.id))records.set(r.id,r)
    }catch{} // Individual reads remain available for oversized or unavailable batches.
@@ -356,10 +381,10 @@ window.enginePanel=function(root,d,rows,monitor){
   const progress=()=>count.textContent='تم فحص '+n(seen)+' من '+n(total)+' · ترشيحات '+n(found)+' · تعذر الفحص '+n(fail)+' · بلا سجل مطابق '+n(rows.length-total)
   progress()
   const cached=snapshot()
-  const pending=cached?new Map(d.comparisonRecords.map(r=>[r.id,r])):warm&&performance.now()-warm.at<15000?warm.promise:getBatch()
-  warm=null
+  const pending=cached?new Map(source.map(r=>[r.id,r])):warm&&performance.now()-warm.at<15000?warm.promise:getBatch()
+  if(!cached)warm=null
   const batch=await pending
-  if(active()&&!cached&&batch.size===total){d.comparisonRecords=Array.from(batch.values());d.comparisonLoadedAt=performance.now()}
+  if(active()&&!cached&&batch.size===total){source=Array.from(batch.values());loaded=performance.now();verified=true;scheduleCheck()}
   if(!active())return
   const worker=async()=>{while(active()&&work.length){
    const {t,i}=work.shift()
@@ -382,7 +407,7 @@ window.enginePanel=function(root,d,rows,monitor){
   if(active()){
    scanBtn.disabled=false
    requestAnimationFrame(()=>requestAnimationFrame(()=>{
-    if(active())count.textContent+=(cached?' · من بيانات آخر دقيقة':' · قراءة سحابية')+' · زمن عرض القائمة '+((performance.now()-start)/1000).toFixed(2)+' ثانية'
+    if(active())count.textContent+=(cached?(verified?' · تم تحديث نسخ السجلات':' · من بيانات آخر دقيقة'):' · قراءة سحابية')+' · زمن عرض القائمة '+((performance.now()-start)/1000).toFixed(2)+' ثانية'
    }))
   }
  }
@@ -405,6 +430,7 @@ window.enginePanel=function(root,d,rows,monitor){
  teacher.onchange=()=>{item.value='';load()};item.onchange=paint
  $('[data-update]').onclick=()=>{load();sampleRefresh()}
  panel.ontoggle=()=>{
+  scheduleCheck()
   if(panel.open&&valid()&&!scanBtn.disabled&&!snapshot()){
    const entry=warm={at:performance.now(),promise:getBatch()}
    setTimeout(()=>{if(warm===entry)warm=null},15000)
