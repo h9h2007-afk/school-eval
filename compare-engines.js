@@ -178,11 +178,20 @@ window.enginePanel=function(root,d,rows,monitor){
    const path=key?.split('/sign/teacher-review-evidence/')[1]
    let stage='الاتصال بواعد'
    try{
-   const response=await fetch('/api/waed',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'get_teacher_evidence',teacherId:r.waedTeacherId,previewPath:path}),signal:ac.signal})
+   let response,matches
+   for(const previewPath of path?[path,undefined]:[undefined]){
+   response=await fetch('/api/waed',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'get_teacher_evidence',teacherId:r.waedTeacherId,previewPath}),signal:ac.signal})
    if(!response.ok||!live())throw Error()
    stage="مطابقة المعلم والعام";const p=unwrapWaedPayload(await response.json())
    if(p.teacher?.id!==r.waedTeacherId||academicYearKey(p.academicYear)!==yearKey(r))throw Error()
-   stage="مطابقة مسار الشاهد والعنصر";const matches=extractWaedEvidenceItems(p).filter(v=>matchWaedCriterionId(v)===cid&&waedMidyearObjectKey(getItemUrl(v))&&(key?waedMidyearObjectKey(getItemUrl(v))===key:f.evidenceId&&f.evidenceId===(v.evidenceId||v.id||v.evidence_id)))
+   stage="مطابقة مسار الشاهد والعنصر";matches=extractWaedEvidenceItems(p).filter(v=>(matchWaedCriterionId(v)===cid||(key&&previewPath&&[undefined,null,"","__unmatched__"].includes(matchWaedCriterionId(v))))&&waedMidyearObjectKey(getItemUrl(v))&&(key?waedMidyearObjectKey(getItemUrl(v))===key:f.evidenceId&&f.evidenceId===(v.evidenceId||v.id||v.evidence_id)))
+   if(matches.length||!live())break
+   if(!previewPath){
+    const same=extractWaedEvidenceItems(p).filter(v=>key&&waedMidyearObjectKey(getItemUrl(v))===key)
+    if(same.length===1&&[undefined,null,"","__unmatched__"].includes(matchWaedCriterionId(same[0])))matches=same
+    else stage=same.length?'اختلاف تصنيف الشاهد في واعد':'لم يوجد مسار الملف المحفوظ في واعد'
+   }
+   }
    if(matches.length!==1||!live())throw Error()
    const v=matches[0],link=getItemUrl(v)
    stage='التحقق من تصريح واعد'
