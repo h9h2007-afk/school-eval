@@ -568,7 +568,7 @@
 
   <div id="toastHost" class="fixed bottom-4 left-4 z-50 space-y-2 pointer-events-none"></div>
 
-  <script src="/compare-engines.js?v=1"></script>
+  <script src="/compare-engines.js?v=2"></script>
   <script src="/review-ui.js"></script>
   <script src="/growth-dashboard.js"></script>
   <script src="/growth-continuity.js"></script>
@@ -3650,7 +3650,7 @@
           state.cloud.allowedTeacherIds=d.all?null:d.teacherIds;state.cloud.scopeValidated=true;waedTeachersCache=[];
         }
         guidedLoginRequired=false;installWaedDirectory(d);persistLocal();syncTopSummary();
-        if(state.activeTab==='leadership')await loadLeadershipDashboard();else if(state.activeTab==='growth-leadership')await loadProfessionalDashboard();else if(guidedView()&&(changed||!guidedDataset()&&!guidedBusy))await loadGuidedRoster();else if(changed)renderActiveTab();
+        if(state.activeTab==='leadership'){if(manual||changed||!document.querySelector('.enginePanel[open]')||leadershipDataScope!==guidedScope()||state.cloud.user?.role!=='principal')await loadLeadershipDashboard()}else if(state.activeTab==='growth-leadership')await loadProfessionalDashboard();else if(guidedView()&&(changed||!guidedDataset()&&!guidedBusy))await loadGuidedRoster();else if(changed)renderActiveTab();
         if(manual){showToast(directoryMessage,'success');scheduleDraftSync();}
       }catch(e){
         if(token!==state.cloud.token)return;
