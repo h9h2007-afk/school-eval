@@ -165,12 +165,31 @@ window.enginePanel=function(root,d,rows,monitor){
  }
  const media=new Map()
  function purge(){for(const j of media.values()){j.ac.abort();clearTimeout(j.timer)}media.clear()}
+ async function cover(bytes,live){
+  const pdf=await import('/vendor/pdfjs/pdf.min.mjs')
+  if(!live())return
+  pdf.GlobalWorkerOptions.workerSrc='/vendor/pdfjs/pdf.worker.min.mjs'
+  const task=pdf.getDocument({data:bytes.slice(),isEvalSupported:false,enableXfa:false,useSystemFonts:true})
+  task.onPassword=()=>task.destroy()
+  try{
+   const doc=await task.promise,page=await doc.getPage(1)
+   if(!live())return
+   const base=page.getViewport({scale:1}),viewport=page.getViewport({scale:Math.min(2,1440/Math.max(base.width,base.height))})
+   const canvas=document.createElement('canvas')
+   canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height)
+   await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise
+   if(live())return canvas
+  }finally{await task.destroy()}
+ }
  function getMedia(r,cid,i){
   const f=r.attachments[cid][i],key=waedMidyearObjectKey(getItemUrl(f))
   if(!/^[a-f0-9]{64}$/.test(f.digest||''))return Promise.reject(Error())
   const k=JSON.stringify([r.id,r.version,cid,i,key,f.digest])
   if(media.has(k))return media.get(k).work
-  if(media.size>=4)purge()
+  if(media.size>=4){
+   const [old,job]=media.entries().next().value
+   job.ac.abort();clearTimeout(job.timer);media.delete(old)
+  }
   const ac=new AbortController(),j={ac},live=()=>valid()&&panel.open&&!ac.signal.aborted
   media.set(k,j)
   j.timer=setTimeout(()=>{if(media.get(k)===j){ac.abort();media.delete(k)}},90000)
@@ -205,7 +224,10 @@ window.enginePanel=function(root,d,rows,monitor){
    }
    if(!data||!live())throw Error()
    stage="مطابقة بصمة المحتوى";await verifyWaedBytes(f,data.bytes);if(!live())throw Error()
-   stage="عرض نوع الملف";reviewMedia(data.bytes);return data
+   stage="عرض نوع الملف";if(reviewMedia(data.bytes)==='application/pdf'){
+    data.cover=cover(data.bytes,live).catch(()=>null)
+   }
+   return data
    }catch{throw Object.assign(Error(),{stage})}
   })().catch(e=>{clearTimeout(j.timer);if(media.get(k)===j)media.delete(k);throw e})
   return j.work
@@ -213,6 +235,7 @@ window.enginePanel=function(root,d,rows,monitor){
 
  async function preview(i,quote=''){
   if(!valid()||!record)return
+  const started=performance.now()
   clear();const id=epoch,r=record,cid=item.value,file=r.attachments[cid][i],dest=$('[data-view]'),live=()=>valid()&&id===epoch&&dest.isConnected
   controller=new AbortController();const signal=controller.signal
   dest.replaceChildren()
@@ -228,9 +251,32 @@ window.enginePanel=function(root,d,rows,monitor){
   try{
    const data=await getMedia(r,cid,i)
    if(!live())return
-   const type=reviewMedia(data.bytes),el=document.createElement(type==='application/pdf'?'iframe':'img')
-   url=URL.createObjectURL(new Blob([data.bytes],{type}));el.title=file.name||'الشاهد';el.src=url
-   box.textContent='تطابقت البصمة · '+el.title;box.append(el)
+   const type=reviewMedia(data.bytes),pdf=type==='application/pdf'
+   const canvas=pdf?await Promise.race([data.cover,new Promise(resolve=>setTimeout(()=>resolve(null),1800))]):null
+   if(!live())return
+   const el=canvas||document.createElement(pdf?'iframe':'img')
+   url=URL.createObjectURL(new Blob([data.bytes],{type}));el.title=file.name||'الشاهد'
+   if(!canvas){
+    el.src=url
+    if(!pdf)await el.decode()
+    if(!live())return
+   }
+   box.textContent='تطابقت البصمة · '+el.title
+   if(canvas){
+    canvas.style.cssText='display:block;width:100%;height:auto'
+    canvas.setAttribute('role','img');canvas.setAttribute('aria-label',el.title+' · الصفحة الأولى')
+    const full=document.createElement('button')
+    full.type='button';full.className='secondary-button';full.textContent='فتح الملف الكامل · المعاينة للصفحة الأولى'
+    full.onclick=()=>{if(live()){const frame=document.createElement('iframe');frame.title=el.title;frame.src=url;canvas.replaceWith(frame);full.remove()}}
+    box.append(full)
+   }
+   box.append(el)
+   if(canvas||!pdf)requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    if(!live()||!el.isConnected)return
+    const timing=document.createElement('small')
+    timing.textContent='زمن إظهار الشاهد '+((performance.now()-started)/1000).toFixed(2)+' ثانية'
+    box.prepend(timing)
+   }))
    if(dest.getBoundingClientRect().bottom>0&&dest.getBoundingClientRect().top<innerHeight)dest.scrollIntoView({block:"center"})
   }catch(e){if(live())box.textContent=file.digest?'تعذرت المعاينة الموثقة. تحقق من الملف والتصريح في سجل المعلم. '+(e.stage||''):'لا توجد بصمة محفوظة لهذا الشاهد. راجعه من سجل المعلم.'}
  }
@@ -238,16 +284,19 @@ window.enginePanel=function(root,d,rows,monitor){
   const at=q?summary.indexOf(q):-1
   return at<0?h(summary):h(summary.slice(0,at))+'<mark style="background:#ffeb91;color:#302400">'+h(q)+'</mark>'+h(summary.slice(at+q.length))
  }
+ function proofLinks(x,files,a){
+  const links=x.facts.flatMap(f=>f.added.map((label,i)=>({label,ref:f.refs[i],quote:f.quotes[i]})))
+  for(const k of x.facts.find(f=>f.level===x.discussion)?.citations||[]){
+   if(!links.some(y=>y.label===k.label&&y.ref===k.ref))links.push(k)
+  }
+  return links.filter(k=>Number.isInteger(k.ref)&&k.ref>0&&files[k.ref-1]&&k.quote&&a?.results[k.ref-1]?.summary?.includes(k.quote))
+ }
  function paint(){
   clear();if(!valid()||!record)return
   const cid=item.value,x=comparisons.find(t=>t.criterion===cid);if(!x)return
   const c=TEACHER_CRITERIA.find(t=>t.id===cid),a=currentAnalysis(record,c),files=record.attachments?.[cid]||[]
   const why={no_evidence:'لا توجد شواهد.',stale:'لا توجد قراءة مطابقة للملفات الحالية.',not_read:'تعذرت القراءة البصرية.',partial:'القراءة غير مكتملة.',review:'أوقف المحرك الترجيح لوجود تعارض في الأدلة أو تكرار أو قيد على السجل.'}
-  const links=x.facts.flatMap(f=>f.added.map((label,i)=>({label,ref:f.refs[i],quote:f.quotes[i]})))
-  for(const k of x.facts.find(f=>f.level===x.discussion)?.citations||[]){
-   if(!links.some(y=>y.label===k.label&&y.ref===k.ref))links.push(k)
-  }
-  const support=links.filter(k=>Number.isInteger(k.ref)&&k.ref>0&&files[k.ref-1]&&k.quote&&a?.results[k.ref-1]?.summary?.includes(k.quote))
+  const support=proofLinks(x,files,a)
   const added=support.map((k,j)=>'<button style="margin:4px;white-space:normal" class="secondary-button" type="button" data-proof="'+j+'">عرض الشاهد المؤيد للترجيح · '+n(k.ref)+' · '+h(k.label)+'</button>')
   const reason=x.mix?'تعارضت مؤشرات الأداء. يلزم تحقق بشري.':why[x.why]||(x.candidate?'اكتملت شروط الفحص التجريبي لهذا المستوى.':x.discussion?'ترجيح جزئي للمناقشة فقط.':'لم يكتمل السند اللازم لاقتراح رقم.')
   const list=xs=>xs.map(v=>h(v)).join('، ')||'—'
@@ -291,7 +340,7 @@ window.enginePanel=function(root,d,rows,monitor){
      el.onclick=()=>{teacher.value=String(i);load(x.criterion)}
      cases.append(el);found++
      if(found<=3&&!navigator.connection?.saveData){
-      const ref=x.facts.flatMap(f=>f.refs).find(k=>Number.isInteger(k)&&k>0&&r.attachments?.[x.criterion]?.[k-1])
+      const ref=proofLinks(x,r.attachments?.[x.criterion]||[],currentAnalysis(r,TEACHER_CRITERIA.find(c=>c.id===x.criterion)))[0]?.ref
       if(ref)getMedia(r,x.criterion,ref-1).catch(()=>{})
      }
     }
