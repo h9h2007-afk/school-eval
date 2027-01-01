@@ -7,7 +7,7 @@ function compare(r,c){
  const facts=[3,4,5].map(level=>{
  const names=SCORE_REQUIREMENTS[c.id][level],l=p?.levels.find(t=>t.level===level)
  const verified=names.filter((name,i)=>l?.checks.some(k=>k.index===i+1&&k.typed!==false&&!k.reviewOnly&&k.supported!==false))
- return {level,verified,missing:names.filter(n=>!verified.includes(n)),pass:!!l?.complete&&verified.length===names.length,review:l?.review?.length||0}
+ return {level,citations:(l?.checks||[]).filter(k=>verified.includes(names[k.index-1])&&k.file&&k.quote).map(k=>({label:names[k.index-1],ref:k.file,quote:k.quote})),verified,missing:names.filter(n=>!verified.includes(n)),pass:!!l?.complete&&verified.length===names.length,review:l?.review?.length||0}
  })
  // Reuse only validated observations for low levels. Synonyms are discussion flags only.
  const low=[1,2].map(level=>({level,pass:p?.low?.score===level,descriptor:RUBRIC_SUMMARIES[c.id][level-1]}))
@@ -82,31 +82,33 @@ const extra={
  c_analysis:[['تحليل|حلل+دوري|بانتظام+اختبارات+ملاحظات','شخص|حدد+احتياجات الطلاب|احتياجات المتعلمين|فجوات التعلم','تقرير+معالجات|خطه علاجيه','شارك النتائج مع الزملاء|ناقش نتائج التحليل مع زملائه']]
 }
 function probe(id,results){
- const add=[[],[],[]],low=new Set()
+ let excerpt=""
+ const phrases=[[],[],[]],add=[[],[],[]],low=new Set()
+ const track=(l,k,ref)=>{add[l][k]=ref;phrases[l][k]=excerpt}
  results.forEach((r,i)=>{
  if(!r.ok||!r.visual)return
  for(const sentence of (r.summary||'').split(/[.!؟؛\n]/)){
- const q=norm(sentence.split(/بالإضافة إلى التوصيات|مع تقديم توصيات|ومن التوصيات|التوصيات\s*[:(]|ويوصى|ويوصي|مع توصيات/u)[0].split(/(?:،|,)?\s*(?:ولكنه|ولكنها|لكنه|لكنها|ولكن |لكن |ولا يثبت|كما لا يثبت)/)[0]).replace(/دون [٠-٩0-9]+/g,'اقل')
+ excerpt=sentence.split(/بالإضافة إلى التوصيات|مع تقديم توصيات|ومن التوصيات|التوصيات\s*[:(]|ويوصى|ويوصي|مع توصيات/u)[0].split(/(?:،|,)?\s*(?:ولكنه|ولكنها|لكنه|لكنها|ولكن |لكن |ولا يثبت|كما لا يثبت)/)[0].trim();const q=norm(excerpt).replace(/دون [٠-٩0-9]+/g,'اقل')
  if(uncertain.test(q)||/لم ينفذ|لم يقدم المعلم دعما|لا صحه|لم يتحقق|لم يطبق|لم يجر|لم يفعل|لم يشارك|لم يتبن|لم تعتمد|لم يبتكر|لم يدير|لم يتبين|لم يثبت|لم يقم|لم يلاحظ|نفى المقوم|نفي المقوم|لم يرصد|لم يوثق|لم تقدم|التوصيه ب|التوصيات ب|يوصي|ينصح|يتعين|من المقرر|سوف|ربما|يحتمل|نموذج افتراضي/.test(q)||/اهداف التواصل|تتيح للمعلم|اليه تواصل|اليه لتواصل|نظام تواصل|امكانيه|خطه مقترحه|سوف |يهدف الي|من المتوقع|من المخطط|المستهدف هو/.test(q))continue
  if(/رصد المقوم|رصد المشرف|ملاحظه صفيه|تقرير متابعه|محضر متابعه|زياره صفيه/.test(q)&&!/لم يرصد|لم يلاحظ|نفي|لم يحدث|لم يتواصل/.test(q))lows[id].forEach((p,j)=>{if(match(q,p))low.add(j+1)})
  if(/(?:^| )(?:لا|لم|لن|غير|دون|ما عدا|نادرا|مجرد|قد|سوف|هدفه|بهدف|لتنفيذ|محدود|متقطع)(?: |$)/.test(q))continue
  if(id==='c_improve_results'&&/علاجي/.test(q)){
   const tracked=/قياس بعدي|قبليه وبعديه|قبل وبعد|قبلي وبعدي|قبليا وبعديا/.test(q)
-  if(tracked&&/تحديد نقاط الضعف|تشخيص|تحديد الطلبه المتعثرين|حدد الطلبه المتعثرين/.test(q))add[1][0]=i+1
-  if(tracked&&/الاجراءات العلاجيه المنفذه|بعد تنفيذ الخطه|ارتفاع متوسط|برنامج علاجي/.test(q))add[1][1]=i+1
-  if(tracked&&/متابعه|مقارنه الدرجات/.test(q))add[1][2]=i+1
-  if(tracked&&/تحسنا ملحوظا|تحسنا لدي معظم|ارتفاع متوسط/.test(q))add[1][3]=i+1
+  if(tracked&&/تحديد نقاط الضعف|تشخيص|تحديد الطلبه المتعثرين|حدد الطلبه المتعثرين/.test(q))track(1,0,i+1)
+  if(tracked&&/الاجراءات العلاجيه المنفذه|بعد تنفيذ الخطه|ارتفاع متوسط|برنامج علاجي/.test(q))track(1,1,i+1)
+  if(tracked&&/متابعه|مقارنه الدرجات/.test(q))track(1,2,i+1)
+  if(tracked&&/تحسنا ملحوظا|تحسنا لدي معظم|ارتفاع متوسط/.test(q))track(1,3,i+1)
  }
- if(id==='c_parents'&&/شراكه اسريه دوريه/.test(q)&&/تفاعل/.test(q)&&/قياس الاثر/.test(q)&&/اولياء الامور/.test(q))add[1][2]=i+1
- ;[rules[id],extra[id]?.[0]||higher[id],fifth[id]].forEach((set,l)=>set.forEach((p,k)=>{if(match(q,p))add[l][k]=i+1}))
+ if(id==='c_parents'&&/شراكه اسريه دوريه/.test(q)&&/تفاعل/.test(q)&&/قياس الاثر/.test(q)&&/اولياء الامور/.test(q))track(1,2,i+1)
+ ;[rules[id],extra[id]?.[0]||higher[id],fifth[id]].forEach((set,l)=>set.forEach((p,k)=>{if(match(q,p))track(l,k,i+1)}))
  }
  })
- return {add,low:[...low]}
+ return {add,phrases,low:[...low]}
 }
 function decide(x,b){
  const facts=x.facts.map((f,l)=>{const names=SCORE_REQUIREMENTS[x.criterion][l+3]
  const added=names.filter((t,i)=>b.add[l][i]&&f.missing.includes(t))
- return {...f,refs:added.map(t=>b.add[l][names.indexOf(t)]),added,missing:f.missing.filter(t=>!added.includes(t)),verified:f.verified.concat(added)}})
+ return {...f,quotes:added.map(t=>b.phrases[l][names.indexOf(t)]),refs:added.map(t=>b.add[l][names.indexOf(t)]),added,missing:f.missing.filter(t=>!added.includes(t)),verified:f.verified.concat(added)}})
  const neg=[...new Set([...b.low,...x.low.filter(t=>t.pass).map(t=>t.level)])]
  const mix=neg.length&&(neg.length>1||facts.some(f=>f.verified.length)||x.prior>=3)
  const eligible=!['partial','review','no_evidence','not_read','stale'].includes(x.why)&&!mix
@@ -133,6 +135,8 @@ window.enginePanel=function(root,d,rows,monitor){
 .enginePanel [data-human]{border-inline-start:4px solid #bd8a2c;padding:10px;background:#fff8e8}
 </style><summary>مقارنة المحركين · للمدير فقط</summary>
 <p>مراجعة تجريبية للقراءات المحفوظة دون اعتماد أو تعديل. الرقم الأولي يحتاج إلى تحقق بشري.</p>
+<button type="button" data-scan class="primary-button">الحالات المرشحة للدرجة ٤ أو ٥</button>
+<small data-count aria-live="polite">يفحص المسودات ضمن التصفية ويعرض الترشيحات الأعلى من التقدير الحالي.</small><div data-cases style="display:flex;flex-wrap:wrap;gap:8px"></div>
 <div class="epGrid"><label>المعلم<select data-teacher><option value="">اختر المعلم</option>${rows.map((t,i)=>'<option value="'+i+'">'+h(t.name)+(t.inventoryRecordId?'':' · بلا سجل مطابق')+'</option>').join('')}</select></label>
 <label>عنصر الأداء<select data-item disabled></select></label></div>
 <button type="button" class="secondary-button" data-update>تحديث المقارنة</button>
@@ -143,7 +147,7 @@ window.enginePanel=function(root,d,rows,monitor){
   epoch++;controller?.abort();for(const c of controllers)c.abort()
   if(url)URL.revokeObjectURL(url);url=null
  }
- function reset(){clear();record=comparisons=null;body.replaceChildren();item.replaceChildren();item.disabled=true;status.textContent=''}
+ function reset(){clear();purge();record=comparisons=null;body.replaceChildren();item.replaceChildren();item.disabled=true;status.textContent=''}
  const observer=new MutationObserver(()=>{if(!valid()){reset();panel.remove();observer.disconnect()}})
  observer.observe(root,{childList:true,subtree:true})
  function human(){
@@ -159,61 +163,130 @@ window.enginePanel=function(root,d,rows,monitor){
   if(!valid())return
   report=judges?.length===2&&judges.every(j=>j.submitted===true)&&results?.length===55?results:null;human()
  }
- async function preview(i){
+ const media=new Map()
+ function purge(){for(const j of media.values()){j.ac.abort();clearTimeout(j.timer)}media.clear()}
+ function getMedia(r,cid,i){
+  const f=r.attachments[cid][i],key=waedMidyearObjectKey(getItemUrl(f))
+  if(!/^[a-f0-9]{64}$/.test(f.digest||''))return Promise.reject(Error())
+  const k=JSON.stringify([r.id,r.version,cid,i,key,f.digest])
+  if(media.has(k))return media.get(k).work
+  if(media.size>=4)purge()
+  const ac=new AbortController(),j={ac},live=()=>valid()&&record===r&&panel.open&&!ac.signal.aborted
+  media.set(k,j)
+  j.timer=setTimeout(()=>{if(media.get(k)===j){ac.abort();media.delete(k)}},90000)
+  j.work=(async()=>{
+   const path=key?.split('/sign/teacher-review-evidence/')[1]
+   const response=await fetch('/api/waed',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'get_teacher_evidence',teacherId:r.waedTeacherId,previewPath:path}),signal:ac.signal})
+   if(!response.ok||!live())throw Error()
+   const p=unwrapWaedPayload(await response.json())
+   if(p.teacher?.id!==r.waedTeacherId||academicYearKey(p.academicYear)!==yearKey(r))throw Error()
+   const matches=extractWaedEvidenceItems(p).filter(v=>matchWaedCriterionId(v)===cid&&waedMidyearObjectKey(getItemUrl(v))&&(key?waedMidyearObjectKey(getItemUrl(v))===key:f.evidenceId&&f.evidenceId===(v.evidenceId||v.id||v.evidence_id)))
+   if(matches.length!==1||!live())throw Error()
+   const v=matches[0],link=getItemUrl(v)
+   if(!validFileGrantTime(v)||v.previewAuthorized!==link||!link)throw Error()
+   const data=await fastPortfolioBytes(link,live,ac.signal,35000)
+   if(!data||!live())throw Error()
+   await verifyWaedBytes(f,data.bytes);if(!live())throw Error()
+   reviewMedia(data.bytes);return data
+  })().catch(e=>{clearTimeout(j.timer);if(media.get(k)===j)media.delete(k);throw e})
+  return j.work
+ }
+
+ async function preview(i,quote=''){
   if(!valid()||!record)return
   clear();const id=epoch,r=record,cid=item.value,file=r.attachments[cid][i],dest=$('[data-view]'),live=()=>valid()&&id===epoch&&dest.isConnected
   controller=new AbortController();const signal=controller.signal
-  dest.scrollIntoView({block:'nearest'});dest.textContent='جارٍ التحقق من تصريح الشاهد وبصمته…'
+  dest.replaceChildren()
+  const summary=r.aiAnalyses?.[cid]?.results?.[i]?.summary||''
+  const at=quote?summary.indexOf(quote):-1
+  if(at>=0)dest.innerHTML='<p><b>الشاهد '+n(i+1)+' · العبارة من القراءة المحفوظة</b><br>'+highlight(summary,quote)+'</p>'
+  for(const b of body.querySelectorAll('[data-file]')){
+   const j=Number(b.dataset.file),text=r.aiAnalyses?.[cid]?.results?.[j]?.summary
+   if(text&&currentAnalysis(r,{id:cid})?.results[j]?.ok)b.nextElementSibling.innerHTML=highlight(text,j===i?quote:'')
+  }
+  const box=document.createElement('div');dest.append(box);box.textContent='جارٍ التحقق من الشاهد '+n(i+1)+' وبصمته…'
+  dest.scrollIntoView({block:'center'})
   try{
-   if(!/^[a-f0-9]{64}$/.test(file.digest||''))throw Error('لا توجد بصمة محفوظة للمطابقة. راجع الملف من سجل المعلم.')
-   const p=await evidenceManifestRequest('get_teacher_evidence',r.waedTeacherId,token,live)
+   const data=await getMedia(r,cid,i)
    if(!live())return
-   if(p.teacher?.id!==r.waedTeacherId||academicYearKey(p.academicYear)!==yearKey(r))throw Error()
-   const key=waedMidyearObjectKey(getItemUrl(file))
-   const matches=extractWaedEvidenceItems(p).filter(f=>matchWaedCriterionId(f)===cid&&waedMidyearObjectKey(getItemUrl(f))&&(key?waedMidyearObjectKey(getItemUrl(f))===key:file.evidenceId&&file.evidenceId===(f.evidenceId||f.id||f.evidence_id)))
-   if(matches.length!==1)throw Error()
-   const f=matches[0],fresh={...file,sourceUrl:getItemUrl(f),fileGrant:f.fileGrant,teacherId:r.waedTeacherId}
-   if(getItemUrl(fresh)!==getItemUrl(f)||!validFileGrantTime(fresh))throw Error()
-   const links=await prepareFastPortfolioLinks(r,[{file:fresh,id:0}],{controllers,token},live)
-   if(!live()||!links.has(0))throw Error()
-   const data=await fastPortfolioBytes(links.get(0),live,signal)
-   if(!data||!live())throw Error()
-   await verifyWaedBytes(file,data.bytes);if(!live())return
    const type=reviewMedia(data.bytes),el=document.createElement(type==='application/pdf'?'iframe':'img')
    url=URL.createObjectURL(new Blob([data.bytes],{type}));el.title=file.name||'الشاهد';el.src=url
-   dest.textContent='تطابقت البصمة · '+el.title;dest.append(el)
-  }catch{if(live())dest.textContent=file.digest?'تعذرت المعاينة الموثقة. تحقق من الملف والتصريح في سجل المعلم.':'لا توجد بصمة محفوظة لهذا الشاهد. راجعه من سجل المعلم.'}
+   box.textContent='تطابقت البصمة · '+el.title;box.append(el)
+   if(dest.getBoundingClientRect().bottom>0&&dest.getBoundingClientRect().top<innerHeight)dest.scrollIntoView({block:"center"})
+  }catch{if(live())box.textContent=file.digest?'تعذرت المعاينة الموثقة. تحقق من الملف والتصريح في سجل المعلم.':'لا توجد بصمة محفوظة لهذا الشاهد. راجعه من سجل المعلم.'}
+ }
+ function highlight(summary,q){
+  const at=q?summary.indexOf(q):-1
+  return at<0?h(summary):h(summary.slice(0,at))+'<mark style="background:#ffeb91;color:#302400">'+h(q)+'</mark>'+h(summary.slice(at+q.length))
  }
  function paint(){
   clear();if(!valid()||!record)return
   const cid=item.value,x=comparisons.find(t=>t.criterion===cid);if(!x)return
   const c=TEACHER_CRITERIA.find(t=>t.id===cid),a=currentAnalysis(record,c),files=record.attachments?.[cid]||[]
   const why={no_evidence:'لا توجد شواهد.',stale:'لا توجد قراءة مطابقة للملفات الحالية.',not_read:'تعذرت القراءة البصرية.',partial:'القراءة غير مكتملة.',review:'أوقف المحرك الترجيح لوجود تعارض في الأدلة أو تكرار أو قيد على السجل.'}
-  const added=x.facts.flatMap(f=>f.added.map((v,i)=>h(v)+' · الشاهد '+n(f.refs[i])))
+  const links=x.facts.flatMap(f=>f.added.map((label,i)=>({label,ref:f.refs[i],quote:f.quotes[i]})))
+  for(const k of x.facts.find(f=>f.level===x.discussion)?.citations||[]){
+   if(!links.some(y=>y.label===k.label&&y.ref===k.ref))links.push(k)
+  }
+  const support=links.filter(k=>Number.isInteger(k.ref)&&k.ref>0&&files[k.ref-1]&&k.quote&&a?.results[k.ref-1]?.summary?.includes(k.quote))
+  const added=support.map((k,j)=>'<button style="margin:4px;white-space:normal" class="secondary-button" type="button" data-proof="'+j+'">عرض الشاهد المؤيد للترجيح · '+n(k.ref)+' · '+h(k.label)+'</button>')
   const reason=x.mix?'تعارضت مؤشرات الأداء. يلزم تحقق بشري.':why[x.why]||(x.candidate?'اكتملت شروط الفحص التجريبي لهذا المستوى.':x.discussion?'ترجيح جزئي للمناقشة فقط.':'لم يكتمل السند اللازم لاقتراح رقم.')
   const list=xs=>xs.map(v=>h(v)).join('، ')||'—'
   body.innerHTML=`<div class="epGrid"><article>المحرك الحالي<h3>${grade(x.prior)}</h3><b>${x.kind==='supported'?'مدعوم':x.prior?'أولي':'معلّق'}</b><p>${h(x.reason||why[x.why]||'لم يتوفر سند كافٍ.')}</p></article>
-  <article>المحرك التجريبي<h3>${grade(x.discussion)}</h3><b>${x.prior===x.discussion?'لا اختلاف رقمي':'يحتاج مراجعة'}</b><p>${reason}</p>${added.length?'<strong>مؤشرات إضافية</strong><p>'+added.join('<br>')+'</p>':''}</article></div>
+  <article>المحرك التجريبي<h3>${grade(x.discussion)}</h3><b>${x.prior===x.discussion?'لا اختلاف رقمي':'يحتاج مراجعة'}</b><p>${reason}</p>${added.length?'<strong>مؤشرات مرتبطة بالشواهد</strong><p>'+added.join('<br>')+'</p>':''}</article></div>
   <div data-human></div><div class="epGrid"><section><h3>شروط المستويات الخمسة</h3><small>تلخيص سلالم الدليل ص ١٩–٢٥. نقص التوثيق لا يثبت ضعف الأداء.</small>
   ${x.low.map(l=>'<hr><b>المستوى '+n(l.level)+'</b> · '+h(l.descriptor)+'<small>'+(x.neg.includes(l.level)?'ملاحظة صريحة للمراجعة':'لا توجد ملاحظة صريحة مطابقة')+'</small>').join('')}
   ${x.facts.map(f=>'<hr><b>المستوى '+n(f.level)+'</b><p>المؤشرات المرصودة · '+list(f.verified)+'</p><small>يحتاج تحققًا · '+list(f.missing)+'</small>').join('')}</section>
-  <section><h3>الشواهد والقراءات المحفوظة</h3><div data-view role="status"></div>${files.map((file,i)=>'<hr><button class="secondary-button" type="button" data-file="'+i+'">عرض الشاهد '+n(i)+' · '+h(file.name||'ملف')+'</button><p>'+h(a?.results[i]?.ok?a.results[i].summary||'دون ملخص':'لا توجد قراءة مطابقة')+'</p>').join('')||'لا توجد ملفات لهذا العنصر.'}</section></div>`
+  <section><h3>الشواهد والقراءات المحفوظة</h3><div data-view role="status"></div>${files.map((file,i)=>'<hr><button class="secondary-button" type="button" data-file="'+i+'">عرض الشاهد '+n(i+1)+' · '+h(file.name||'ملف')+'</button><p>'+h(a?.results[i]?.ok?a.results[i].summary||'دون ملخص':'لا توجد قراءة مطابقة')+'</p>').join('')||'لا توجد ملفات لهذا العنصر.'}</section></div>`
+  for(const b of body.querySelectorAll('[data-proof]'))b.onclick=()=>{const k=support[Number(b.dataset.proof)];preview(k.ref-1,k.quote)}
+  if(support.length&&!navigator.connection?.saveData)getMedia(record,cid,support[0].ref-1).catch(()=>{})
   for(const b of body.querySelectorAll('[data-file]'))b.onclick=()=>preview(Number(b.dataset.file))
   human()
  }
- async function load(){
-  const keep=item.value;reset();if(!valid()||teacher.value==='')return
+ async function read(t){
+   const {record:r}=await reviewCall('review_report_state',{recordId:t.inventoryRecordId})
+   if(!valid())throw Error()
+   if(!r||r.id!==t.inventoryRecordId||r.waedTeacherId!==t.id||r.stage!=='midyear'||r.modelKey!=='teacher'||!yearKey(r)||yearKey(r)!==academicYearKey(d.academicYear)||!['draft','returned'].includes(r.workflowStatus)||advisoryContextMode(r)!==21)throw Error()
+   const computed=TEACHER_CRITERIA.map(c=>{
+    const a=currentAnalysis(r,c),x=compare(r,c)
+    return {...decide(x,probe(c.id,a?.results||[])),reason:displayAdvisory(r,a,c)?.reason}
+   })
+   return {r,computed}
+ }
+ let scan=0
+ const scanBtn=$('[data-scan]'),count=$('[data-count]'),cases=$('[data-cases]')
+ scanBtn.onclick=async()=>{
+  const ticket=++scan,work=rows.map((t,i)=>({t,i})).filter(o=>o.t.inventoryRecordId)
+  let seen=0,fail=0,found=0
+  const total=work.length,active=()=>ticket===scan&&valid()&&panel.open
+  scanBtn.disabled=true;cases.replaceChildren()
+  const progress=()=>count.textContent='تم فحص '+n(seen)+' من '+n(total)+' · ترشيحات '+n(found)+' · تعذر الفحص '+n(fail)+' · بلا سجل مطابق '+n(rows.length-total)
+  progress()
+  const worker=async()=>{while(active()&&work.length){
+   const {t,i}=work.shift()
+   try{
+    const {computed}=await read(t);if(!active())return
+    for(const x of computed.filter(x=>x.discussion>=4&&x.discussion>(x.prior||0))){
+     const el=document.createElement('button');el.type='button';el.className='secondary-button'
+     el.textContent=t.name+' · '+TEACHER_CRITERIA.find(c=>c.id===x.criterion).title+' · من '+(x.prior?n(x.prior):'بلا تقدير')+' إلى '+n(x.discussion)
+     el.onclick=()=>{teacher.value=String(i);load(x.criterion)}
+     cases.append(el);found++
+    }
+   }catch{if(!active())return;fail++}
+   seen++;progress()
+  }}
+  await Promise.all([worker(),worker(),worker()])
+  if(active())scanBtn.disabled=false
+ }
+ async function load(target){
+  const keep=target||item.value;reset();if(!valid()||teacher.value==='')return
   const t=rows[Number(teacher.value)],id=epoch
   if(!t.inventoryRecordId){status.textContent='لا توجد مسودة مطابقة.';return}
   status.textContent='جارٍ تحميل القراءات المحفوظة…'
   try{
-   const {record:r}=await reviewCall('review_report_state',{recordId:t.inventoryRecordId})
+   const {r,computed}=await read(t)
    if(!valid()||id!==epoch)return
-   if(!r||r.id!==t.inventoryRecordId||r.waedTeacherId!==t.id||r.stage!=='midyear'||r.modelKey!=='teacher'||!yearKey(r)||yearKey(r)!==academicYearKey(d.academicYear)||!['draft','returned'].includes(r.workflowStatus)||advisoryContextMode(r)!==21)throw Error()
-   comparisons=TEACHER_CRITERIA.map(c=>{
-    const a=currentAnalysis(r,c),x=compare(r,c)
-    return {...decide(x,probe(c.id,a?.results||[])),reason:displayAdvisory(r,a,c)?.reason}
-   })
+   comparisons=computed
    record=r
    item.innerHTML=comparisons.map((x,i)=>'<option value="'+x.criterion+'">'+h(TEACHER_CRITERIA[i].title)+(x.discussion!==x.prior?' · اختلاف':'')+'</option>').join('')
    item.value=keep||comparisons.find(x=>x.prior!==x.discussion)?.criterion||comparisons[0].criterion
@@ -223,7 +296,7 @@ window.enginePanel=function(root,d,rows,monitor){
  }
  teacher.onchange=()=>{item.value='';load()};item.onchange=paint
  $('[data-update]').onclick=()=>{load();sampleRefresh()}
- panel.ontoggle=()=>{if(!panel.open){reset();teacher.value=''}}
+ panel.ontoggle=()=>{if(!panel.open){scan++;cases.replaceChildren();scanBtn.disabled=false;count.textContent='';reset();teacher.value=''}}
 }
 
 })();
