@@ -148,7 +148,7 @@ window.enginePanel=function(root,d,rows,monitor){
   if(url)URL.revokeObjectURL(url);url=null
  }
  function reset(keepMedia=false){clear();if(!keepMedia)purge();record=comparisons=null;body.replaceChildren();item.replaceChildren();item.disabled=true;status.textContent=''}
- const observer=new MutationObserver(()=>{if(!valid()){reset();panel.remove();observer.disconnect()}})
+ const observer=new MutationObserver(()=>{if(!valid()){reset();bench.remove();panel.remove();observer.disconnect()}})
  observer.observe(root,{childList:true,subtree:true})
  function human(){
   const dest=$('[data-human]');if(!dest||!valid()||!record)return
@@ -159,9 +159,36 @@ window.enginePanel=function(root,d,rows,monitor){
   const show=x=>x===0?'الشواهد غير كافية':grade(x)
   dest.textContent='العينة وقت التسليم · المقوّم الأول '+show(r.a)+' · المقوّم الثاني '+show(r.b)+' · '+(r.a===r.b?'اتفاق':'اختلاف')+' · '+(same?'تطابقت بصمات الشواهد': 'لم يتأكد تطابق ملفات العينة مع النسخة الحالية. لا تستخدم النتيجة لمعايرة هذه النسخة.')
  }
+ const bench=document.createElement('details')
+ bench.className='card enginePanel'
+ monitor.before(bench)
+ function benchmarkView(data){
+  const previous=new Set([...bench.querySelectorAll('details[open]')].map(e=>e.dataset.group))
+  const heading='<summary>المحركات الأربعة · المقارنة مع المقوّمين</summary>'
+  if(!data){bench.innerHTML=heading+'<p>بانتظار تسليم المقوّمين معًا. ستظهر هنا نتائج ٥ معلمين × ١١ عنصرًا.</p>';return}
+  const pct=(v,t)=>t?n(Math.round(100*v/t))+'٪ ('+n(v)+' من '+n(t)+')':'—'
+  const why={different:'اختلاف المقوّمين',insufficient:'اتفاق على عدم كفاية الشواهد',identity:'تعذر مطابقة البصمات',reading:'القراءة غير مطابقة أو غائبة',abstain:'بلا تقدير',error:'تعذر الحساب'}
+  function group(items,title,id){
+   const agreement=items.filter(x=>x.a===x.b&&x.a>0).length
+   const lines=['الحالي','الثاني','الثالث','الرابع'].map((name,i)=>{
+    const pending=[],counts={equal:0,higher:0,lower:0}
+    for(const x of items){
+     const k=Array.isArray(x.benchmark)?x.benchmark[i]:x.benchmark
+     if(Object.hasOwn(counts,k))counts[k]++
+     else pending.push((id<0?h(TEACHER_CRITERIA[x.index%11].title)+' · ':'')+'المعلم '+['أ','ب','ج','د','هـ'][Math.floor(x.index/11)]+' — '+(why[k]||why.error))
+    }
+    const total=items.length-pending.length
+    return '<tr><th>'+name+'</th>'+[pct(total,items.length),pct(counts.equal,total),pct(counts.higher,total),pct(counts.lower,total),pending.length?'<details><summary>'+n(pending.length)+'</summary>'+pending.join('<br>')+'</details>':'٠'].map(s=>'<td style="padding:8px;min-width:110px">'+s+'</td>').join('')+'</tr>'
+   }).join('')
+   return '<details data-group="'+id+'" '+(previous.has(String(id))||(!bench.dataset.ready&&id<0)?'open':'')+'><summary>'+h(title)+' · اتفاق رقمي للمقوّمين '+pct(agreement,items.length)+'</summary><div style="overflow:auto"><table style="width:100%;text-align:center"><thead><tr><th>المحرك</th><th>التغطية</th><th>الاتفاق</th><th>أعلى (تساهل)</th><th>أدنى (تشدد)</th><th>معلّقة</th></tr></thead><tbody>'+lines+'</tbody></table></div></details>'
+  }
+  bench.innerHTML=heading+'<p>مقارنة تجريبية بالقراءات الحالية المطابقة لبصمات العينة. التغطية من كامل العينة، والاتفاق والارتفاع والانخفاض من الحالات القابلة للمقارنة فقط. الشرطة تعني غياب حالات قابلة للمقارنة. افتح عدد المعلّقة لمعرفة السبب.</p>'+group(data,'جميع العناصر',-1)+TEACHER_CRITERIA.map((c,i)=>group(data.filter(x=>x.index%11===i),c.title,i)).join('')
+  bench.dataset.ready='1'
+ }
+ benchmarkView(null)
  monitor.onComparison=(judges,results)=>{
   if(!valid())return
-  report=judges?.length===2&&judges.every(j=>j.submitted===true)&&results?.length===55?results:null;human()
+  report=judges?.length===2&&judges.every(j=>j.submitted===true)&&results?.length===55?results:null;benchmarkView(report);human()
  }
  const media=new Map()
  function purge(){for(const j of media.values()){j.ac.abort();clearTimeout(j.timer)}media.clear()}
