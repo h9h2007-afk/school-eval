@@ -568,7 +568,7 @@
 
   <div id="toastHost" class="fixed bottom-4 left-4 z-50 space-y-2 pointer-events-none"></div>
 
-  <script src="/compare-engines.js?v=2"></script>
+  <script src="/compare-engines.js?v=3"></script>
   <script src="/review-ui.js"></script>
   <script src="/growth-dashboard.js"></script>
   <script src="/growth-continuity.js"></script>
@@ -4446,6 +4446,7 @@
         if(['waed','manual'].includes(result.subjectSource)&&result.subject)copy.subject=result.subject;
       }
     }
+    function preserveComparison(){return state.cloud.user?.role==='principal'&&leadershipDataScope===guidedScope()&&document.querySelector('.enginePanel[open]')}
     async function syncDraftScoresAndSubjects(manual=false){
       if(inventoryBusy||teacherSaveRunning||draftSyncRunning||!batchScopeReady()||activeAnalysis||advisoryCloudRunning){if(manual)showToast('انتظر اكتمال المزامنة الحالية أو سجل الدخول.','warn');return;}
       draftSyncRunning=true;const token=state.cloud.token,guard=()=>state.cloud.token===token&&batchScopeReady();
@@ -4476,10 +4477,10 @@
         if(guard()){
           draftSyncMessage='مسودات مؤكدة: '+records+' · درجات مزامنة: '+grades+' · تخصصات موثقة من واعد: '+subjects+' · تعارضات: '+conflicts+' · مقفلة/معادة دون مساس: '+locked+' · تعذر: '+errors;
           if(manual||conflicts||errors)showToast(draftSyncMessage,conflicts||errors?'warn':'success');
-          persistLocal();syncTopSummary();renderRosterSelect();if(state.activeTab==='leadership')await loadLeadershipDashboard();else if(document.getElementById('reportModal')?.classList.contains('hidden'))renderActiveTab();
+          persistLocal();syncTopSummary();renderRosterSelect();if(state.activeTab==='leadership'){if(manual||!preserveComparison())await loadLeadershipDashboard();}else if(document.getElementById('reportModal')?.classList.contains('hidden'))renderActiveTab();
         }
       }catch(e){if(guard()){draftSyncMessage=e.message;showToast(e.message,'warn');}}
-      finally{draftSyncRunning=false;if(guard()&&state.activeTab==='leadership')renderLeadershipDashboard();}
+      finally{draftSyncRunning=false;if(guard()&&state.activeTab==='leadership'&&(manual||!preserveComparison()))renderLeadershipDashboard();}
     }
     function scheduleDraftSync(){
       if(!batchScopeReady()||!document.getElementById('reportModal'))return;
