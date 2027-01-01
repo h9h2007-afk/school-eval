@@ -168,9 +168,22 @@ window.enginePanel=function(root,d,rows,monitor){
   if(!data){bench.innerHTML=heading+'<p>بانتظار تسليم المقوّمين معًا. ستظهر هنا نتائج ٥ معلمين × ١١ عنصرًا.</p>';return}
   const pct=(v,t)=>t?n(Math.round(100*v/t))+'٪ ('+n(v)+' من '+n(t)+')':'—'
   const why={different:'اختلاف المقوّمين',insufficient:'اتفاق على عدم كفاية الشواهد',identity:'تعذر مطابقة البصمات',reading:'القراءة غير مطابقة أو غائبة',abstain:'بلا تقدير',error:'تعذر الحساب'}
+  const names=['الحالي','الثاني','الثالث','الرابع']
+  function closest(items){
+   const label='الأقرب مبدئيًا'
+   const eligible=names.map((name,i)=>{
+    const values=items.filter(x=>Number.isInteger(x.a)&&x.a>=1&&x.a<=5&&x.a===x.b&&Array.isArray(x.benchmark)).map(x=>x.benchmark[i])
+    return {name,total:values.filter(v=>['equal','lower','higher'].includes(v)).length,hits:values.filter(v=>v==='equal').length}
+   }).filter(m=>m.total>=3)
+   if(items.length!==5||new Set(items.map(x=>x.index)).size!==5||eligible.length<2)return 'لا ترجيح · التغطية غير كافية لمقارنة محركين'
+   const best=Math.max(...eligible.map(m=>m.hits))
+   if(!best)return 'لا ترجيح · لا تطابق تام لدى المحركات المؤهلة'
+   const winners=eligible.filter(m=>m.hits===best)
+   return (winners.length>1?'تعادل مبدئي':label)+' · '+winners.map(m=>m.name+' (تغطية '+pct(m.total,5)+')').join('، ')+' · تطابق من كامل العينة '+pct(best,5)+' · المؤهلة '+n(eligible.length)+' من ٤'
+  }
   function group(items,title,id){
    const agreement=items.filter(x=>x.a===x.b&&x.a>0).length
-   const lines=['الحالي','الثاني','الثالث','الرابع'].map((name,i)=>{
+   const lines=names.map((name,i)=>{
     const pending=[],counts={equal:0,higher:0,lower:0}
     for(const x of items){
      const k=Array.isArray(x.benchmark)?x.benchmark[i]:x.benchmark
@@ -180,9 +193,9 @@ window.enginePanel=function(root,d,rows,monitor){
     const total=items.length-pending.length
     return '<tr><th>'+name+'</th>'+[pct(total,items.length),pct(counts.equal,total),pct(counts.higher,total),pct(counts.lower,total),pending.length?'<details><summary>'+n(pending.length)+'</summary>'+pending.join('<br>')+'</details>':'٠'].map(s=>'<td style="padding:8px;min-width:110px">'+s+'</td>').join('')+'</tr>'
    }).join('')
-   return '<details data-group="'+id+'" '+(previous.has(String(id))||(!bench.dataset.ready&&id<0)?'open':'')+'><summary>'+h(title)+' · اتفاق رقمي للمقوّمين '+pct(agreement,items.length)+'</summary><div style="overflow:auto"><table style="width:100%;text-align:center"><thead><tr><th>المحرك</th><th>التغطية</th><th>الاتفاق</th><th>أعلى (تساهل)</th><th>أدنى (تشدد)</th><th>معلّقة</th></tr></thead><tbody>'+lines+'</tbody></table></div></details>'
+   return '<details data-group="'+id+'" '+(previous.has(String(id))||(!bench.dataset.ready&&id<0)?'open':'')+'><summary>'+h(title)+' · اتفاق رقمي للمقوّمين '+pct(agreement,items.length)+(id<0?'':'<span style="display:block;background:#edf6f6;color:#17445b;border-radius:8px;padding:6px 10px;margin-top:5px;font-size:14px">'+closest(items)+'</span>')+'</summary><div style="overflow:auto"><table style="width:100%;text-align:center"><thead><tr><th>المحرك</th><th>التغطية</th><th>الاتفاق</th><th>أعلى (تساهل)</th><th>أدنى (تشدد)</th><th>معلّقة</th></tr></thead><tbody>'+lines+'</tbody></table></div></details>'
   }
-  bench.innerHTML=heading+'<p>مقارنة تجريبية بالقراءات الحالية المطابقة لبصمات العينة. التغطية من كامل العينة، والاتفاق والارتفاع والانخفاض من الحالات القابلة للمقارنة فقط. الشرطة تعني غياب حالات قابلة للمقارنة. افتح عدد المعلّقة لمعرفة السبب.</p>'+group(data,'جميع العناصر',-1)+TEACHER_CRITERIA.map((c,i)=>group(data.filter(x=>x.index%11===i),c.title,i)).join('')
+  bench.innerHTML=heading+'<p>مقارنة تجريبية بالقراءات الحالية المطابقة لبصمات العينة. التغطية من كامل العينة، والاتفاق والارتفاع والانخفاض من الحالات القابلة للمقارنة فقط. الشرطة تعني غياب حالات قابلة للمقارنة. افتح عدد المعلّقة لمعرفة السبب.</p><p><b>كيف نحدد الأقرب؟</b> لكل عنصر نحتاج إلى محركين على الأقل، لكل منهما ٣ حالات قابلة للمقارنة من ٥. نرتب المؤهلين بعدد التطابقات التامة مع اتفاق المقوّمين من أصل ٥، فتؤثر التغطية في النتيجة. لا نكسر التعادل. الترجيح وصفي لعينة صغيرة ولا يؤدي إلى اعتماد أي درجة.</p>'+group(data,'جميع العناصر',-1)+TEACHER_CRITERIA.map((c,i)=>group(data.filter(x=>x.index%11===i),c.title,i)).join('')
   bench.dataset.ready='1'
  }
  benchmarkView(null)
